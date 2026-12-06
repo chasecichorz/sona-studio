@@ -8,11 +8,12 @@
 #                       reader, like Sona Media Center.
 #
 # Tracktion Engine (GPL 3 or later) and JUCE (AGPL 3) are pinned by commit
-# below. Surge XT comes with it, so there is always one instrument.
+# below. Surge XT (GPL 3) comes with it and plays the loops; the drum kit is
+# Sona Studio's own, worked out from numbers when this is built.
 { lib, stdenv, fetchFromGitHub, cmake, pkg-config, python3, gtk3
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
-, libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-XT }:
+, libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -70,7 +71,7 @@ stdenv.mkDerivation {
   version = "0.1";
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [ ./sona-studio ./sona-studio.desktop ./README.md ];
+    fileset = lib.fileset.unions [ ./sona-studio ./sonastudio ./sona-studio.desktop ./README.md ];
   };
 
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 ];
@@ -82,6 +83,12 @@ stdenv.mkDerivation {
     install -Dm755 sona-studio $out/bin/sona-studio
     substituteInPlace $out/bin/sona-studio \
       --replace-fail "#!/usr/bin/env python3" "#!${python}/bin/python3"
+    mkdir -p $out/share/sona-studio
+    cp -r sonastudio $out/share/sona-studio/
+    rm -rf $out/share/sona-studio/sonastudio/__pycache__
+    # The drum kit is worked out from numbers, once, here (sonastudio/drums.py).
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$out/share/sona-studio ${python}/bin/python3 -m sonastudio.drums \
+      $out/share/sona-studio/drums
     install -Dm644 sona-studio.desktop $out/share/applications/sona-studio.desktop
     install -Dm644 README.md $out/share/doc/sona-studio/README.md
     ln -s ${engine}/bin/sona-studio-engine $out/bin/sona-studio-engine
@@ -91,14 +98,16 @@ stdenv.mkDerivation {
   postFixup = ''
     wrapProgram $out/bin/sona-studio "''${gappsWrapperArgs[@]}" \
       --set-default SONA_STUDIO_ENGINE ${engine}/bin/sona-studio-engine \
-      --prefix SONA_STUDIO_PLUGIN_PATH : ${surge-XT} \
+      --prefix SONA_STUDIO_PLUGIN_PATH : ${surge-xt} \
+      --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
+      --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
       --suffix PATH : ${lib.makeBinPath [ speechd ]}
   '';
 
-  passthru = { inherit engine tracktion juce; };
+  passthru = { inherit engine tracktion juce surge-xt; };
 
   meta = {
-    description = "Make music by ear: an accessible music program (first proof)";
+    description = "Make songs from loops by ear and with the keyboard (an early first version)";
     homepage = "https://github.com/chasecichorz/Sona/tree/main/sona-studio";
     mainProgram = "sona-studio";
     license = lib.licenses.agpl3Plus;

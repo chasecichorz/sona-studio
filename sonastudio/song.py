@@ -1,0 +1,294 @@
+"""A song: tracks, each with loops placed at bars. No window here, so the
+tests can try everything the keys do.
+
+Places are counted in beats from the start of the song (beat 0 is the
+start of bar 1; four beats to a bar). Every change that can be undone
+goes through change(), which keeps the song as it was and a few words
+saying what was done, for "Undid ...".
+"""
+
+import copy
+import json
+import os
+
+from . import loops
+
+BEATS_PER_BAR = 4
+MAX_BARS = 999
+FORMAT = "sona-studio-song"
+EXTENSION = ".sona-song"
+
+
+def bar_of(beat):
+    return int(beat // BEATS_PER_BAR) + 1
+
+
+def place_words(beat, capital=True):
+    """'Bar 9', or 'Bar 9 beat 3' when not on the first beat."""
+    bar = bar_of(beat)
+    within = beat - (bar - 1) * BEATS_PER_BAR
+    words = f"bar {bar}" if within < 0.001 else f"bar {bar} beat {int(within) + 1}"
+    return words[0].upper() + words[1:] if capital else words
+
+
+def bars_words(start, end):
+    """'bar 9' or 'bars 9 to 12' for the bars something covers."""
+    first, last = bar_of(start), bar_of(end - 0.001)
+    return f"bar {first}" if first == last else f"bars {first} to {last}"
+
+
+class Song:
+    def __init__(self, name="New song"):
+        self.name = name
+        self.tempo = 110
+        self.root = 0
+        self.mode = "major"
+        self.tracks = []
+        self.next_track = 1
+        self.undo_stack = []
+        self.redo_stack = []
+        self.changed = False
+        self.path = None
+
+    # ----- what there is -----
+    @staticmethod
+    def item_length(item):
+        return item["loop"]["bars"] * BEATS_PER_BAR
+
+    def item_end(self, item):
+        return item["start"] + self.item_length(item)
+
+    def end(self):
+        """Where the last loop ends (0 for an empty song)."""
+        return max((self.item_end(i) for t in self.tracks for i in t["items"]), default=0)
+
+    def item_at(self, track, beat):
+        for item in track["items"]:
+            if item["start"] <= beat < self.item_end(item):
+                return item
+        return None
+
+    def is_free(self, track, start, length):
+        return all(self.item_end(i) <= start or i["start"] >= start + length for i in track["items"])
+
+    def track_words(self, track):
+        words = track["name"]
+        if track.get("mute"):
+            words += ", muted"
+        if track.get("solo"):
+            words += ", solo"
+        return words
+
+    def what_is_at(self, beat):
+        """'Bar 9: Drum kit, Basic beat; Electric bass, Pop bass.'"""
+        here = []
+        for track in self.tracks:
+            item = self.item_at(track, beat)
+            if item:
+                here.append(f"{self.track_words(track)}, {item['loop']['name']}")
+        where = place_words(beat)
+        if not here:
+            return f"{where}: nothing." if self.tracks else f"{where}: nothing. The song is empty."
+        return f"{where}: " + "; ".join(here) + "."
+
+    def audible(self, track):
+        if any(t.get("solo") for t in self.tracks):
+            return bool(track.get("solo"))
+        return not track.get("mute")
+
+    def key_words(self):
+        return loops.key_name(self.root, self.mode)
+
+    # ----- changes that can be undone -----
+    def _snapshot(self):
+        return {"tempo": self.tempo, "root": self.root, "mode": self.mode,
+                "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
+
+    def _restore(self, snap):
+        self.tempo, self.root, self.mode = snap["tempo"], snap["root"], snap["mode"]
+        self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
+
+    def change(self, words):
+        """Call before changing the song; words say what the change is."""
+        self.undo_stack.append((words, self._snapshot()))
+        del self.undo_stack[:-200]
+        self.redo_stack.clear()
+        self.changed = True
+
+    def undo(self):
+        if not self.undo_stack:
+            return "Nothing to undo."
+        words, snap = self.undo_stack.pop()
+        self.redo_stack.append((words, self._snapshot()))
+        self._restore(snap)
+        self.changed = True
+        return f"Undid: {words}."
+
+    def redo(self):
+        if not self.redo_stack:
+            return "Nothing to redo."
+        words, snap = self.redo_stack.pop()
+        self.undo_stack.append((words, self._snapshot()))
+        self._restore(snap)
+        self.changed = True
+        return f"Redid: {words}."
+
+    def new_track(self, sound):
+        name = loops.SOUNDS.get(sound, {}).get("name", "Track")
+        names = {t["name"] for t in self.tracks}
+        if name in names:
+            n = 2
+            while f"{name} {n}" in names:
+                n += 1
+            name = f"{name} {n}"
+        track = {"id": f"t{self.next_track}", "name": name, "sound": sound,
+                 "mute": False, "solo": False, "items": []}
+        self.next_track += 1
+        self.tracks.append(track)
+        return track
+
+    def paste(self, loop, beat, track_index, times=1):
+        """Puts the loop at the beat, "times" times one after another, on
+        the track the person is on if it has the same sound and room there;
+        otherwise on another such track with room, or on a new track.
+        Returns (index of the track it went on, words to say)."""
+        times = max(1, min(64, int(times)))
+        length = loop["bars"] * BEATS_PER_BAR
+        total = length * times
+        if beat + total > MAX_BARS * BEATS_PER_BAR:
+            return track_index, f"That would go past bar {MAX_BARS}, the end."
+        what = loop["name"] + ("" if times == 1 else f" {times} times")
+        where = bars_words(beat, beat + total)
+        self.change(f"paste {what} at {place_words(beat, False)}")
+
+        fits = [i for i, t in enumerate(self.tracks)
+                if t["sound"] == loop["sound"] and self.is_free(t, beat, total)]
+        here = self.tracks[track_index] if 0 <= track_index < len(self.tracks) else None
+        note = ""
+        if track_index in fits:
+            index = track_index
+        else:
+            if fits:
+                index = fits[0]
+            else:
+                self.new_track(loop["sound"])
+                index = len(self.tracks) - 1
+                note = ", a new track"
+            if here is not None:
+                why = "has another sound" if here["sound"] != loop["sound"] else "already has a loop there"
+                note += f", because {here['name']} {why}"
+        track = self.tracks[index]
+        for n in range(times):
+            item = {"start": beat + n * length, "loop": copy.deepcopy(loop)}
+            track["items"].append(item)
+        track["items"].sort(key=lambda i: i["start"])
+        return index, f"Pasted {what} on {track['name']}{note}, {where}."
+
+    def delete_at(self, track_index, beat):
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        item = self.item_at(track, beat)
+        if not item:
+            return f"Nothing on {track['name']} at {place_words(beat, False)}."
+        where = bars_words(item["start"], self.item_end(item))
+        self.change(f"delete {item['loop']['name']} from {track['name']}, {where}")
+        track["items"].remove(item)
+        return f"Deleted {item['loop']['name']} from {track['name']}, {where}."
+
+    def delete_track(self, track_index):
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        self.change(f"delete the track {track['name']}")
+        del self.tracks[track_index]
+        return f"Deleted the track {track['name']}."
+
+    def set_tempo(self, bpm):
+        bpm = max(40, min(240, int(bpm)))
+        if bpm != self.tempo:
+            self.change(f"tempo {self.tempo} to {bpm}")
+            self.tempo = bpm
+        return bpm
+
+    def set_key(self, root, mode):
+        if (root, mode) != (self.root, self.mode):
+            self.change(f"key {self.key_words()} to {loops.key_name(root, mode)}")
+            self.root, self.mode = root % 12, mode
+
+    def toggle(self, track_index, what):
+        """Mute or solo (not undone: they are for listening, not the song)."""
+        track = self.tracks[track_index]
+        track[what] = not track.get(what)
+        self.changed = True
+        if what == "mute":
+            return f"{track['name']} muted." if track["mute"] else f"{track['name']} plays again."
+        return f"{track['name']} solo." if track["solo"] else f"{track['name']}: solo off."
+
+    # ----- for the engine -----
+    def engine_tracks(self, drums_dir, surge_patches):
+        out = []
+        for track in self.tracks:
+            sound = loops.SOUNDS.get(track["sound"], {})
+            out.append({
+                "id": track["id"],
+                "sound": loops.engine_sound(track["sound"], drums_dir, surge_patches),
+                "gain_db": sound.get("gain_db", 0.0),
+                "audible": self.audible(track),
+                "clips": [{"start": i["start"], "length": self.item_length(i), "name": i["loop"]["name"],
+                           "notes": loops.realise(i["loop"], self.root, self.mode)}
+                          for i in track["items"]],
+            })
+        return out
+
+    # ----- files -----
+    def to_json(self):
+        return {"format": FORMAT, "version": 1, "name": self.name, "tempo": self.tempo,
+                "key": {"root": self.root, "mode": self.mode},
+                "tracks": [{"name": t["name"], "sound": t["sound"], "mute": t["mute"], "solo": t["solo"],
+                            "items": [{"start": i["start"], "loop": i["loop"]} for i in t["items"]]}
+                           for t in self.tracks]}
+
+    def save(self, path):
+        tmp = path + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.to_json(), f, indent=1)
+            f.write("\n")
+        os.replace(tmp, path)
+        self.path = path
+        self.changed = False
+
+    @classmethod
+    def load(cls, path):
+        """Reads a song file; ValueError with plain words if it is not one."""
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except OSError as e:
+            raise ValueError(f"It could not be read: {e.strerror}.") from e
+        except ValueError as e:
+            raise ValueError("It is not a Sona Studio song: it is damaged or another kind of file.") from e
+        if not isinstance(data, dict) or data.get("format") != FORMAT:
+            raise ValueError("It is not a Sona Studio song.")
+        song = cls(str(data.get("name") or os.path.splitext(os.path.basename(path))[0]))
+        try:
+            song.tempo = max(40, min(240, int(data.get("tempo", 110))))
+            key = data.get("key") or {}
+            song.root = int(key.get("root", 0)) % 12
+            song.mode = "minor" if key.get("mode") == "minor" else "major"
+            for t in data.get("tracks", []):
+                sound = t["sound"] if t.get("sound") in loops.SOUNDS else "electric-piano"
+                track = song.new_track(sound)
+                track["name"] = str(t.get("name") or track["name"])
+                track["mute"], track["solo"] = bool(t.get("mute")), bool(t.get("solo"))
+                for i in t.get("items", []):
+                    loop = i["loop"]
+                    if not (isinstance(loop, dict) and int(loop.get("bars", 0)) >= 1
+                            and isinstance(loop.get("notes"), list)):
+                        continue
+                    track["items"].append({"start": max(0.0, float(i["start"])), "loop": loop})
+                track["items"].sort(key=lambda i: i["start"])
+        except (KeyError, TypeError, ValueError) as e:
+            raise ValueError("Part of the song is damaged, so it was not opened.") from e
+        song.path = path
+        return song

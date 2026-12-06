@@ -18,8 +18,8 @@
     a WAV file never needs a sound device at all.
 
     Commands (see the README for the full list and answers):
-        hello, scan, instruments, load, params, param_set, param_step,
-        preset, tempo, pattern, loop, play, stop, state, render, quit
+        hello, scan, instruments, song, audition, audition_stop, play,
+        stop, state, render, quit
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
@@ -33,6 +33,7 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unistd.h>
@@ -200,20 +201,70 @@ struct NullAudio
 };
 
 //==============================================================================
-juce::String formatName (const juce::PluginDescription& d)
+/* Tracktion asks the program to run long jobs (rendering a song to a file)
+   "with a progress bar". There is no bar here: the job runs on a thread of
+   its own while this thread keeps handling the messages plugins need. */
+struct UI  : public te::UIBehaviour
 {
-    return d.pluginFormatName;
-}
+    void runTaskWithProgressBar (te::ThreadPoolJobWithProgress& task) override
+    {
+        struct Runner  : public juce::Thread
+        {
+            Runner (te::ThreadPoolJobWithProgress& t) : juce::Thread ("render"), job (t)   { startThread(); }
+            ~Runner() override  { stopThread (10000); }
 
+            void run() override
+            {
+                while (! threadShouldExit())
+                    if (job.runJob() != juce::ThreadPoolJob::jobNeedsRunningAgain)
+                        break;
+            }
+
+            te::ThreadPoolJobWithProgress& job;
+        };
+
+        Runner runner (task);
+
+        while (runner.isThreadRunning())
+            if (! juce::MessageManager::getInstance()->runDispatchLoopUntil (10))
+                break;
+    }
+};
+
+//==============================================================================
 juce::var describePlugin (const juce::PluginDescription& d)
 {
     return Reply().set ("id", d.createIdentifierString())
                   .set ("name", d.name)
                   .set ("maker", d.manufacturerName)
-                  .set ("format", formatName (d))
+                  .set ("format", d.pluginFormatName)
                   .set ("category", d.category)
                   .set ("instrument", d.isInstrument)
                   .toVar();
+}
+
+/* A Surge XT patch file (.fxp) is a 60-byte header and then the patch
+   itself, which is what Surge XT keeps as its state. Returns the patch, or
+   nothing if the file is not one. */
+juce::MemoryBlock readFxpChunk (const juce::File& file)
+{
+    juce::MemoryBlock data;
+
+    if (! file.loadFileAsData (data) || data.getSize() < 60)
+        return {};
+
+    auto* bytes = static_cast<const unsigned char*> (data.getData());
+
+    if (memcmp (bytes, "CcnK", 4) != 0 || memcmp (bytes + 8, "FPCh", 4) != 0)
+        return {};
+
+    const size_t size = (size_t (bytes[56]) << 24) | (size_t (bytes[57]) << 16)
+                      | (size_t (bytes[58]) << 8) | size_t (bytes[59]);
+
+    if (size == 0 || 60 + size > data.getSize())
+        return {};
+
+    return juce::MemoryBlock (bytes + 60, size);
 }
 
 //==============================================================================
@@ -227,10 +278,25 @@ public:
         if (useNullAudio())
             nullAudio = std::make_unique<NullAudio> (engine);
 
+        // Tracktion looks for new MIDI devices every few seconds, and when
+        // the list changes it rebuilds its devices, which stops a song that
+        // is playing (on PipeWire it changes once, just after starting).
+        // Sona Studio uses no MIDI devices yet, so it does not look.
+        engine.getDeviceManager().setMidiDeviceScanIntervalSeconds (0);
+
         edit = te::Edit::createSingleTrackEdit (engine, te::Edit::EditRole::forEditing);
-        edit->ensureNumberOfAudioTracks (1);
-        edit->getMasterVolumePlugin()->setVolumeDb (0.0f);
-        setTempo (110.0);
+        // Samples are named by their full path.
+        edit->filePathResolver = [] (const juce::String& path) { return juce::File (path); };
+
+        // The one track an edit starts with is not used: tracks come and go
+        // with the song.
+        for (auto* t : te::getAudioTracks (*edit))
+            edit->deleteTrack (t);
+
+        // Room for a whole band: each sound is about as loud on its own as
+        // the others, and six of them together must still not clip.
+        edit->getMasterVolumePlugin()->setVolumeDb (-6.0f);
+        edit->tempoSequence.getTempo (0)->setBpm (110.0);
         edit->getTransport().ensureContextAllocated();
     }
 
@@ -239,49 +305,65 @@ public:
         if (edit != nullptr)
             edit->getTransport().stop (false, false);
 
-        edit.reset();
+        // The stand-in sound device stops asking for sound before the song
+        // and its instruments go away.
         nullAudio.reset();
+        slots.clear();
+        edit.reset();
     }
 
     juce::var handle (const juce::var& msg)
     {
         const auto cmd = msg["cmd"].toString();
 
-        if (cmd == "hello")         return hello();
-        if (cmd == "scan")          return scan (msg);
-        if (cmd == "instruments")   return instruments();
-        if (cmd == "load")          return load (msg["plugin"].toString());
-        if (cmd == "params")        return params();
-        if (cmd == "param_set")     return paramSet (msg);
-        if (cmd == "param_step")    return paramStep (msg);
-        if (cmd == "preset")        return preset (msg);
-        if (cmd == "tempo")         return tempo (msg);
-        if (cmd == "pattern")       return pattern (msg);
-        if (cmd == "loop")          return loop (msg);
-        if (cmd == "play")          return play();
-        if (cmd == "stop")          return stop();
-        if (cmd == "state")         return state();
-        if (cmd == "render")        return render (msg);
+        // SONA_STUDIO_DEBUG=1: each command, and whether the song was
+        // playing before it, on standard error.
+        if (debug)
+            std::cerr << "command " << cmd << " (playing: " << edit->getTransport().isPlaying() << ")" << std::endl;
+
+        if (cmd == "hello")          return hello();
+        if (cmd == "scan")           return scan (msg);
+        if (cmd == "instruments")    return instruments();
+        if (cmd == "song")           return song (msg);
+        if (cmd == "audition")       return audition (msg);
+        if (cmd == "audition_stop")  return auditionStop();
+        if (cmd == "play")           return play (msg);
+        if (cmd == "stop")           return stop();
+        if (cmd == "state")          return state();
+        if (cmd == "render")         return render (msg);
 
         return fail ("Unknown command: " + cmd);
     }
 
 private:
-    te::Engine engine { "SonaStudio", nullptr, std::make_unique<Behaviour>() };
+    const bool debug = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_DEBUG", {}).isNotEmpty();
+    te::Engine engine { "SonaStudio", std::make_unique<UI>(), std::make_unique<Behaviour>() };
     std::unique_ptr<NullAudio> nullAudio;
     std::unique_ptr<te::Edit> edit;
-    te::Plugin::Ptr instrument;
-    int loopBars = 4;
 
-    te::AudioTrack& track()
+    /* One track of the song, or one used to hear a loop on its own ("audition"
+       tracks, one for each sound, kept so moving through loops is quick). */
+    struct Slot
     {
-        return *te::getAudioTracks (*edit)[0];
+        te::AudioTrack::Ptr track;
+        juce::String soundKey;
+        te::Plugin::Ptr instrument;
+        bool audible = true;
+        bool audition = false;
+    };
+
+    std::map<juce::String, Slot> slots;
+    juce::String auditioning;     // the audition slot playing now, if any
+    juce::var songLoop;           // [start, end] in beats, or nothing
+
+    te::TimePosition beatToTime (double beat)
+    {
+        return edit->tempoSequence.toTime (te::BeatPosition::fromBeats (beat));
     }
 
-    te::TimePosition barToTime (double bar)
+    double timeToBeat (te::TimePosition t)
     {
-        // Bars are counted from 0 here; 4/4 time.
-        return edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bar * 4.0));
+        return edit->tempoSequence.toBeats (t).inBeats();
     }
 
     //==============================================================================
@@ -290,7 +372,8 @@ private:
         auto* dm = &engine.getDeviceManager();
         juce::String device = nullAudio != nullptr ? "null"
                             : (dm->deviceManager.getCurrentAudioDevice() != nullptr
-                                 ? dm->deviceManager.getCurrentAudioDevice()->getName()
+                                 ? dm->deviceManager.getCurrentAudioDevice()->getTypeName() + ": "
+                                     + dm->deviceManager.getCurrentAudioDevice()->getName()
                                  : juce::String());
 
         return Reply().set ("ok", true)
@@ -343,12 +426,12 @@ private:
         return path;
     }
 
-    juce::var scan (const juce::var& msg)
+    juce::Array<juce::var> doScan (bool fresh)
     {
         auto& pm = engine.getPluginManager();
         auto& list = pm.knownPluginList;
 
-        if (static_cast<bool> (msg["fresh"]))
+        if (fresh)
             list.clear();
 
         juce::Array<juce::var> searched;
@@ -373,14 +456,19 @@ private:
             {}
         }
 
-        auto xml = list.createXml();
-
-        if (xml != nullptr)
+        if (auto xml = list.createXml())
             engine.getPropertyStorage().setXmlProperty (te::SettingID::knownPluginList, *xml);
 
-        auto reply = Reply().set ("ok", true).set ("searched", searched);
-        reply.set ("instruments", instrumentList());
-        return reply.toVar();
+        scanned = true;
+        return searched;
+    }
+
+    bool scanned = false;
+
+    juce::var scan (const juce::var& msg)
+    {
+        auto searched = doScan (static_cast<bool> (msg["fresh"]));
+        return Reply().set ("ok", true).set ("searched", searched).set ("instruments", instrumentList()).toVar();
     }
 
     juce::Array<juce::var> instrumentList()
@@ -399,342 +487,407 @@ private:
         return Reply().set ("ok", true).set ("instruments", instrumentList()).toVar();
     }
 
-    te::ExternalPlugin* external()
+    /* The instrument called "name" (an id from the list, or a plain name;
+       VST3 is taken before LV2). Scans once if it is not known yet. */
+    std::unique_ptr<juce::PluginDescription> findPlugin (const juce::String& name)
     {
-        return dynamic_cast<te::ExternalPlugin*> (instrument.get());
-    }
-
-    juce::var load (const juce::String& id)
-    {
-        auto& list = engine.getPluginManager().knownPluginList;
-        std::unique_ptr<juce::PluginDescription> desc;
-
-        for (auto& d : list.getTypes())
-            if (d.createIdentifierString() == id || d.name == id)
-                desc = std::make_unique<juce::PluginDescription> (d);
-
-        if (desc == nullptr)
-            return fail ("No instrument called " + id + ". Scan for instruments first.");
-
-        auto& transport = edit->getTransport();
-        const bool wasPlaying = transport.isPlaying();
-
-        if (instrument != nullptr)
+        for (int attempt = 0; attempt < 2; ++attempt)
         {
-            processorParams.clear();
-            instrument->deleteFromParent();
-            instrument = nullptr;
+            std::unique_ptr<juce::PluginDescription> found;
+
+            for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+                if (d.createIdentifierString() == name || d.name == name)
+                    if (found == nullptr || (d.pluginFormatName == "VST3" && found->pluginFormatName != "VST3"))
+                        found = std::make_unique<juce::PluginDescription> (d);
+
+            if (found != nullptr || scanned)
+                return found;
+
+            doScan (false);
         }
 
-        auto plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *desc);
-
-        if (plugin == nullptr)
-            return fail ("The instrument could not be made.");
-
-        track().pluginList.insertPlugin (plugin, 0, nullptr);
-        instrument = plugin;
-
-        // Plugins can finish loading a moment later, on this thread.
-        for (int i = 0; i < 100 && external() != nullptr && external()->getAudioPluginInstance() == nullptr; ++i)
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-
-        auto* ext = external();
-
-        if (ext == nullptr || ext->getAudioPluginInstance() == nullptr)
-        {
-            auto error = ext != nullptr ? ext->getLoadError() : juce::String();
-            plugin->deleteFromParent();
-            instrument = nullptr;
-            return fail ("The instrument did not load. " + error);
-        }
-
-        transport.ensureContextAllocated (true);
-        matchParameters();
-
-        if (wasPlaying)
-            transport.play (false);
-
-        return Reply().set ("ok", true)
-                      .set ("name", desc->name)
-                      .set ("params", ext->getNumAutomatableParameters())
-                      .set ("presets", ext->getNumPrograms())
-                      .set ("preset", ext->getCurrentProgramName())
-                      .toVar();
+        return {};
     }
 
     //==============================================================================
-    // Parameters
+    // Sounds: what plays a track's notes.
+    //
+    //   {"kind": "plugin", "plugin": "Surge XT", "patch": "/path/to.fxp"}
+    //   {"kind": "sampler", "samples": [{"path": "/path/kick.wav", "note": 36,
+    //                                    "gain_db": 0}, ...]}
+    //   {"kind": "synth"}   Tracktion's own four-oscillator synth, when
+    //                       there is nothing better.
 
-    /* The plugin's own parameter behind a Tracktion one: it knows how many
-       steps it has and how to say its value. Tracktion names each one by
-       the plugin's parameter ID, or by its number if it has none (as
-       ExternalPlugin does), so they are matched up the same way. */
-    std::map<te::AutomatableParameter*, juce::AudioProcessorParameter*> processorParams;
-
-    void matchParameters()
+    juce::String makeInstrument (Slot& slot, const juce::var& sound)
     {
-        processorParams.clear();
-        auto* ext = external();
-
-        if (ext == nullptr || ext->getAudioPluginInstance() == nullptr)
-            return;
-
-        std::map<juce::String, te::AutomatableParameter*> byID;
-
-        for (auto* p : ext->getAutomatableParameters())
-            byID[p->paramID] = p;
-
-        auto& all = ext->getAudioPluginInstance()->getParameters();
-
-        for (int i = 0; i < all.size(); ++i)
+        if (slot.instrument != nullptr)
         {
-            juce::String id (i);
-
-            if (auto* withID = dynamic_cast<juce::AudioProcessorParameterWithID*> (all[i]))
-                id = withID->paramID;
-
-            auto found = byID.find (id);
-
-            if (found == byID.end())
-                found = byID.find (juce::String (i));
-
-            if (found != byID.end())
-                processorParams[found->second] = all[i];
-        }
-    }
-
-    juce::AudioProcessorParameter* processorParameter (te::AutomatableParameter& p)
-    {
-        auto found = processorParams.find (&p);
-        return found != processorParams.end() ? found->second : nullptr;
-    }
-
-    juce::String valueText (te::AutomatableParameter& p)
-    {
-        if (auto* pp = processorParameter (p))
-        {
-            auto text = pp->getCurrentValueAsText().trim();
-            auto label = pp->getLabel().trim();
-
-            if (label.isNotEmpty() && ! text.endsWithIgnoreCase (label))
-                text << " " << label;
-
-            return text;
+            slot.instrument->deleteFromParent();
+            slot.instrument = nullptr;
         }
 
-        return p.getCurrentValueAsStringWithLabel();
-    }
+        slot.soundKey = {};
+        const auto kind = sound["kind"].toString();
+        te::Plugin::Ptr plugin;
 
-    int stepsOf (te::AutomatableParameter& p)
-    {
-        if (auto* pp = processorParameter (p))
+        if (kind == "plugin")
         {
-            const auto n = pp->getNumSteps();
+            auto desc = findPlugin (sound["plugin"].toString());
 
-            if (n >= 2 && n <= 1000)
-                return n;
+            if (desc == nullptr)
+                return "There is no instrument called " + sound["plugin"].toString() + ".";
+
+            plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *desc);
+
+            if (plugin == nullptr)
+                return "The instrument could not be made.";
+
+            slot.track->pluginList.insertPlugin (plugin, 0, nullptr);
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get());
+
+            // Plugins can finish loading a moment later, on this thread.
+            for (int i = 0; i < 100 && ext != nullptr && ext->getAudioPluginInstance() == nullptr; ++i)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+
+            if (ext == nullptr || ext->getAudioPluginInstance() == nullptr)
+            {
+                auto error = ext != nullptr ? ext->getLoadError() : juce::String();
+                plugin->deleteFromParent();
+                return "The instrument did not load. " + error;
+            }
+
+            const auto patch = sound["patch"].toString();
+
+            if (patch.isNotEmpty())
+            {
+                auto chunk = readFxpChunk (juce::File (patch));
+
+                if (chunk.isEmpty())
+                {
+                    plugin->deleteFromParent();
+                    return "The sound " + juce::File (patch).getFileNameWithoutExtension() + " could not be read.";
+                }
+
+                // A VST3 plugin's state, the way JUCE keeps it: the
+                // plugin's own part, in base 64.
+                juce::XmlElement state ("VST3PluginState");
+                state.createNewChildElement ("IComponent")->addTextElement (chunk.toBase64Encoding());
+                juce::MemoryBlock blob;
+                juce::AudioProcessor::copyXmlToBinary (state, blob);
+                ext->getAudioPluginInstance()->setStateInformation (blob.getData(), (int) blob.getSize());
+            }
         }
-
-        return 0;
-    }
-
-    juce::var describeParam (int index, te::AutomatableParameter& p)
-    {
-        return Reply().set ("index", index)
-                      .set ("name", p.getParameterName())
-                      .set ("value", valueText (p))
-                      .set ("normalised", p.getCurrentNormalisedValue())
-                      .set ("steps", stepsOf (p))
-                      .toVar();
-    }
-
-    juce::var params()
-    {
-        if (instrument == nullptr)
-            return fail ("No instrument is loaded.");
-
-        juce::Array<juce::var> list;
-        auto all = instrument->getAutomatableParameters();
-
-        for (int i = 0; i < all.size(); ++i)
-            list.add (describeParam (i, *all[i]));
-
-        return Reply().set ("ok", true).set ("params", list).toVar();
-    }
-
-    te::AutomatableParameter* paramAt (const juce::var& msg)
-    {
-        if (instrument == nullptr)
-            return nullptr;
-
-        return instrument->getAutomatableParameters()[static_cast<int> (msg["index"])];
-    }
-
-    juce::var paramSet (const juce::var& msg)
-    {
-        auto* p = paramAt (msg);
-
-        if (p == nullptr)
-            return fail ("There is no such setting.");
-
-        p->setNormalisedParameter (juce::jlimit (0.0f, 1.0f, static_cast<float> (msg["value"])),
-                                   juce::sendNotificationSync);
-        return Reply().set ("ok", true).set ("param", describeParam (msg["index"], *p)).toVar();
-    }
-
-    /* One step up or down. A setting with a few choices moves one choice;
-       any other moves one hundredth of the way, or one tenth with
-       "big": true. If the words the plugin gives for the value do not
-       change, it keeps going a little, so every press is heard. */
-    juce::var paramStep (const juce::var& msg)
-    {
-        auto* p = paramAt (msg);
-
-        if (p == nullptr)
-            return fail ("There is no such setting.");
-
-        const int direction = static_cast<int> (msg["steps"]) < 0 ? -1 : 1;
-        const int steps = stepsOf (*p);
-        const float size = steps >= 2 ? 1.0f / float (steps - 1)
-                                      : (static_cast<bool> (msg["big"]) ? 0.1f : 0.01f);
-        const auto before = valueText (*p);
-        float value = p->getCurrentNormalisedValue();
-
-        for (int i = 0; i < 20; ++i)
+        else if (kind == "sampler")
         {
-            value = juce::jlimit (0.0f, 1.0f, value + direction * size);
-            p->setNormalisedParameter (value, juce::sendNotificationSync);
+            plugin = edit->getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {});
+            auto* sampler = dynamic_cast<te::SamplerPlugin*> (plugin.get());
 
-            if (valueText (*p) != before || value <= 0.0f || value >= 1.0f || steps >= 2)
-                break;
+            if (sampler == nullptr)
+                return "The sampler could not be made.";
+
+            slot.track->pluginList.insertPlugin (plugin, 0, nullptr);
+
+            if (auto* samples = sound["samples"].getArray())
+            {
+                for (auto& s : *samples)
+                {
+                    const juce::File file (s["path"].toString());
+                    const int note = juce::jlimit (0, 127, static_cast<int> (s["note"]));
+
+                    if (! file.existsAsFile())
+                        continue;
+
+                    double length = 0;
+
+                    if (auto reader = std::unique_ptr<juce::AudioFormatReader> (
+                            engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file)))
+                        length = double (reader->lengthInSamples) / reader->sampleRate;
+
+                    auto error = sampler->addSound (file.getFullPathName(), file.getFileNameWithoutExtension(),
+                                                    0.0, length, static_cast<float> (s.getProperty ("gain_db", 0.0)));
+
+                    if (error.isNotEmpty())
+                        continue;
+
+                    const int index = sampler->getNumSounds() - 1;
+                    sampler->setSoundParams (index, note, note, note);
+                    sampler->setSoundOpenEnded (index, true);
+                }
+            }
         }
-
-        return Reply().set ("ok", true).set ("param", describeParam (msg["index"], *p)).toVar();
-    }
-
-    juce::var preset (const juce::var& msg)
-    {
-        auto* ext = external();
-
-        if (ext == nullptr)
-            return fail ("No instrument is loaded.");
-
-        const int count = ext->getNumPrograms();
-
-        if (count < 2)
-            return fail ("This instrument has no presets to step through.");
-
-        int index = ext->getCurrentProgram();
-
-        if (msg.hasProperty ("index"))
-            index = static_cast<int> (msg["index"]);
         else
-            index += static_cast<int> (msg["step"]) < 0 ? -1 : 1;
+        {
+            plugin = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
 
-        index = (index % count + count) % count;
-        ext->setCurrentProgram (index, true);
+            if (plugin == nullptr)
+                return "The synthesizer could not be made.";
 
-        return Reply().set ("ok", true)
-                      .set ("index", index)
-                      .set ("count", count)
-                      .set ("name", ext->getProgramName (index))
-                      .toVar();
+            slot.track->pluginList.insertPlugin (plugin, 0, nullptr);
+        }
+
+        slot.instrument = plugin;
+        slot.soundKey = juce::JSON::toString (sound, true);
+        return {};
     }
 
-    //==============================================================================
-    // Time and notes
-
-    void setTempo (double bpm)
+    Slot& slotFor (const juce::String& id, bool audition)
     {
-        edit->tempoSequence.getTempo (0)->setBpm (bpm);
+        auto found = slots.find (id);
+
+        if (found != slots.end())
+            return found->second;
+
+        auto& slot = slots[id];
+        slot.track = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (*edit).getLast()), nullptr);
+        slot.track->setName (id);
+        slot.audition = audition;
+        return slot;
     }
 
-    void updateLoopRange()
+    /* The notes of a track, as one MIDI clip for each item of the song.
+       Each clip is {"start": beat, "length": beats, "notes": [{"pitch",
+       "beat" (from the clip's start), "length", "velocity"}]}. */
+    int setClips (Slot& slot, const juce::var& clips)
     {
-        auto& transport = edit->getTransport();
-        transport.setLoopRange ({ barToTime (0), barToTime (loopBars) });
-        transport.looping = true;
-    }
+        auto& track = *slot.track;
 
-    juce::var tempo (const juce::var& msg)
-    {
-        const double bpm = juce::jlimit (30.0, 300.0, static_cast<double> (msg["bpm"]));
-        setTempo (bpm);
-        updateLoopRange();
-        return Reply().set ("ok", true).set ("bpm", bpm).toVar();
-    }
+        clearClips (track);
 
-    /* A pattern: "bars" long (1 to 16), its notes repeated until "fill"
-       bars are full (4 if left out). Each note is
-       {"pitch": 36, "beat": 0, "length": 0.5, "velocity": 100},
-       with "beat" counted in quarter notes from the start of the pattern.
-       The pattern replaces whatever was on the track. */
-    juce::var pattern (const juce::var& msg)
-    {
-        const int bars = juce::jlimit (1, 16, static_cast<int> (msg.getProperty ("bars", 1)));
-        const int fill = juce::jlimit (bars, 64, static_cast<int> (msg.getProperty ("fill", 4)));
-        auto* notes = msg["notes"].getArray();
-
-        if (notes == nullptr)
-            return fail ("A pattern needs a list of notes.");
-
-        auto& t = track();
-
-        for (auto* c : t.getClips())
-            c->removeFromParent();
-
-        auto clip = t.insertMIDIClip (msg.getProperty ("name", "Pattern").toString(),
-                                      { barToTime (0), barToTime (fill) }, nullptr);
-
-        if (clip == nullptr)
-            return fail ("The pattern could not be made.");
-
-        auto& seq = clip->getSequence();
         int added = 0;
 
-        for (int rep = 0; rep < fill / bars; ++rep)
+        if (auto* list = clips.getArray())
         {
-            for (auto& n : *notes)
+            for (auto& c : *list)
             {
-                const double beat = static_cast<double> (n["beat"]);
-                const double length = static_cast<double> (n.getProperty ("length", 0.5));
+                const double start = static_cast<double> (c["start"]);
+                const double length = static_cast<double> (c["length"]);
 
-                if (beat < 0 || beat >= bars * 4.0 || length <= 0)
+                if (start < 0 || length <= 0)
                     continue;
 
-                seq.addNote (juce::jlimit (0, 127, static_cast<int> (n["pitch"])),
-                             te::BeatPosition::fromBeats (rep * bars * 4.0 + beat),
-                             te::BeatDuration::fromBeats (length),
-                             juce::jlimit (1, 127, static_cast<int> (n.getProperty ("velocity", 100))),
-                             0, nullptr);
-                ++added;
+                auto clip = track.insertMIDIClip (c.getProperty ("name", "Loop").toString(),
+                                                  { beatToTime (start), beatToTime (start + length) }, nullptr);
+
+                if (clip == nullptr)
+                    continue;
+
+                auto& seq = clip->getSequence();
+
+                if (auto* notes = c["notes"].getArray())
+                {
+                    for (auto& n : *notes)
+                    {
+                        const double beat = static_cast<double> (n["beat"]);
+                        const double len = static_cast<double> (n.getProperty ("length", 0.5));
+
+                        if (beat < 0 || beat >= length || len <= 0)
+                            continue;
+
+                        seq.addNote (juce::jlimit (0, 127, static_cast<int> (n["pitch"])),
+                                     te::BeatPosition::fromBeats (beat),
+                                     te::BeatDuration::fromBeats (std::min (len, length - beat)),
+                                     juce::jlimit (1, 127, static_cast<int> (n.getProperty ("velocity", 100))),
+                                     0, nullptr);
+                        ++added;
+                    }
+                }
             }
         }
 
-        loopBars = fill;
-        updateLoopRange();
-        return Reply().set ("ok", true).set ("notes", added).set ("bars", fill).toVar();
+        return added;
     }
 
-    juce::var loop (const juce::var& msg)
+    /* Removing a clip changes the track's list of clips, so the list is
+       copied first (and each clip kept alive until it is out). */
+    static void clearClips (te::ClipTrack& track)
     {
-        loopBars = juce::jlimit (1, 64, static_cast<int> (msg.getProperty ("bars", loopBars)));
-        updateLoopRange();
-        return Reply().set ("ok", true).set ("bars", loopBars).toVar();
+        juce::Array<te::Clip::Ptr> clips;
+
+        for (auto* c : track.getClips())
+            clips.add (c);
+
+        for (auto& c : clips)
+            c->removeFromParent();
     }
 
-    juce::var play()
+    void setGain (Slot& slot, double db)
     {
-        auto& transport = edit->getTransport();
-        transport.ensureContextAllocated();
-        updateLoopRange();
+        if (auto* vp = slot.track->getVolumePlugin())
+            vp->setVolumeDb (static_cast<float> (juce::jlimit (-60.0, 12.0, db)));
+    }
 
-        if (! transport.isPlaying())
+    /* Who is heard: while a loop is being heard on its own, only its
+       audition track; otherwise the song's tracks that are not muted
+       (the window works out mute and solo, and sends "audible"). */
+    void applyMutes()
+    {
+        for (auto& [id, slot] : slots)
         {
-            transport.setPosition (barToTime (0));
-            transport.play (false);
+            const bool on = auditioning.isNotEmpty() ? id == auditioning
+                                                     : (! slot.audition && slot.audible);
+            slot.track->setMute (! on);
+        }
+    }
+
+    //==============================================================================
+    /* The whole song: {"bpm": 120, "tracks": [{"id", "sound", "gain_db",
+       "audible", "clips"}]}. Tracks are matched by id: an instrument is only
+       made again when the track's sound changed, so this can be sent after
+       every change, even while the song plays. */
+    juce::var song (const juce::var& msg)
+    {
+        if (msg.hasProperty ("bpm"))
+            edit->tempoSequence.getTempo (0)->setBpm (juce::jlimit (30.0, 300.0, static_cast<double> (msg["bpm"])));
+
+        std::set<juce::String> wanted;
+        juce::StringArray problems;
+        int notes = 0;
+
+        if (auto* tracks = msg["tracks"].getArray())
+        {
+            for (auto& t : *tracks)
+            {
+                const auto id = t["id"].toString();
+
+                if (id.isEmpty() || id.startsWith ("audition:"))
+                    continue;
+
+                wanted.insert (id);
+                auto& slot = slotFor (id, false);
+                const auto key = juce::JSON::toString (t["sound"], true);
+
+                if (key != slot.soundKey)
+                {
+                    auto error = makeInstrument (slot, t["sound"]);
+
+                    if (error.isNotEmpty())
+                        problems.add (error);
+                }
+
+                setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
+                slot.audible = static_cast<bool> (t.getProperty ("audible", true));
+                notes += setClips (slot, t["clips"]);
+            }
         }
 
+        for (auto it = slots.begin(); it != slots.end();)
+        {
+            if (! it->second.audition && wanted.count (it->first) == 0)
+            {
+                edit->deleteTrack (it->second.track.get());
+                it = slots.erase (it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
+        applyMutes();
+        auto reply = Reply().set ("ok", true).set ("tracks", (int) wanted.size()).set ("notes", notes);
+
+        if (! problems.isEmpty())
+            reply.set ("problems", problems.joinIntoString (" "));
+
+        return reply.toVar();
+    }
+
+    //==============================================================================
+    /* Hears one loop on its own, over and over, at the song's tempo:
+       {"sound", "length" (beats), "notes"}. Stops the song first. */
+    juce::var audition (const juce::var& msg)
+    {
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+
+        const auto key = juce::JSON::toString (msg["sound"], true);
+        const auto id = "audition:" + key;
+        auto& slot = slotFor (id, true);
+
+        if (slot.soundKey != key)
+        {
+            auto error = makeInstrument (slot, msg["sound"]);
+
+            if (error.isNotEmpty())
+                return fail (error);
+        }
+
+        // Only one audition track holds notes at a time.
+        for (auto& [otherId, other] : slots)
+            if (other.audition && otherId != id)
+                clearClips (*other.track);
+
+        const double length = juce::jlimit (1.0, 256.0, static_cast<double> (msg.getProperty ("length", 4.0)));
+        juce::DynamicObject::Ptr clip (new juce::DynamicObject());
+        clip->setProperty ("start", 0.0);
+        clip->setProperty ("length", length);
+        clip->setProperty ("notes", msg["notes"]);
+        juce::Array<juce::var> clips;
+        clips.add (juce::var (clip.get()));
+        setClips (slot, clips);
+        setGain (slot, static_cast<double> (msg.getProperty ("gain_db", 0.0)));
+
+        auditioning = id;
+        applyMutes();
+        transport.setLoopRange ({ beatToTime (0), beatToTime (length) });
+        transport.looping = true;
+        transport.ensureContextAllocated();
+        transport.setPosition (beatToTime (0));
+        transport.play (false);
+        return state();
+    }
+
+    juce::var auditionStop()
+    {
+        auto& transport = edit->getTransport();
+
+        if (auditioning.isNotEmpty())
+            transport.stop (false, false);
+
+        for (auto& [id, slot] : slots)
+            if (slot.audition)
+                clearClips (*slot.track);
+
+        auditioning = {};
+        applyMutes();
+        return state();
+    }
+
+    //==============================================================================
+    /* Plays the song from "from" (a beat; 0 is the start of bar 1). With
+       "loop": [start, end] in beats, it goes round that part. */
+    juce::var play (const juce::var& msg)
+    {
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+        auditioning = {};
+
+        for (auto& [id, slot] : slots)
+            if (slot.audition)
+                clearClips (*slot.track);
+
+        applyMutes();
+        double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
+        auto* loop = msg["loop"].getArray();
+
+        if (loop != nullptr && loop->size() == 2 && static_cast<double> ((*loop)[1]) > static_cast<double> ((*loop)[0]))
+        {
+            const double a = juce::jmax (0.0, static_cast<double> ((*loop)[0]));
+            const double b = static_cast<double> ((*loop)[1]);
+            transport.setLoopRange ({ beatToTime (a), beatToTime (b) });
+            transport.looping = true;
+
+            if (from < a || from >= b)
+                from = a;
+        }
+        else
+        {
+            transport.looping = false;
+        }
+
+        transport.ensureContextAllocated();
+        transport.setPosition (beatToTime (from));
+        transport.play (false);
         return state();
     }
 
@@ -748,15 +901,22 @@ private:
     {
         auto& transport = edit->getTransport();
         const auto pos = transport.getPosition();
-        const double beats = edit->tempoSequence.toBeats (pos).inBeats();
+        const double beats = timeToBeat (pos);
 
         auto reply = Reply().set ("ok", true)
                             .set ("playing", transport.isPlaying())
+                            .set ("auditioning", auditioning.isNotEmpty() && transport.isPlaying())
                             .set ("bpm", edit->tempoSequence.getTempo (0)->getBpm())
-                            .set ("loop_bars", loopBars)
+                            .set ("beat", beats)
                             .set ("bar", int (beats / 4.0) + 1)
-                            .set ("seconds", pos.inSeconds())
-                            .set ("instrument", instrument != nullptr ? instrument->getName() : juce::String());
+                            .set ("seconds", pos.inSeconds());
+
+        if (auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
+        {
+            reply.set ("device_running", device->isPlaying());
+            reply.set ("xruns", device->getXRunCount());
+            reply.set ("device_error", device->getLastError());
+        }
 
         if (nullAudio != nullptr)
         {
@@ -768,9 +928,10 @@ private:
     }
 
     //==============================================================================
-    /* Renders "bars" bars (the loop if left out) to a WAV file at "path",
-       44.1 kHz, 16 bits. Whatever a note leaves ringing at the end is
-       folded back onto the start, so the file loops without a click. */
+    /* Renders the song's audible tracks from "start" to "end" (beats) to a
+       WAV file at "path", 44.1 kHz, 16 bits. "tail" seconds more are kept
+       for notes that ring on (2 if left out); with "wrap": true that tail
+       is folded onto the start instead, so a loop repeats without a click. */
     juce::var render (const juce::var& msg)
     {
         const juce::File dest (msg["path"].toString());
@@ -778,12 +939,28 @@ private:
         if (! juce::File::isAbsolutePath (msg["path"].toString()))
             return fail ("The file to render to needs a full path.");
 
-        const int bars = juce::jlimit (1, 256, static_cast<int> (msg.getProperty ("bars", loopBars)));
-        auto& transport = edit->getTransport();
-        const bool wasPlaying = transport.isPlaying();
+        const double start = juce::jmax (0.0, static_cast<double> (msg.getProperty ("start", 0.0)));
+        const double end = static_cast<double> (msg.getProperty ("end", start + 16.0));
 
-        if (wasPlaying)
-            transport.stop (false, false);
+        if (end <= start)
+            return fail ("There is nothing between the start and the end.");
+
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+        auditioning = {};
+        applyMutes();
+
+        juce::BigInteger tracks;
+        auto all = te::getAllTracks (*edit);
+
+        for (auto& [id, slot] : slots)
+            if (! slot.audition && slot.audible)
+                tracks.setBit (all.indexOf (slot.track.get()));
+
+        if (tracks.isZero())
+            return fail ("No track can be heard, so there is nothing to export.");
+
+        dest.getParentDirectory().createDirectory();
 
         te::Renderer::Parameters p (*edit);
         p.destFile = dest;
@@ -791,27 +968,25 @@ private:
         p.bitDepth = 16;
         p.sampleRateForAudio = 44100.0;
         p.blockSizeForAudio = 512;
-        p.time = { barToTime (0), barToTime (bars) };
-        p.endAllowance = te::TimeDuration::fromSeconds (2.0);
-        p.wrapRemainder = static_cast<bool> (msg.getProperty ("wrap", true));
+        p.time = { beatToTime (start), beatToTime (end) };
+        p.endAllowance = te::TimeDuration::fromSeconds (juce::jlimit (0.0, 10.0, static_cast<double> (msg.getProperty ("tail", 2.0))));
+        p.wrapRemainder = static_cast<bool> (msg.getProperty ("wrap", false));
+        p.usePlugins = true;
         p.useMasterPlugins = true;
         p.canRenderInMono = false;
-        p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
+        p.mustRenderInMono = false;
+        p.tracksToDo = tracks;
 
-        const auto start = juce::Time::getMillisecondCounterHiRes();
+        const auto began = juce::Time::getMillisecondCounterHiRes();
         auto result = te::Renderer::renderToFile ("Sona Studio", p);
-        const auto took = (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0;
-
-        if (wasPlaying)
-            transport.play (false);
+        const auto took = (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0;
 
         if (! result.existsAsFile())
-            return fail ("The render did not make a file.");
+            return fail ("The sound file could not be made.");
 
         return Reply().set ("ok", true)
                       .set ("path", result.getFullPathName())
-                      .set ("bars", bars)
-                      .set ("expected_seconds", (barToTime (bars) - barToTime (0)).inSeconds())
+                      .set ("expected_seconds", (beatToTime (end) - beatToTime (start)).inSeconds())
                       .set ("render_seconds", took)
                       .toVar();
     }
@@ -843,6 +1018,11 @@ int main (int argc, char* argv[])
     // for the answers only: everything else is moved to standard error.
     answerFd = dup (STDOUT_FILENO);
     dup2 (STDERR_FILENO, STDOUT_FILENO);
+
+    // With no display named, JUCE would try display :0 by itself. The
+    // engine has no window, so it is given a display that is not there.
+    if (juce::SystemStats::getEnvironmentVariable ("DISPLAY", {}).isEmpty())
+        setenv ("DISPLAY", ":nowhere", 1);
 
     juce::ScopedJuceInitialiser_GUI juceInit;
     std::unique_ptr<Studio> studio;

@@ -2,9 +2,9 @@
 Type=Application
 Name=Sona Studio
 GenericName=Music Studio
-Comment=Make music by ear: loops, instruments and patterns
-Exec=sona-studio
+Comment=Make songs from loops: copy a loop, go to a bar, paste
+Exec=sona-studio %f
 Icon=audio-x-generic
 Terminal=false
-Categories=AudioVideo;Audio;Midi;Music;
-Keywords=music;studio;daw;synth;loops;midi;
+Categories=AudioVideo;Audio;Music;
+Keywords=music;studio;daw;loops;song;beat;
