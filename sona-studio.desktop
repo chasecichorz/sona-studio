@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sona Studio
+GenericName=Music Studio
+Comment=Make music by ear: loops, instruments and patterns
+Exec=sona-studio
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Music;
+Keywords=music;studio;daw;synth;loops;midi;

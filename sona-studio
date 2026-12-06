@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+"""Sona Studio: make music by ear.
+
+This is the first proof (step 1 of the plan): the sound engine
+(sona-studio-engine, Tracktion Engine) plays a looping pattern through a
+real instrument, and this window, made for the screen reader and the
+keyboard, says everything.
+
+Keys:
+    Tab, Shift+Tab   move between Instruments, Tempo, Settings and Log
+    Enter            in Instruments: load that instrument
+    Space            play or stop the loop
+    P                the next pattern (drums, bass, chords)
+    Minus, Plus      tempo 5 slower or faster (Up and Down in Tempo too)
+    Left, Right      in Settings: change the setting; with Shift, more
+    [ and ]          the previous or next preset of the instrument
+    Control+E        save the loop as a sound file in Music
+    T                say tempo, pattern, instrument and whether it plays
+    F1               these keys
+    Control+Q        quit
+"""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+
+NAME = "Sona Studio"
+TEMPO_MIN, TEMPO_MAX, TEMPO_STEP = 40, 240, 5
+
+# The three patterns of the proof. Beats are quarter notes from the start
+# of the bar; pitches are MIDI note numbers (60 is middle C).
+PATTERNS = [
+    {
+        "name": "Drums",
+        "about": "short low hits on every beat, with offbeats",
+        "bars": 1,
+        "notes": [{"pitch": 36, "beat": b, "length": 0.25, "velocity": 120} for b in (0, 1, 2, 3)]
+                 + [{"pitch": 48, "beat": b + 0.5, "length": 0.125, "velocity": 80} for b in (0, 1, 2, 3)],
+    },
+    {
+        "name": "Bass",
+        "about": "a walking bass line over two bars",
+        "bars": 2,
+        "notes": [{"pitch": p, "beat": i * 1.0, "length": 0.9, "velocity": 105}
+                  for i, p in enumerate([36, 36, 43, 41, 39, 39, 43, 46])],
+    },
+    {
+        "name": "Chords",
+        "about": "C minor, A flat, E flat, B flat, one bar each",
+        "bars": 4,
+        "notes": [{"pitch": p, "beat": bar * 4.0, "length": 3.8, "velocity": 90}
+                  for bar, chord in enumerate([(60, 63, 67), (56, 60, 63), (63, 67, 70), (58, 62, 65)])
+                  for p in chord],
+    },
+]
+
+HELP = __doc__.split("Keys:\n", 1)[1]
+
+
+def music_folder():
+    try:
+        out = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True, timeout=3).stdout.strip()
+        if out and out != os.path.expanduser("~"):
+            return out
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(os.path.expanduser("~"), "Music")
+
+
+class Engine:
+    """sona-studio-engine, started once, spoken to in JSON lines. Answers
+    come back on the main thread (through on_main) to the function that
+    was given with the command."""
+
+    def __init__(self, on_main, on_event):
+        self.on_main = on_main
+        self.on_event = on_event
+        self.next_id = 0
+        self.waiting = {}
+        self.lock = threading.Lock()
+        cmd = os.environ.get("SONA_STUDIO_ENGINE") or "sona-studio-engine"
+        self.proc = subprocess.Popen([cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=None, text=True, bufsize=1)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.proc.stdout:
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(msg, dict):
+                continue
+            with self.lock:
+                done = self.waiting.pop(msg.get("id"), None)
+            if done:
+                self.on_main(done, msg)
+            elif "event" in msg:
+                self.on_main(self.on_event, msg)
+        self.on_main(self.on_event, {"event": "gone"})
+
+    def send(self, cmd, done=None, **args):
+        with self.lock:
+            self.next_id += 1
+            args.update(id=self.next_id, cmd=cmd)
+            if done:
+                self.waiting[self.next_id] = done
+        try:
+            self.proc.stdin.write(json.dumps(args) + "\n")
+            self.proc.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    def close(self):
+        self.send("quit")
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            self.proc.kill()
+
+
+def run_gui():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gdk, Gtk
+
+    def cycle_focus(win, stops, event):
+        """Tab and Shift+Tab move between the stops; a list is one stop."""
+        key = Gdk.keyval_name(event.keyval)
+        back = key == "ISO_Left_Tab" or bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+        stops = [w for w in stops if w.get_visible() and w.get_sensitive() and w.get_mapped()
+                 and not (isinstance(w, Gtk.ListBox) and w.get_row_at_index(0) is None)]
+        if not stops:
+            return False
+        focus, here = win.get_focus(), None
+        while focus is not None and here is None:
+            if focus in stops:
+                here = stops.index(focus)
+            focus = focus.get_parent()
+        if here is None:
+            here = len(stops) - 1 if not back else 0
+        stop = stops[(here + (-1 if back else 1)) % len(stops)]
+        if isinstance(stop, Gtk.ListBox):
+            row = stop.get_selected_row() or stop.get_row_at_index(0)
+            (row or stop).grab_focus()
+        else:
+            stop.grab_focus()
+        return True
+
+    class Window(Gtk.Window):
+        def __init__(self):
+            super().__init__(title=NAME)
+            self.set_default_size(700, 560)
+            self.announce_ok = self.can_announce()
+            self.playing = False
+            self.tempo = 110
+            self.pattern = 0
+            self.instrument = ""
+            self.params = []
+            self.loading = False
+
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            box.set_border_width(8)
+            self.add(box)
+
+            self.status = Gtk.Label(label="Starting the sound engine.", xalign=0)
+            box.pack_start(self.status, False, False, 0)
+
+            self.inst_list = self.make_list("Instruments", "Looking for instruments.")
+            self.inst_list.connect("row-activated", self.on_instrument)
+            box.pack_start(self.titled("_Instruments", self.inst_list), True, True, 0)
+
+            tbox = Gtk.Box(spacing=6)
+            tlabel = Gtk.Label(label="_Tempo, beats a minute:", use_underline=True)
+            self.tempo_spin = Gtk.SpinButton.new_with_range(TEMPO_MIN, TEMPO_MAX, TEMPO_STEP)
+            self.tempo_spin.set_value(self.tempo)
+            self.tempo_spin.get_accessible().set_name("Tempo, beats a minute")
+            self.tempo_spin.connect("value-changed", self.on_tempo_spin)
+            tlabel.set_mnemonic_widget(self.tempo_spin)
+            tbox.pack_start(tlabel, False, False, 0)
+            tbox.pack_start(self.tempo_spin, False, False, 0)
+            box.pack_start(tbox, False, False, 0)
+
+            self.param_list = self.make_list("Settings", "Load an instrument to see its settings.")
+            self.param_list.connect("key-press-event", self.on_param_key)
+            self.param_frame = self.titled("_Settings", self.param_list)
+            box.pack_start(self.param_frame, True, True, 0)
+
+            self.log = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
+            self.log.get_accessible().set_name("Log")
+            box.pack_start(self.titled("_Log", self.log, scroll_height=90), False, True, 0)
+
+            self.stops = [self.inst_list, self.tempo_spin, self.param_list, self.log]
+            self.connect("key-press-event", self.on_window_key)
+            self.connect("delete-event", self.on_close)
+
+            self.engine = Engine(lambda f, m: GLib.idle_add(lambda: f(m) and False), self.on_event)
+
+        # ----- building -----
+        def make_list(self, name, placeholder):
+            lb = Gtk.ListBox()
+            lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            lb.get_accessible().set_name(name)
+            ph = Gtk.Label(label=placeholder)
+            ph.show()
+            lb.set_placeholder(ph)
+            lb.placeholder_label = ph
+            return lb
+
+        def titled(self, title, child, scroll_height=0):
+            frame = Gtk.Frame()
+            lab = Gtk.Label(label=title, use_underline=True)
+            lab.set_mnemonic_widget(child)
+            frame.set_label_widget(lab)
+            sc = Gtk.ScrolledWindow()
+            sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            if scroll_height:
+                sc.set_min_content_height(scroll_height)
+            sc.add(child)
+            frame.add(sc)
+            return frame
+
+        def fill(self, lb, items):
+            for child in lb.get_children():
+                lb.remove(child)
+            for item, text in items:
+                row = Gtk.ListBoxRow()
+                row.item = item
+                lab = Gtk.Label(label=text, xalign=0)
+                lab.set_margin_start(6)
+                row.add(lab)
+                row.get_accessible().set_name(text)
+                lb.add(row)
+            lb.show_all()
+
+        def set_row_text(self, row, text):
+            row.get_child().set_text(text)
+            row.get_accessible().set_name(text)
+
+        # ----- speech (the way Sona Media Center speaks) -----
+        def can_announce(self):
+            try:
+                gi.require_version("Atk", "1.0")
+                from gi.repository import Atk, GObject
+                return "announcement" in GObject.signal_list_names(Atk.Object)
+            except (ImportError, ValueError):
+                return False
+
+        def say(self, text, speak=True):
+            """Add a line to the Log, and have the screen reader say it."""
+            buf = self.log.get_buffer()
+            follow = (not self.log.is_focus()
+                      or buf.get_iter_at_mark(buf.get_insert()).is_end())
+            if buf.get_char_count():
+                buf.insert(buf.get_end_iter(), "\n")
+            buf.insert(buf.get_end_iter(), text)
+            if follow:
+                buf.place_cursor(buf.get_end_iter())
+            if speak:
+                self.speak(text)
+
+        def speak(self, text):
+            if self.announce_ok:
+                try:
+                    self.get_accessible().emit("announcement", text)
+                    return
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                subprocess.Popen(["spd-say", "-P", "message", "--", text],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+
+        def update_status(self):
+            words = ("Playing" if self.playing else "Stopped") + f". {self.tempo} beats a minute. "
+            words += f"Pattern: {PATTERNS[self.pattern]['name']}. "
+            words += f"Instrument: {self.instrument}." if self.instrument else "No instrument yet."
+            self.status.set_text(words)
+            return words
+
+        # ----- the engine -----
+        def on_event(self, msg):
+            event = msg.get("event")
+            if event == "ready":
+                self.engine.send("hello", self.on_hello)
+            elif event == "gone":
+                self.playing = False
+                self.say("The sound engine stopped. Close Sona Studio and open it again.")
+
+        def on_hello(self, msg):
+            self.engine.send("tempo", None, bpm=self.tempo)
+            self.send_pattern()
+            self.engine.send("instruments", self.on_instruments_known)
+
+        def on_instruments_known(self, msg):
+            if msg.get("instruments"):
+                self.show_instruments(msg["instruments"], first=True)
+            else:
+                self.say("Looking for instruments. This takes a moment, the first time.")
+                self.engine.send("scan", self.on_scanned)
+
+        def on_scanned(self, msg):
+            self.show_instruments(msg.get("instruments") or [], first=True)
+
+        def show_instruments(self, found, first=False):
+            # Surge XT first: it is the one that always comes with Sona Studio.
+            found = sorted(found, key=lambda d: (d.get("name") != "Surge XT", d.get("name", "").lower(), d.get("format")))
+            self.fill(self.inst_list, [(d, f"{d['name']}, {d['format']}") for d in found])
+            if not found:
+                self.inst_list.placeholder_label.set_text("No instruments were found.")
+                self.say("No instruments were found.")
+                return
+            row = self.inst_list.get_row_at_index(0)
+            self.inst_list.select_row(row)
+            if first:
+                row.grab_focus()
+                n = len(found)
+                self.say(f"Sona Studio is ready. {n} instrument{'s' if n != 1 else ''}. "
+                         "Enter loads one, Space plays, F1 says the keys.")
+
+        def on_instrument(self, _lb, row):
+            if self.loading:
+                self.say("Still loading. One moment.")
+                return
+            self.loading = True
+            desc = row.item
+            self.say(f"Loading {desc['name']}.")
+            self.engine.send("load", lambda m: self.on_loaded(m, desc), plugin=desc["id"])
+
+        def on_loaded(self, msg, desc):
+            self.loading = False
+            if not msg.get("ok"):
+                self.say(f"{desc['name']} did not load. {msg.get('error', '')}")
+                return
+            self.instrument = msg.get("name") or desc["name"]
+            self.update_status()
+            preset = msg.get("preset") or ""
+            words = f"{self.instrument} is ready, with {msg.get('params', 0)} settings."
+            if msg.get("presets", 0) > 1 and preset:
+                words += f" Preset: {preset}."
+            self.say(words)
+            self.engine.send("params", self.on_params)
+
+        def on_params(self, msg):
+            self.params = msg.get("params") or []
+            self.fill(self.param_list, [(p, self.param_words(p)) for p in self.params])
+            self.param_frame.get_label_widget().set_text_with_mnemonic(f"_Settings of {self.instrument}")
+            self.param_list.get_accessible().set_name(f"Settings of {self.instrument}")
+            row = self.param_list.get_row_at_index(0)
+            if row:
+                self.param_list.select_row(row)
+
+        @staticmethod
+        def param_words(p):
+            return f"{p['name']}: {p['value']}"
+
+        def send_pattern(self):
+            pat = PATTERNS[self.pattern]
+            self.engine.send("pattern", None, name=pat["name"], bars=pat["bars"], notes=pat["notes"], fill=4)
+
+        # ----- doing things -----
+        def toggle_play(self):
+            self.engine.send("stop" if self.playing else "play", self.on_play_state)
+
+        def on_play_state(self, msg):
+            if not msg.get("ok"):
+                self.say(msg.get("error", "That did not work."))
+                return
+            self.playing = bool(msg.get("playing"))
+            self.update_status()
+            if self.playing and not self.instrument:
+                self.say("Playing, but no instrument is loaded, so it is silent. Choose one in Instruments.")
+            else:
+                self.say("Playing." if self.playing else "Stopped.")
+
+        def set_tempo(self, bpm, speak=True):
+            bpm = max(TEMPO_MIN, min(TEMPO_MAX, int(bpm)))
+            if bpm == self.tempo:
+                if speak:
+                    self.say(f"{bpm}, the {'fastest' if bpm == TEMPO_MAX else 'slowest' if bpm == TEMPO_MIN else 'same'}.")
+                return
+            self.tempo = bpm
+            self.engine.send("tempo", None, bpm=bpm)
+            if self.tempo_spin.get_value_as_int() != bpm:
+                self.tempo_spin.handler_block_by_func(self.on_tempo_spin)
+                self.tempo_spin.set_value(bpm)
+                self.tempo_spin.handler_unblock_by_func(self.on_tempo_spin)
+            self.update_status()
+            if speak:
+                self.say(str(bpm))
+
+        def on_tempo_spin(self, spin):
+            self.set_tempo(spin.get_value_as_int())
+
+        def next_pattern(self):
+            self.pattern = (self.pattern + 1) % len(PATTERNS)
+            self.send_pattern()
+            self.update_status()
+            pat = PATTERNS[self.pattern]
+            self.say(f"{pat['name']}: {pat['about']}.")
+
+        def step_preset(self, step):
+            if not self.instrument:
+                self.say("Load an instrument first.")
+                return
+            self.engine.send("preset", self.on_preset, step=step)
+
+        def on_preset(self, msg):
+            if not msg.get("ok"):
+                self.say(msg.get("error", "That did not work."))
+                return
+            self.say(f"{msg['name']}, {msg['index'] + 1} of {msg['count']}.")
+            self.engine.send("params", self.on_params_refresh)
+
+        def on_params_refresh(self, msg):
+            fresh = msg.get("params") or []
+            for i, p in enumerate(fresh):
+                row = self.param_list.get_row_at_index(i)
+                if row is not None:
+                    row.item = p
+                    self.set_row_text(row, self.param_words(p))
+            self.params = fresh
+
+        def on_param_key(self, lb, event):
+            key = Gdk.keyval_name(event.keyval)
+            if key not in ("Left", "Right"):
+                return False
+            row = lb.get_selected_row()
+            if row is None:
+                return True
+            big = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+            self.engine.send("param_step", lambda m: self.on_param_changed(m, row),
+                             index=row.item["index"], steps=1 if key == "Right" else -1, big=big)
+            return True
+
+        def on_param_changed(self, msg, row):
+            if not msg.get("ok"):
+                self.say(msg.get("error", "That did not work."))
+                return
+            p = msg["param"]
+            before = row.item.get("value")
+            row.item = p
+            self.set_row_text(row, self.param_words(p))
+            self.say(p["value"] if p["value"] != before else f"{p['value']}, the end.")
+
+        def export(self):
+            folder = os.path.join(music_folder(), "Sona Studio")
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, f"{PATTERNS[self.pattern]['name']} loop, {self.tempo} bpm.wav")
+            self.say("Saving the loop as a sound file.")
+            self.engine.send("render", lambda m: self.on_exported(m, path), path=path)
+
+        def on_exported(self, msg, path):
+            if msg.get("ok"):
+                self.say(f"Saved in Music, Sona Studio: {os.path.basename(path)}. "
+                         f"{msg.get('expected_seconds', 0):.1f} seconds.")
+            else:
+                self.say("The loop could not be saved. " + msg.get("error", ""))
+
+        def say_state(self):
+            self.say(self.update_status())
+
+        # ----- keys -----
+        def on_window_key(self, _w, event):
+            key = Gdk.keyval_name(event.keyval)
+            ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+            alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+            if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
+                return cycle_focus(self, self.stops, event)
+            if ctrl and key in ("q", "Q"):
+                self.on_close()
+                return True
+            if ctrl and key in ("e", "E"):
+                self.export()
+                return True
+            if ctrl or alt:
+                return False
+            if key == "F1":
+                self.say(HELP.replace("\n", " ").replace("  ", " "))
+                return True
+            if key == "space":
+                self.toggle_play()
+                return True
+            if key in ("p", "P"):
+                self.next_pattern()
+                return True
+            if key in ("t", "T"):
+                self.say_state()
+                return True
+            if key in ("minus", "KP_Subtract"):
+                self.set_tempo(self.tempo - TEMPO_STEP)
+                return True
+            if key in ("plus", "equal", "KP_Add"):
+                self.set_tempo(self.tempo + TEMPO_STEP)
+                return True
+            if key == "bracketleft":
+                self.step_preset(-1)
+                return True
+            if key == "bracketright":
+                self.step_preset(1)
+                return True
+            return False
+
+        def on_close(self, *_args):
+            self.engine.close()
+            Gtk.main_quit()
+            return False
+
+    win = Window()
+    win.show_all()
+    Gtk.main()
+
+
+def main():
+    if "--help" in sys.argv[1:]:
+        print(__doc__)
+        return
+    run_gui()
+
+
+if __name__ == "__main__":
+    main()
