@@ -5,12 +5,25 @@ Copy a loop, move to a bar of the song, paste it. Loops follow the song's
 tempo and key by themselves.
 
 Keys:
-    Tab, Shift+Tab      move between Loop kinds, Loops, Song, Tempo, Key, Messages
+    Tab, Shift+Tab      move between Loop kinds, the search and filters,
+                        Loops, Song, Tempo, Key, Messages
+
+  In Loop kinds
+    Up, Down            Sona Studio's own loops, then the loop library's
+                        recorded loops by instrument, My loops, and
+                        Get the loop library (Enter starts or stops it)
+
+  Search and filters (for recorded loops and My loops)
+    Search              type words: a name, an instrument, a style, a maker;
+                        Down or Enter goes to the loops found
+    Style, Tempo, Key, Sort  narrow the list and put it in order
 
   In Loops
     Up, Down            hear each loop (it plays at the song's tempo and key)
     Enter, Space        hear it again; Space or Escape stops it
     Control+C           copy the loop
+    I                   about this loop: who made it, its licence, its style
+    More loops          the last line of a long list: Enter shows the next ones
 
   In Song (the tracks)
     Up, Down            the tracks; each says what it has at the playhead
@@ -30,6 +43,8 @@ Keys:
     Space               play from the playhead, or stop
     W                   what is at the playhead, on every track
     T                   tempo, key and where the playhead is
+    K                   recorded loops follow the song's key, or keep their own
+    I                   about the loop at the playhead (in Song)
     Minus, Plus         tempo 5 slower or faster
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
@@ -38,7 +53,12 @@ Keys:
     F1                  these keys
     Control+Q           quit
 
-Songs and sound files go in Music, Sona Studio.
+Songs and sound files go in Music, Sona Studio. Your own loops go in
+Music, Sona Studio, My loops: a tempo in the file name, like "120 bpm",
+makes a loop follow the song's tempo.
+
+Exporting a song that uses recorded loops also writes NAME credits.txt:
+loops under CC BY must be credited when the song is shared.
 """
 
 import os
@@ -51,7 +71,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import drums, loops  # noqa: E402
+from sonastudio import drums, library, loops  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
                              bars_words, place_words)
@@ -73,6 +93,18 @@ def music_folder():
 
 def studio_folder():
     return os.path.join(music_folder(), "Sona Studio")
+
+
+def my_loops_folder():
+    return os.path.join(studio_folder(), "My loops")
+
+
+def cache_folder():
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"),
+                        "sona-studio")
+
+
+PAGE = 200   # recorded loops put in the list at a time
 
 
 def drums_folder():
@@ -157,6 +189,14 @@ def run_gui():
             self.engine_ok = False
             self.drums = drums_folder()
             self.patches = surge_patches()
+            self.library = library.load_index()
+            self.mine = []
+            self.resolve = library.resolver(library.library_dir(), my_loops_folder())
+            self.job = None
+            self.found = []          # recorded loops that match the filters
+            self.shown = 0           # how many of them are in the list
+            self.kind = ("notes", loops.CATEGORIES[0])
+            self.search_timer = 0
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             box.set_border_width(8)
@@ -165,15 +205,42 @@ def run_gui():
             self.status = Gtk.Label(label="Starting the sound engine.", xalign=0)
             self.status.set_line_wrap(True)
             box.pack_start(self.status, False, False, 0)
+            self.job_status = Gtk.Label(label="", xalign=0)
+            self.job_status.set_line_wrap(True)
+            self.job_status.set_no_show_all(True)
+            box.pack_start(self.job_status, False, False, 0)
 
             browser = Gtk.Box(spacing=6)
             self.kind_list = self.make_list("Loop kinds")
             self.kind_list.connect("row-selected", self.on_kind_selected)
             browser.pack_start(self.titled("Loop _kinds", self.kind_list, width=180), False, True, 0)
+            self.kind_list.connect("row-activated", self.on_kind_activated)
+            right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.filters = Gtk.Box(spacing=6)
+            self.filters.set_no_show_all(True)
+            slabel = Gtk.Label(label="Sea_rch:", use_underline=True)
+            self.search = Gtk.SearchEntry()
+            self.search.get_accessible().set_name("Search loops")
+            self.search.connect("search-changed", self.on_search_changed)
+            self.search.connect("key-press-event", self.on_search_key)
+            slabel.set_mnemonic_widget(self.search)
+            self.style_combo = self.choice("Style", [(None, "Any style")] + [(st, st) for st in library.STYLES])
+            self.tempo_combo = self.choice("Tempo", library.TEMPO_CHOICES)
+            self.keyf_combo = self.choice("Key", [(None, "Any key"), ("song", "In the song's key, as it is"),
+                                                  ("none", "No key")]
+                                          + [(k, loops.key_name(*k)) for k in key_choices()])
+            self.sort_combo = self.choice("Sort", library.SORT_CHOICES)
+            for w in (slabel, self.search, self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo):
+                self.filters.pack_start(w, w is self.search, w is self.search, 0)
+                w.show()
+            right.pack_start(self.filters, False, False, 0)
             self.loop_list = self.make_list("Loops")
             self.loop_list.connect("row-selected", self.on_loop_selected)
-            self.loop_list.connect("row-activated", lambda _lb, _row: self.audition_now())
-            browser.pack_start(self.titled("_Loops", self.loop_list), True, True, 0)
+            self.loop_list.connect("row-activated", self.on_loop_activated)
+            self.loop_list.connect("key-press-event", self.on_loop_key)
+            self.loop_frame = self.titled("_Loops", self.loop_list)
+            right.pack_start(self.loop_frame, True, True, 0)
+            browser.pack_start(right, True, True, 0)
             box.pack_start(browser, True, True, 0)
 
             self.track_list = self.make_list("Song")
@@ -206,17 +273,17 @@ def run_gui():
             self.log.get_accessible().set_name("Messages")
             box.pack_start(self.titled("_Messages", self.log, height=80), False, True, 0)
 
-            self.stops = [self.kind_list, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
+            self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
+                          self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.connect("key-press-event", self.on_window_key)
             self.connect("set-focus", self.on_set_focus)
             self.connect("delete-event", self.on_close)
 
-            self.filling = True
-            self.fill(self.kind_list, [(c, f"{c}, {len(loops.in_category(c))} loops") for c in loops.CATEGORIES])
-            self.filling = False
+            self.refresh_kinds()
             self.kind_list.select_row(self.kind_list.get_row_at_index(0))
             self.refresh_tracks()
             self.update_status()
+            self.look_for_my_loops()
 
             try:
                 self.engine = Engine(on_main=lambda f, m: GLib.idle_add(lambda: f(m) and False),
@@ -224,6 +291,8 @@ def run_gui():
             except OSError as e:
                 self.engine = None
                 self.say(f"The sound engine could not start: {e.strerror}. Loops can't be heard.")
+            if library.Job.unfinished() and not self.library:
+                self.start_job(self.make_job(), "Going on with getting the loop library, from where it stopped.")
 
         # ----- building -----
         def make_list(self, name):
@@ -248,18 +317,47 @@ def run_gui():
             frame.add(sc)
             return frame
 
-        def fill(self, lb, items):
-            for child in lb.get_children():
-                lb.remove(child)
+        def choice(self, name, choices):
+            """A drop-down list for a filter: [(value, words)]."""
+            combo = Gtk.ComboBoxText()
+            combo.values = [v for v, _w in choices]
+            for _v, words in choices:
+                combo.append_text(words)
+            combo.set_active(0)
+            combo.get_accessible().set_name(name)
+            combo.filter_name = name
+            combo.connect("changed", self.on_filter_changed)
+            combo.connect("realize", lambda c: self.name_combo_button(c))
+            return combo
+
+        def name_combo_button(self, combo):
+            """The button inside a drop-down gets its name and what is
+            chosen, so the screen reader says both."""
+            found = []
+
+            def look(w):
+                if isinstance(w, Gtk.ToggleButton):
+                    found.append(w)
+                elif isinstance(w, Gtk.Container):
+                    w.forall(look)
+            combo.forall(look)
+            for button in found:
+                button.get_accessible().set_name(f"{combo.filter_name}: {combo.get_active_text()}")
+
+        def fill(self, lb, items, append=False):
+            if not append:
+                for child in lb.get_children():
+                    lb.remove(child)
             for item, text in items:
                 row = Gtk.ListBoxRow()
                 row.item = item
                 lab = Gtk.Label(label=text, xalign=0)
                 lab.set_margin_start(6)
+                lab.set_ellipsize(3)   # Pango.EllipsizeMode.END: long names stay on one line
                 row.add(lab)
                 row.get_accessible().set_name(text)
                 lb.add(row)
-            lb.show_all()
+                row.show_all()
 
         @staticmethod
         def inside(widget, container):
@@ -349,7 +447,7 @@ def run_gui():
             """Sends the whole song to the engine after a change."""
             if self.engine is None or not self.engine_ok:
                 return
-            tracks = self.song.engine_tracks(self.drums, self.patches)
+            tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, tracks=tracks)
 
         def on_synced(self, msg):
@@ -359,28 +457,213 @@ def run_gui():
                 self.say(msg["problems"])
 
         # ----- the loop browser -----
-        def on_kind_selected(self, _lb, row):
-            if row is None:
-                return
-            self.stop_audition()
+        def kind_rows(self):
+            """Loop kinds: Sona Studio's own loops, the library's recorded
+            loops by instrument, My loops, and getting the library."""
+            rows = [(("notes", c), f"{c}, {len(loops.in_category(c))} loops") for c in loops.CATEGORIES]
+            if self.library:
+                rows.append((("library", None), f"All recorded loops, {len(self.library):,}"))
+                for c in library.CATEGORIES:
+                    n = sum(1 for lp in self.library if lp.get("category") == c)
+                    if n:
+                        name = library.AUDIO_SOUNDS[library.SOUND_OF_CATEGORY[c]]["name"]
+                        rows.append((("library", c), f"{name}, {n:,} loop{'s' if n != 1 else ''}"))
+            n = len(self.mine)
+            rows.append((("mine", None), f"My loops, {n}" if n else "My loops, none yet"))
+            if self.job is not None and self.job.running():
+                rows.append((("get", None), "Getting the loop library. Enter to stop."))
+            elif not self.library:
+                rows.append((("get", None), "Get the loop library: about 8,000 recorded loops"))
+            return rows
+
+        def refresh_kinds(self):
+            """Makes Loop kinds match what there is, keeping the place."""
+            rows = self.kind_rows()
+            had_focus = self.focus_in(self.kind_list)
             self.filling = True
-            self.fill(self.loop_list, [(lp, loops.describe(lp)) for lp in loops.in_category(row.item)])
+            self.fill(self.kind_list, rows)
+            index = next((i for i, (item, _t) in enumerate(rows) if item == self.kind), 0)
+            row = self.kind_list.get_row_at_index(index)
+            self.kind_list.select_row(row)
+            self.filling = False
+            if had_focus and row:
+                row.grab_focus()
+            if rows[index][0] != self.kind:
+                self.show_kind(rows[index][0])
+
+        def on_kind_selected(self, _lb, row):
+            if row is None or self.filling:
+                return
+            self.show_kind(row.item)
+
+        def on_kind_activated(self, _lb, row):
+            if row is not None and row.item[0] == "get":
+                self.get_library()
+
+        def recorded(self):
+            return self.kind[0] in ("library", "mine")
+
+        def show_kind(self, kind):
+            self.stop_audition()
+            self.kind = kind
+            self.filters.set_visible(self.recorded())
+            if self.recorded():
+                self.refilter(announce=False)
+                return
+            self.filling = True
+            if kind[0] == "notes":
+                self.fill(self.loop_list, [(lp, loops.describe(lp)) for lp in loops.in_category(kind[1])])
+            elif self.job is not None and self.job.running():
+                self.fill(self.loop_list, [(("get", None), "The loop library is being got. Enter to stop.")])
+            else:
+                self.fill(self.loop_list, [(("get", None),
+                                            "The loop library is not on this computer yet. Enter to get it: "
+                                            "an 8.8 GB download from Zenodo; about 4 GB stays.")])
             first = self.loop_list.get_row_at_index(0)
             if first:
                 self.loop_list.select_row(first)
             self.filling = False
+            self.loop_frame.get_label_widget().set_text_with_mnemonic("_Loops")
+            self.loop_list.get_accessible().set_name("Loops")
+
+        def filter_value(self, combo):
+            i = combo.get_active()
+            return combo.values[i] if i >= 0 else None
+
+        def refilter(self, announce=True):
+            """Fills Loops with the recorded loops that match, the first
+            PAGE of them; "More loops" at the end shows the next ones."""
+            pool = self.mine if self.kind[0] == "mine" else self.library
+            self.found = library.find(pool, category=self.kind[1], style=self.filter_value(self.style_combo),
+                                      tempo=self.filter_value(self.tempo_combo) or "any",
+                                      key=self.filter_value(self.keyf_combo), words=self.search.get_text(),
+                                      sort=self.filter_value(self.sort_combo) or "name",
+                                      song_tempo=self.song.tempo, song_key=(self.song.root, self.song.mode))
+            self.shown = 0
+            had_focus = self.focus_in(self.loop_list)
+            self.filling = True
+            self.fill(self.loop_list, [])
+            if not self.found:
+                if self.kind[0] == "mine" and not self.mine:
+                    words = ("No loops of your own yet. Put sound files in Music, Sona Studio, My loops; "
+                             "a tempo in the name, like 120 bpm, makes them follow the song.")
+                else:
+                    words = "No loops match. Change the search or the filters."
+                self.fill(self.loop_list, [(None, words)])
+            else:
+                self.show_more(select=False)
+            first = self.loop_list.get_row_at_index(0)
+            self.loop_list.select_row(first)
+            self.filling = False
+            if had_focus and first:
+                first.grab_focus()
+            n = len(self.found)
+            label = f"Loops, {n:,} found"
+            self.loop_frame.get_label_widget().set_text_with_mnemonic("_" + label)
+            self.loop_list.get_accessible().set_name(label)
+            if announce:
+                self.say(f"{n:,} loop{'s' if n != 1 else ''} found." if n else "No loops match.", log=False)
+
+        def show_more(self, select=True):
+            """Puts the next PAGE of found loops in the list."""
+            rows = self.loop_list.get_children()
+            if rows and rows[-1].item == "more":
+                self.loop_list.remove(rows[-1])
+            first_new = self.shown
+            part = self.found[self.shown:self.shown + PAGE]
+            self.fill(self.loop_list, [(lp, library.describe(lp, long=self.kind[1] is None)) for lp in part],
+                      append=True)
+            self.shown += len(part)
+            left = len(self.found) - self.shown
+            if left > 0:
+                self.fill(self.loop_list, [("more", f"More loops: {self.shown:,} of {len(self.found):,} shown. "
+                                                    f"Enter shows the next {min(PAGE, left)}.")], append=True)
+            if select:
+                row = self.loop_list.get_row_at_index(first_new)
+                if row:
+                    self.filling = True
+                    self.loop_list.select_row(row)
+                    self.filling = False
+                    row.grab_focus()
+                    self.say(f"{self.shown:,} of {len(self.found):,} shown.", log=False)
+
+        def on_filter_changed(self, combo):
+            self.name_combo_button(combo)
+            if self.recorded():
+                self.refilter()
+
+        def on_search_changed(self, _entry):
+            if self.search_timer:
+                GLib.source_remove(self.search_timer)
+            self.search_timer = GLib.timeout_add(350, self.search_now)
+
+        def search_now(self):
+            self.search_timer = 0
+            if self.recorded():
+                self.refilter()
+            return False
+
+        def on_search_key(self, _entry, event):
+            key = Gdk.keyval_name(event.keyval)
+            if key in ("Down", "Return", "KP_Enter"):
+                if self.search_timer:
+                    GLib.source_remove(self.search_timer)
+                    self.search_now()
+                row = self.loop_list.get_selected_row() or self.loop_list.get_row_at_index(0)
+                if row:
+                    row.grab_focus()
+                return True
+            return False
 
         def current_loop(self):
             row = self.loop_list.get_selected_row()
-            return row.item if row else None
+            return row.item if row and isinstance(row.item, dict) else None
 
         def on_loop_selected(self, _lb, row):
             if self.filling or row is None or not self.focus_in(self.loop_list):
                 return
             if self.audition_timer:
                 GLib.source_remove(self.audition_timer)
+                self.audition_timer = 0
+            if not isinstance(row.item, dict):
+                self.stop_audition()
+                return
             # A moment's wait, so moving quickly through the list stays quiet.
             self.audition_timer = GLib.timeout_add(250, self.audition_now)
+
+        def on_loop_activated(self, _lb, row):
+            if row is None:
+                return
+            if row.item == "more":
+                self.show_more()
+            elif row.item == ("get", None):
+                self.get_library()
+            else:
+                self.audition_now()
+
+        def on_loop_key(self, _lb, event):
+            key = Gdk.keyval_name(event.keyval)
+            if event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+                return False
+            if key in ("i", "I"):
+                loop = self.current_loop()
+                if loop is None:
+                    self.say("Choose a loop first.")
+                elif loop.get("kind") == "audio":
+                    self.say(library.details(loop))
+                else:
+                    self.say(loops.describe(loop) + " One of Sona Studio's own loops, played by its own sounds.")
+                return True
+            return False
+
+        def audio_for(self, loop):
+            """What the engine needs to hear a recorded loop; None (and
+            said) if its sound file is missing."""
+            path = self.resolve(loop)
+            if path is None:
+                self.say(f"The sound file of {loop['name']} is missing.")
+                return None
+            return library.engine_audio(loop, path, self.song.root, self.song.mode, self.song.follow_key)
 
         def audition_now(self):
             self.audition_timer = 0
@@ -389,12 +672,99 @@ def run_gui():
                 return False
             self.playing = False
             self.stop_polling()
+            if loop.get("kind") == "audio":
+                audio = self.audio_for(loop)
+                if audio is None:
+                    return False
+                self.engine.send("audition", self.on_audition, sound={"kind": "audio"}, gain_db=0.0,
+                                 length=library.beats_at(loop, self.song.tempo), name=loop["name"], audio=audio,
+                                 notes=[])
+                return False
             sound = loops.SOUNDS.get(loop["sound"], {})
             self.engine.send("audition", self.on_audition,
                              sound=loops.engine_sound(loop["sound"], self.drums, self.patches),
                              gain_db=sound.get("gain_db", 0.0), length=loop["bars"] * BEATS_PER_BAR,
                              notes=loops.realise(loop, self.song.root, self.song.mode))
             return False
+
+        # ----- the loop library and My loops -----
+        def look_for_my_loops(self):
+            """Finds the person's own loops on a thread (new files are
+            measured once, with ffmpeg)."""
+            folder = my_loops_folder()
+            try:
+                os.makedirs(folder, exist_ok=True)
+            except OSError:
+                pass
+
+            def work():
+                found = library.my_loops(folder, os.path.join(cache_folder(), "my-loops.json"))
+                GLib.idle_add(lambda: self.on_my_loops(found) and False)
+            import threading
+            threading.Thread(target=work, daemon=True).start()
+
+        def on_my_loops(self, found):
+            self.mine = found
+            self.refresh_kinds()
+            if self.kind[0] == "mine":
+                self.refilter(announce=False)
+
+        def get_library(self):
+            if self.job is not None and self.job.running():
+                if self.ask_choice("Stop getting the loop library? What was downloaded is kept, and it goes "
+                                   "on from there next time.", [("Go on", False), ("Stop", True)]) is True:
+                    self.job.stop()
+                return
+            if self.library:
+                self.say(f"The loop library is already here: {len(self.library):,} recorded loops.")
+                return
+            job = self.make_job()
+            problem = job.check_space()
+            if problem:
+                self.say(problem)
+                return
+            need, keep = library.space_needed(job.files or library.source(), job.folder)
+            question = (f"Get the loop library? About 8,000 recorded loops from the Freesound Loop Dataset, "
+                        f"downloaded from Zenodo. The download is 8.8 GB; while the loops are made ready it "
+                        f"needs {library.gigabytes(need)} free, and about {library.gigabytes(keep)} stays. "
+                        f"The download is removed at the end. You can go on making music meanwhile; "
+                        f"if Sona Studio is closed, it goes on from there next time.")
+            if self.ask_choice(question, [("Cancel", False), ("Get it", True)]) is True:
+                self.start_job(job)
+
+        def make_job(self):
+            def say(words):
+                GLib.idle_add(lambda: self.say(words) and False)
+
+            def status(words):
+                GLib.idle_add(lambda: self.set_job_status(words) and False)
+
+            def done(ok):
+                GLib.idle_add(lambda: self.on_job_done(ok) and False)
+            return library.Job(say, status, done)
+
+        def start_job(self, job, words="Getting the loop library. Progress is said every 5 percent."):
+            self.job = job
+            self.say(words)
+            self.set_job_status("Getting the loop library.")
+            job.start()
+            self.refresh_kinds()
+            if self.kind[0] == "get":
+                self.show_kind(self.kind)
+
+        def set_job_status(self, words):
+            self.job_status.set_text(words)
+            self.job_status.set_visible(bool(words))
+
+        def on_job_done(self, ok):
+            self.set_job_status("")
+            if ok:
+                self.library = library.load_index()
+            if self.job is not None and not self.job.running():
+                self.job = None
+            self.refresh_kinds()
+            if self.kind[0] == "get" or (ok and self.kind[0] == "library"):
+                self.show_kind(self.kind)
 
         def on_audition(self, msg):
             if not msg.get("ok"):
@@ -419,6 +789,9 @@ def run_gui():
             loop = self.current_loop()
             if loop is None:
                 self.say("Choose a loop in Loops first.")
+                return
+            if loop.get("kind") == "audio" and self.resolve(loop) is None:
+                self.say(f"The sound file of {loop['name']} is missing, so it can't be copied.")
                 return
             self.clipboard = loop
             if self.copied_once:
@@ -818,6 +1191,14 @@ def run_gui():
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
                          f"{song.end() // BEATS_PER_BAR:.0f} bars, {song.tempo} beats a minute, {song.key_words()}.")
+            missing = song.missing(self.resolve)
+            if missing:
+                names = ", ".join(lp["name"] for lp in missing[:5]) + (", and more" if len(missing) > 5 else "")
+                from_library = any(lp.get("source") == "library" for lp in missing)
+                self.say(f"{len(missing)} recorded loop{'s are' if len(missing) != 1 else ' is'} missing, so "
+                         f"{'they are' if len(missing) != 1 else 'it is'} silent: {names}. "
+                         + ("Get the loop library to hear them. " if from_library and not self.library else "")
+                         + "The rest of the song plays, and nothing is lost when it is saved.")
 
         def new_song(self):
             if not self.keep_changes():
@@ -845,9 +1226,23 @@ def run_gui():
         def on_exported(self, msg, path):
             if msg.get("ok"):
                 seconds = round(msg.get("expected_seconds", 0))
-                self.say(f"Exported {os.path.basename(path)} to Music, Sona Studio. "
+                words = (f"Exported {os.path.basename(path)} to Music, Sona Studio. "
                          f"{seconds // 60} minutes {seconds % 60} seconds." if seconds >= 60 else
                          f"Exported {os.path.basename(path)} to Music, Sona Studio. {seconds} seconds.")
+                credits = self.song.credits()
+                if credits:
+                    cpath = os.path.splitext(path)[0] + " credits.txt"
+                    try:
+                        with open(cpath, "w", encoding="utf-8") as f:
+                            f.write(credits)
+                        words += f" Credits for the recorded loops were written to {os.path.basename(cpath)}."
+                        if library.needs_credit(self.song.audio_loops()):
+                            words += " Loops under CC BY must be credited if you share the song."
+                        else:
+                            words += " These loops need no credit, but it is kind to give it."
+                    except OSError as e:
+                        words += f" The credits file could not be written: {e.strerror}."
+                self.say(words)
             else:
                 self.say("The song could not be exported. " + msg.get("error", ""))
 
@@ -994,6 +1389,19 @@ def run_gui():
             if lower == "t":
                 self.say_state()
                 return True
+            if lower == "k":
+                self.changed(self.song.toggle_follow_key())
+                return True
+            if lower == "i" and self.focus_in(self.track_list):
+                track = self.current_track()
+                item = self.song.item_at(track, self.playhead) if track else None
+                if item is None:
+                    self.say(f"Nothing on this track at {place_words(self.playhead, False)}.")
+                elif item["loop"].get("kind") == "audio":
+                    self.say(library.details(item["loop"]))
+                else:
+                    self.say(loops.describe(item["loop"]))
+                return True
             if key in ("minus", "KP_Subtract"):
                 self.step_tempo(-5)
                 return True
@@ -1005,6 +1413,10 @@ def run_gui():
         def on_close(self, *_args):
             if not self.keep_changes():
                 return True
+            if self.job is not None and self.job.running():
+                # It goes on from where it is the next time.
+                self.job.stop(closing=True)
+                self.job.thread.join(3)
             if self.engine is not None:
                 self.engine.close(timeout=5)
             Gtk.main_quit()

@@ -11,12 +11,32 @@ import copy
 import json
 import os
 
-from . import loops
+from . import library, loops
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
 FORMAT = "sona-studio-song"
 EXTENSION = ".sona-song"
+
+
+def loop_beats(loop):
+    """How many beats a loop lasts in the song: its "beats" for a recorded
+    loop, four to each of its bars for one written as notes."""
+    return loop.get("beats") or loop["bars"] * BEATS_PER_BAR
+
+
+def song_copy(loop):
+    """What a song keeps of a loop: everything needed to play it, without
+    the search words the browser adds."""
+    return {k: copy.deepcopy(v) for k, v in loop.items() if not k.startswith("_") and k != "tags"}
+
+
+def is_audio(loop):
+    return loop.get("kind") == "audio"
+
+
+def sound_name(sound):
+    return (loops.SOUNDS.get(sound) or library.AUDIO_SOUNDS.get(sound) or {}).get("name", "Track")
 
 
 def bar_of(beat):
@@ -43,6 +63,7 @@ class Song:
         self.tempo = 110
         self.root = 0
         self.mode = "major"
+        self.follow_key = True      # recorded loops are moved to the song's key
         self.tracks = []
         self.next_track = 1
         self.undo_stack = []
@@ -53,7 +74,7 @@ class Song:
     # ----- what there is -----
     @staticmethod
     def item_length(item):
-        return item["loop"]["bars"] * BEATS_PER_BAR
+        return loop_beats(item["loop"])
 
     def item_end(self, item):
         return item["start"] + self.item_length(item)
@@ -134,7 +155,7 @@ class Song:
         return f"Redid: {words}."
 
     def new_track(self, sound):
-        name = loops.SOUNDS.get(sound, {}).get("name", "Track")
+        name = sound_name(sound)
         names = {t["name"] for t in self.tracks}
         if name in names:
             n = 2
@@ -153,7 +174,11 @@ class Song:
         otherwise on another such track with room, or on a new track.
         Returns (index of the track it went on, words to say)."""
         times = max(1, min(64, int(times)))
-        length = loop["bars"] * BEATS_PER_BAR
+        loop = song_copy(loop)
+        if is_audio(loop) and not loop.get("stretch", True):
+            # Played as it is: it takes the beats its seconds fill now.
+            loop["beats"] = library.beats_at(loop, self.tempo)
+        length = loop_beats(loop)
         total = length * times
         if beat + total > MAX_BARS * BEATS_PER_BAR:
             return track_index, f"That would go past bar {MAX_BARS}, the end."
@@ -216,6 +241,32 @@ class Song:
             self.change(f"key {self.key_words()} to {loops.key_name(root, mode)}")
             self.root, self.mode = root % 12, mode
 
+    def toggle_follow_key(self):
+        """Recorded loops moved to the song's key, or left in their own."""
+        self.follow_key = not self.follow_key
+        self.changed = True
+        if self.follow_key:
+            return "Recorded loops follow the song's key."
+        return "Recorded loops keep their own key."
+
+    def audio_loops(self):
+        """Every recorded loop the song uses, once each."""
+        seen, out = set(), []
+        for t in self.tracks:
+            for i in t["items"]:
+                lp = i["loop"]
+                if is_audio(lp) and lp.get("id") not in seen:
+                    seen.add(lp.get("id"))
+                    out.append(lp)
+        return out
+
+    def missing(self, resolve):
+        """The recorded loops whose sound files are not there."""
+        return [lp for lp in self.audio_loops() if resolve(lp) is None]
+
+    def credits(self):
+        return library.credits_text(self.name, self.audio_loops())
+
     def toggle(self, track_index, what):
         """Mute or solo (not undone: they are for listening, not the song)."""
         track = self.tracks[track_index]
@@ -226,25 +277,43 @@ class Song:
         return f"{track['name']} solo." if track["solo"] else f"{track['name']}: solo off."
 
     # ----- for the engine -----
-    def engine_tracks(self, drums_dir, surge_patches):
+    def engine_clip(self, item, resolve):
+        """One item of a track as the engine wants it; None for a recorded
+        loop whose sound file is missing."""
+        lp = item["loop"]
+        clip = {"start": item["start"], "length": self.item_length(item), "name": lp["name"]}
+        if is_audio(lp):
+            path = resolve(lp) if resolve else None
+            if path is None:
+                return None
+            clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
+        else:
+            clip["notes"] = loops.realise(lp, self.root, self.mode)
+        return clip
+
+    def engine_tracks(self, drums_dir, surge_patches, resolve=None):
+        """resolve(loop) gives the full path of a recorded loop's sound."""
         out = []
         for track in self.tracks:
-            sound = loops.SOUNDS.get(track["sound"], {})
+            if track["sound"] in library.AUDIO_SOUNDS:
+                sound, gain = {"kind": "audio"}, 0.0
+            else:
+                sound = loops.engine_sound(track["sound"], drums_dir, surge_patches)
+                gain = loops.SOUNDS.get(track["sound"], {}).get("gain_db", 0.0)
+            clips = [self.engine_clip(i, resolve) for i in track["items"]]
             out.append({
                 "id": track["id"],
-                "sound": loops.engine_sound(track["sound"], drums_dir, surge_patches),
-                "gain_db": sound.get("gain_db", 0.0),
+                "sound": sound,
+                "gain_db": gain,
                 "audible": self.audible(track),
-                "clips": [{"start": i["start"], "length": self.item_length(i), "name": i["loop"]["name"],
-                           "notes": loops.realise(i["loop"], self.root, self.mode)}
-                          for i in track["items"]],
+                "clips": [c for c in clips if c is not None],
             })
         return out
 
     # ----- files -----
     def to_json(self):
-        return {"format": FORMAT, "version": 1, "name": self.name, "tempo": self.tempo,
-                "key": {"root": self.root, "mode": self.mode},
+        return {"format": FORMAT, "version": 2, "name": self.name, "tempo": self.tempo,
+                "key": {"root": self.root, "mode": self.mode}, "follow_key": self.follow_key,
                 "tracks": [{"name": t["name"], "sound": t["sound"], "mute": t["mute"], "solo": t["solo"],
                             "items": [{"start": i["start"], "loop": i["loop"]} for i in t["items"]]}
                            for t in self.tracks]}
@@ -276,15 +345,26 @@ class Song:
             key = data.get("key") or {}
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"
+            song.follow_key = bool(data.get("follow_key", True))
             for t in data.get("tracks", []):
-                sound = t["sound"] if t.get("sound") in loops.SOUNDS else "electric-piano"
+                sound = t.get("sound")
+                if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
+                    sound = "electric-piano"
                 track = song.new_track(sound)
                 track["name"] = str(t.get("name") or track["name"])
                 track["mute"], track["solo"] = bool(t.get("mute")), bool(t.get("solo"))
                 for i in t.get("items", []):
                     loop = i["loop"]
-                    if not (isinstance(loop, dict) and int(loop.get("bars", 0)) >= 1
-                            and isinstance(loop.get("notes"), list)):
+                    if not isinstance(loop, dict):
+                        continue
+                    if is_audio(loop):
+                        # A recorded loop: its file (inside the library or My
+                        # loops), its tempo and length. Kept even when the
+                        # file is missing; the window says so.
+                        if not (isinstance(loop.get("file"), str) and int(loop.get("beats") or 0) >= 1
+                                and isinstance(loop.get("name"), str)):
+                            continue
+                    elif not (int(loop.get("bars", 0)) >= 1 and isinstance(loop.get("notes"), list)):
                         continue
                     track["items"].append({"start": max(0.0, float(i["start"])), "loop": loop})
                 track["items"].sort(key=lambda i: i["start"])

@@ -30,6 +30,9 @@ Build and try it with:
   - `drums.py`: Sona Studio's own drum kit, worked out from numbers when
     the package is built (no samples of anyone else's).
   - `engine.py`: talks to the engine.
+  - `library.py`: the loop library of recorded loops (below), the
+    person's own loops in Music, Sona Studio, My loops, finding loops,
+    and the credits written next to an exported song.
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -47,13 +50,73 @@ the drum kit from `drums.py`, on the General MIDI drum notes. Each sound has
 a gain in `loops.py` so they are about as loud as each other, and the
 master is 6 dB down so a whole band does not clip.
 
+## The loop library
+
+About 8,000 recorded loops from the Freesound Loop Dataset (FSL10K,
+Zenodo record 3967852; the dataset is CC BY 4.0, each loop has its own
+licence). Sona keeps no copy: "Get the loop library" (`library.Job`, on a
+thread of the window) does this on the person's computer:
+
+1. Checks the room: what is left to download, plus about 4.3 GB for the
+   finished library, plus a margin (about 13 GB in all at the start).
+2. Downloads `FSL10K.zip` (8,841,802,341 bytes) and `annotations.zip`
+   from Zenodo into `~/.local/share/sona-studio/download/`, going on from
+   `NAME.part` with an HTTP range request when it was stopped (also after
+   Sona Studio was closed: `state.json` says it should go on), retrying a
+   few times on errors, and checking each file's md5. A damaged download
+   is removed.
+3. `library.build`: keeps only the loops under CC0 and CC BY 3.0 (8,050
+   of 9,486; CC BY-NC and Sampling+ are never unpacked), turns each into
+   FLAC with ffmpeg and measures its loudness (EBU R128) in the same run,
+   eight at a time, into `~/.local/share/sona-studio/loops/` (or
+   `$XDG_DATA_HOME`, or `$SONA_STUDIO_LIBRARY`). On the real dataset this
+   took 49 seconds on a 20-thread desktop and made 4.0 GB. What was made is
+   noted in `.work/done.jsonl`, so a stopped build goes on.
+4. Writes `index.json` and removes the download.
+
+`index.json`: `{"format": "sona-studio-loop-library", "version": 1,
+"loops": [...]}`, each loop `{"id": "fsl-NUMBER", "fs_id", "name" (cleaned
+of file endings and tempo words), "creator", "license" ("CC0" or "CC BY
+3.0"), "url" (its Freesound page), "bpm", "bpm_from" ("expert": the
+dataset's annotators, when they heard a steady tempo; else "creator": what
+its maker gave; else "analysis"), "key" ({"root": 0-11, "mode"} or null),
+"key_from" ("expert" first: if most of them heard no key there is none;
+else "analysis"), "key_sure" (experts, or analysis confidence 0.6 or
+more), "category" (Drums, Bass, Keys, Guitar, Synths, Pads, Vocals, Other:
+from words in its name, else what the experts heard, else its tags),
+"styles", "tags", "pack", "downloads", "rating", "file", "seconds",
+"lufs", "gain_db" (to about -20 LUFS, between -20 and +15 dB), "beats"
+(whole beats at its tempo), "file_bpm" (the tempo that fits the file
+exactly, when it is cut cleanly on a beat), "clean_cut"}`.
+
+Tonal loops are moved to the song's key when the key is sure and the loop
+is not drums, the nearer way round (never more than 6 semitones); a minor
+loop in a major song goes to the relative minor. K turns this off for the
+song.
+
+`python3 checks/studio-test.py --library FOLDER --real FSL10K.zip
+annotations.zip` makes the library from a downloaded copy and counts what
+is in it.
+
 ## Song files
 
 `NAME.sona-song` in Music, Sona Studio: JSON with `"format":
-"sona-studio-song"`, version 1, the name, tempo, key, and the tracks, each
-with its sound and its loops (where each starts, in beats, and a copy of the
-loop's notes, so a song sounds the same when the loops that come with Sona
-Studio change).
+"sona-studio-song"`, version 2, the name, tempo, key, `follow_key`, and the
+tracks, each with its sound and its loops (where each starts, in beats, and
+a copy of the loop's notes, so a song sounds the same when the loops that
+come with Sona Studio change).
+
+A recorded loop is kept as a copy of its index entry with `"kind":
+"audio"`, `"source"` (`"library"` or `"mine"`), and `"file"` relative to
+the library folder or to My loops, with its tempo, length in beats, key and
+gain. Tracks of recorded loops have the sounds `audio-drums`,
+`audio-bass`, ... and `audio-mine`. A song whose loop files are missing
+opens, says which, plays the rest, and keeps them when saved. Version 1
+songs open as before; an older Sona Studio skips recorded loops.
+
+Exporting a song with recorded loops also writes `NAME credits.txt`: the
+CC BY loops (title, creator, Freesound page, licence), then the CC0 ones
+with thanks.
 
 ## Engine commands
 
@@ -71,13 +134,27 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
   clip's start), "length", "velocity"}]}]}`. A sound is
   `{"kind": "plugin", "plugin": "Surge XT", "patch": "/path.fxp"}`,
-  `{"kind": "sampler", "samples": [{"path", "note", "gain_db"}]}` or
-  `{"kind": "synth"}` (Tracktion's own, when Surge XT is missing). Tracks
+  `{"kind": "sampler", "samples": [{"path", "note", "gain_db"}]}`,
+  `{"kind": "synth"}` (Tracktion's own, when Surge XT is missing) or
+  `{"kind": "audio"}` (no instrument: recorded loops). A clip of a
+  recorded loop is `{"start", "length", "name", "audio": {"file" (full
+  path), "bpm" (its own tempo), "beats" (one time round, at that tempo),
+  "stretch" (follow the song's tempo and go round; false: play once, as
+  it is), "semitones", "gain_db"}}`. A loop that must be stretched or
+  moved in key is stretched once, for the song's tempo, with Signalsmith
+  Stretch's exact mode (the whole loop at once, with its end before it and
+  its start after it, so every beat is on time to the sample and it joins
+  up with itself), kept in `~/.cache/sona-studio/stretched/PID/` while the
+  song or the loop being heard uses it, and played as it is. (Tracktion's
+  real-time stretching at this version put stretched beats 10 to 100 ms
+  out.) A missing file is a `problem`, and the clip is left out. Tracks
   are matched by id and an instrument is only made again when its sound
   changed, so the whole song is sent after every change, even while it
   plays.
 - `audition` `sound` `notes` `length` `gain_db`: plays one loop on its own,
-  round and round, at the song's tempo. `audition_stop`.
+  round and round, at the song's tempo. For a recorded loop, `sound` is
+  `{"kind": "audio"}` and `audio` and `name` are as in a clip; a missing
+  file is an error. `audition_stop`.
 - `play` `from` (a beat) `loop` ([start, end] or null); `stop`; `state`
   (playing, beat, bar, seconds, the sound device's state).
 - `render` `path` (absolute) `start` `end` `tail` (seconds kept for notes
@@ -104,9 +181,19 @@ every sound must be heard and not be too loud, hearing a loop, playing,
 looping, muting and stopping. `--demo FOLDER` leaves a 16-bar example song
 made by pasting loops.
 
+The loop library is tried on a tiny made-up dataset the test makes (with a
+CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,
+kind and style; downloading from a local web server (stopped and gone on
+with, a damaged file, a server error); finding loops; songs with recorded
+loops, missing ones and credits (all in `--model`); and with the engine,
+making the library with ffmpeg, a 2-bar loop at 90 lasting 2 bars in a
+song at 120 with every beat within a few milliseconds, a loop in A minor
+sounding in C in a C minor song, and loudness.
+
 ## Licences
 
 Tracktion Engine is GPL 3 or later (or commercial); JUCE is AGPL 3 (or
 commercial). Together the engine is under AGPL 3 terms, and so is the
 package. Surge XT, which comes with it, is GPL 3. The loops and the drum
-kit are Sona's own.
+kit are Sona's own. The recorded loops are not part of the package: each
+person downloads them, and each keeps its own licence (CC0 or CC BY 3.0).

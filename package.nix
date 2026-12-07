@@ -9,11 +9,13 @@
 #
 # Tracktion Engine (GPL 3 or later) and JUCE (AGPL 3) are pinned by commit
 # below. Surge XT (GPL 3) comes with it and plays the loops; the drum kit is
-# Sona Studio's own, worked out from numbers when this is built.
+# Sona Studio's own, worked out from numbers when this is built. ffmpeg makes
+# the loop library ready (FLAC, loudness) once it is downloaded, and measures
+# the person's own loops (sonastudio/library.py).
 { lib, stdenv, fetchFromGitHub, cmake, pkg-config, python3, gtk3
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
-, libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt }:
+, libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -101,10 +103,10 @@ stdenv.mkDerivation {
       --prefix SONA_STUDIO_PLUGIN_PATH : ${surge-xt} \
       --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
-      --suffix PATH : ${lib.makeBinPath [ speechd ]}
+      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless ]}
   '';
 
-  passthru = { inherit engine tracktion juce surge-xt; };
+  passthru = { inherit engine tracktion juce surge-xt ffmpeg-headless; };
 
   meta = {
     description = "Make songs from loops by ear and with the keyboard (an early first version)";

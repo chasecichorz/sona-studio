@@ -25,9 +25,12 @@
 */
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <tracktion_engine/3rd_party/signalsmith-stretch/signalsmith-stretch.h>
 
 #include <atomic>
+#include <cerrno>
 #include <condition_variable>
+#include <csignal>
 #include <cstdio>
 #include <deque>
 #include <iostream>
@@ -36,6 +39,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <vector>
 #include <unistd.h>
 
 namespace te = tracktion;
@@ -310,6 +314,9 @@ public:
         nullAudio.reset();
         slots.clear();
         edit.reset();
+
+        if (stretchFolder != juce::File())
+            stretchFolder.deleteRecursively();
     }
 
     juce::var handle (const juce::var& msg)
@@ -517,6 +524,8 @@ private:
     //                                    "gain_db": 0}, ...]}
     //   {"kind": "synth"}   Tracktion's own four-oscillator synth, when
     //                       there is nothing better.
+    //   {"kind": "audio"}   no instrument: the track plays recorded loops
+    //                       (audio clips, see addAudioClip).
 
     juce::String makeInstrument (Slot& slot, const juce::var& sound)
     {
@@ -615,6 +624,12 @@ private:
                 }
             }
         }
+        else if (kind == "audio")
+        {
+            // Recorded loops need no instrument.
+            slot.soundKey = juce::JSON::toString (sound, true);
+            return {};
+        }
         else
         {
             plugin = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
@@ -644,10 +659,349 @@ private:
         return slot;
     }
 
+    //==============================================================================
+    // Recorded loops.
+    //
+    // A loop that follows the song's tempo (or is moved to its key) is
+    // stretched once, for the song's tempo, with Signalsmith Stretch's
+    // "exact" mode: the whole loop at once, so every beat lands where it
+    // should to the sample (Tracktion's own real-time stretching, at this
+    // version, put the beats of a stretched loop 10 to 100 ms out and
+    // could lose the first one). The loop is stretched with a piece of its
+    // end before it and a piece of its start after it, as if it went round,
+    // and only the middle is kept, so it joins up with itself without a
+    // click. The result is kept in a file in the cache folder until the
+    // song no longer uses it, and played as it is.
+
+    struct Stretch
+    {
+        juce::File source, result;
+        double bpm = 0, beats = 0, songBpm = 0, semitones = 0;
+        juce::String error;
+    };
+
+    std::map<juce::String, juce::File> stretched;   // key -> file made
+    std::set<juce::String> stretchedInUse, songStretches, auditionStretches;
+    juce::File stretchFolder;
+
+    static juce::String stretchKey (const juce::var& a, double songBpm)
+    {
+        return a["file"].toString() + "|" + juce::String (static_cast<double> (a["bpm"]), 4) + "|"
+             + juce::String (static_cast<double> (a["beats"]), 3) + "|" + juce::String (songBpm, 4) + "|"
+             + juce::String (static_cast<double> (a.getProperty ("semitones", 0.0)), 2);
+    }
+
+    static bool needsStretch (const juce::var& a, double songBpm)
+    {
+        const bool stretch = static_cast<bool> (a.getProperty ("stretch", true));
+        const double bpm = static_cast<double> (a.getProperty ("bpm", 0.0));
+        const double semitones = static_cast<double> (a.getProperty ("semitones", 0.0));
+
+        if (! stretch || bpm < 20.0 || bpm > 400.0 || static_cast<double> (a.getProperty ("beats", 0.0)) <= 0)
+            return semitones != 0.0;
+
+        return std::abs (bpm - songBpm) > 1.0e-6 || semitones != 0.0;
+    }
+
+    juce::File folderForStretches()
+    {
+        if (stretchFolder == juce::File())
+        {
+            auto cache = juce::SystemStats::getEnvironmentVariable ("XDG_CACHE_HOME", {});
+            auto base = cache.isNotEmpty() ? juce::File (cache)
+                                           : juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".cache");
+            auto all = base.getChildFile ("sona-studio").getChildFile ("stretched");
+
+            // Folders left by engines that are no longer running go.
+            for (auto& f : all.findChildFiles (juce::File::findDirectories, false))
+            {
+                const int pid = f.getFileName().getIntValue();
+
+                if (pid > 0 && pid != (int) getpid() && ::kill (pid, 0) != 0 && errno == ESRCH)
+                    f.deleteRecursively();
+            }
+
+            stretchFolder = all.getChildFile (juce::String ((int) getpid()));
+            stretchFolder.createDirectory();
+        }
+
+        return stretchFolder;
+    }
+
+    /* Stretches one loop (see above). Runs on a thread of its own. */
+    static void runStretch (te::Engine& eng, Stretch& job)
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader (
+            eng.getAudioFileFormatManager().readFormatManager.createReaderFor (job.source));
+
+        if (reader == nullptr || reader->sampleRate <= 0 || reader->lengthInSamples <= 0)
+        {
+            job.error = "could not be read";
+            return;
+        }
+
+        const double rate = reader->sampleRate;
+        const int channels = juce::jlimit (1, 2, (int) reader->numChannels);
+        const bool stretch = job.bpm >= 20.0 && job.beats > 0;
+        // One time round the loop, at its own tempo; the whole file for a
+        // sound that is only moved in pitch.
+        const int cycleIn = stretch ? (int) std::llround (job.beats * 60.0 / job.bpm * rate)
+                                    : (int) reader->lengthInSamples;
+        const double factor = stretch ? job.bpm / job.songBpm : 1.0;     // output length / input length
+        const int cycleOut = (int) std::llround (cycleIn * factor);
+
+        if (cycleIn < 64 || cycleOut < 64 || cycleIn > (int) (rate * 600))
+        {
+            job.error = "is too short or too long";
+            return;
+        }
+
+        juce::AudioBuffer<float> cycle (channels, cycleIn);
+        cycle.clear();
+        reader->read (&cycle, 0, (int) std::min<juce::int64> (cycleIn, reader->lengthInSamples), 0, true, channels > 1);
+
+        // A loop goes round: a piece of its end before it and of its start
+        // after it. A sound played once gets silence there instead.
+        const int pad = std::min (cycleIn, (int) (rate * 0.5));
+        const int totalIn = cycleIn + 2 * pad;
+        juce::AudioBuffer<float> in (channels, totalIn);
+        in.clear();
+
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            if (stretch)
+                in.copyFrom (ch, 0, cycle, ch, cycleIn - pad, pad);
+
+            in.copyFrom (ch, pad, cycle, ch, 0, cycleIn);
+
+            if (stretch)
+                in.copyFrom (ch, pad + cycleIn, cycle, ch, 0, pad);
+        }
+
+        const int totalOut = (int) std::llround (totalIn * factor);
+        juce::AudioBuffer<float> out (channels, totalOut);
+        out.clear();
+
+        signalsmith::stretch::SignalsmithStretch<float> stretcher (42);
+        stretcher.presetDefault (channels, (float) rate);
+        stretcher.setTransposeSemitones ((float) job.semitones);
+
+        if (! stretcher.exact (in.getArrayOfReadPointers(), totalIn, out.getArrayOfWritePointers(), totalOut))
+        {
+            job.error = "is too short to stretch";
+            return;
+        }
+
+        const int startOut = (int) std::llround (pad * factor);
+        juce::AudioBuffer<float> result (channels, cycleOut);
+
+        for (int ch = 0; ch < channels; ++ch)
+            result.copyFrom (ch, 0, out, ch, startOut, std::min (cycleOut, totalOut - startOut));
+
+        job.result.deleteFile();
+        auto stream = std::unique_ptr<juce::OutputStream> (job.result.createOutputStream());
+
+        if (stream == nullptr)
+        {
+            job.error = "could not be kept: the cache folder can't be written";
+            return;
+        }
+
+        auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions()
+                                                                          .withSampleRate (rate)
+                                                                          .withNumChannels (channels)
+                                                                          .withBitsPerSample (32)
+                                                                          .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+
+        if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (result, 0, result.getNumSamples()))
+            job.error = "could not be kept";
+    }
+
+    /* Makes every stretched loop the clips need that is not made yet, a
+       few at a time on threads. clips: the "audio" objects. */
+    void prepareStretches (const juce::Array<juce::var>& audios, double songBpm)
+    {
+        std::vector<Stretch> jobs;
+        std::vector<juce::String> keys;
+        std::set<juce::String> wanted;
+
+        for (auto& a : audios)
+        {
+            if (! needsStretch (a, songBpm))
+                continue;
+
+            const auto key = stretchKey (a, songBpm);
+
+            if (stretched.count (key) != 0 || wanted.count (key) != 0)
+                continue;
+
+            const juce::File file (a["file"].toString());
+
+            if (! file.existsAsFile())
+                continue;
+
+            wanted.insert (key);
+            Stretch job;
+            job.source = file;
+            job.bpm = static_cast<bool> (a.getProperty ("stretch", true)) ? static_cast<double> (a["bpm"]) : 0.0;
+            job.beats = static_cast<double> (a.getProperty ("beats", 0.0));
+            job.songBpm = songBpm;
+            job.semitones = juce::jlimit (-12.0, 12.0, static_cast<double> (a.getProperty ("semitones", 0.0)));
+            job.result = folderForStretches().getChildFile (juce::String::toHexString (key.hashCode64()) + ".wav");
+            jobs.push_back (job);
+            keys.push_back (key);
+        }
+
+        if (jobs.empty())
+            return;
+
+        const auto began = juce::Time::getMillisecondCounterHiRes();
+        std::atomic<size_t> next { 0 };
+        std::vector<std::thread> threads;
+        const auto n = std::min<size_t> (jobs.size(), std::max (1u, std::thread::hardware_concurrency()) );
+
+        for (size_t t = 0; t < std::min<size_t> (n, 8); ++t)
+            threads.emplace_back ([&]
+            {
+                for (size_t i = next++; i < jobs.size(); i = next++)
+                    runStretch (engine, jobs[i]);
+            });
+
+        for (auto& t : threads)
+            t.join();
+
+        for (size_t i = 0; i < jobs.size(); ++i)
+            if (jobs[i].error.isEmpty())
+                stretched[keys[i]] = jobs[i].result;
+            else if (debug)
+                std::cerr << jobs[i].source.getFullPathName() << " " << jobs[i].error << std::endl;
+
+        if (debug)
+            std::cerr << "stretched " << jobs.size() << " loops in "
+                      << (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0 << " s" << std::endl;
+    }
+
+    /* Forgets (and deletes) stretched loops nothing uses any more. */
+    void dropUnusedStretches()
+    {
+        for (auto it = stretched.begin(); it != stretched.end();)
+        {
+            if (stretchedInUse.count (it->first) == 0)
+            {
+                it->second.deleteFile();
+                it = stretched.erase (it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
+
+    static void collectAudio (const juce::var& clips, juce::Array<juce::var>& into)
+    {
+        if (auto* list = clips.getArray())
+            for (auto& c : *list)
+                if (c["audio"].isObject())
+                    into.add (c["audio"]);
+    }
+
+    /* A recorded loop: an audio clip from "start" for "length" beats.
+       "audio" is {"file" (full path), "bpm" (the loop's own tempo),
+       "beats" (how many beats one time round the loop lasts at that
+       tempo), "semitones" (up or down to the song's key), "gain_db",
+       "stretch"}. With stretch on, the loop follows the song's tempo and
+       goes round to fill the clip; with it off, the sound plays once, as
+       it is. Returns false, with a problem in plain words, if it could
+       not be made. */
+    bool addAudioClip (te::AudioTrack& track, const juce::var& c, double start, double length,
+                       juce::StringArray& problems, std::set<juce::String>& inUse)
+    {
+        const auto& a = c["audio"];
+        const auto name = c.getProperty ("name", "Loop").toString();
+        const juce::File file (a["file"].toString());
+
+        if (! juce::File::isAbsolutePath (a["file"].toString()) || ! file.existsAsFile())
+        {
+            problems.add ("The loop " + name + " is missing, so it is silent.");
+            return false;
+        }
+
+        const double songBpm = edit->tempoSequence.getTempo (0)->getBpm();
+        const bool stretch = static_cast<bool> (a.getProperty ("stretch", true))
+                             && static_cast<double> (a.getProperty ("bpm", 0.0)) >= 20.0
+                             && static_cast<double> (a.getProperty ("beats", 0.0)) > 0;
+        juce::File play = file;
+
+        if (needsStretch (a, songBpm))
+        {
+            const auto key = stretchKey (a, songBpm);
+
+            if (stretched.count (key) == 0)
+            {
+                juce::Array<juce::var> one;
+                one.add (a);
+                prepareStretches (one, songBpm);
+            }
+
+            if (stretched.count (key) == 0)
+            {
+                problems.add ("The loop " + name + " could not be made to fit the song.");
+                return false;
+            }
+
+            play = stretched[key];
+            inUse.insert (key);
+        }
+
+        const auto clipStart = beatToTime (start);
+        const auto clipEnd = beatToTime (start + length);
+        auto clip = te::insertWaveClip (track, name, play, te::ClipPosition { { clipStart, clipEnd } },
+                                        te::DeleteExistingClips::no);
+
+        if (clip == nullptr)
+        {
+            problems.add ("The loop " + name + " could not be read.");
+            return false;
+        }
+
+        auto info = clip->getWaveInfo();
+
+        if (info.sampleRate <= 0 || info.lengthInSamples <= 0)
+        {
+            clip->removeFromParent();
+            problems.add ("The loop " + name + " could not be read.");
+            return false;
+        }
+
+        clip->setUsesProxy (false);
+        clip->setAutoTempo (false);
+        clip->setGainDB (static_cast<float> (juce::jlimit (-40.0, 24.0, static_cast<double> (a.getProperty ("gain_db", 0.0)))));
+        const auto fileLength = te::TimeDuration::fromSeconds (double (info.lengthInSamples) / info.sampleRate);
+
+        if (stretch)
+        {
+            // One time round the loop, at the song's tempo, over and over.
+            const auto cycle = play == file
+                             ? te::TimeDuration::fromSeconds (static_cast<double> (a["beats"]) * 60.0 / songBpm)
+                             : fileLength;
+            clip->setLoopRange ({ te::TimePosition(), te::TimePosition() + cycle });
+        }
+        else
+        {
+            // Played once, as it is: the clip ends where the sound ends.
+            clip->setPosition (te::ClipPosition { { clipStart, std::min (clipEnd, clipStart + fileLength) } });
+        }
+
+        return true;
+    }
+
     /* The notes of a track, as one MIDI clip for each item of the song.
        Each clip is {"start": beat, "length": beats, "notes": [{"pitch",
-       "beat" (from the clip's start), "length", "velocity"}]}. */
-    int setClips (Slot& slot, const juce::var& clips)
+       "beat" (from the clip's start), "length", "velocity"}]}, or, for a
+       recorded loop, {"start", "length", "name", "audio": {...}} (see
+       addAudioClip). */
+    int setClips (Slot& slot, const juce::var& clips, juce::StringArray& problems, std::set<juce::String>& inUse)
     {
         auto& track = *slot.track;
 
@@ -664,6 +1018,14 @@ private:
 
                 if (start < 0 || length <= 0)
                     continue;
+
+                if (c["audio"].isObject())
+                {
+                    if (addAudioClip (track, c, start, length, problems, inUse))
+                        ++added;
+
+                    continue;
+                }
 
                 auto clip = track.insertMIDIClip (c.getProperty ("name", "Loop").toString(),
                                                   { beatToTime (start), beatToTime (start + length) }, nullptr);
@@ -742,6 +1104,18 @@ private:
         std::set<juce::String> wanted;
         juce::StringArray problems;
         int notes = 0;
+        std::set<juce::String> inUse;
+
+        // Every recorded loop that must be stretched, all at once, first.
+        if (auto* tracks = msg["tracks"].getArray())
+        {
+            juce::Array<juce::var> audios;
+
+            for (auto& t : *tracks)
+                collectAudio (t["clips"], audios);
+
+            prepareStretches (audios, edit->tempoSequence.getTempo (0)->getBpm());
+        }
 
         if (auto* tracks = msg["tracks"].getArray())
         {
@@ -766,9 +1140,14 @@ private:
 
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
-                notes += setClips (slot, t["clips"]);
+                notes += setClips (slot, t["clips"], problems, inUse);
             }
         }
+
+        songStretches = inUse;
+        stretchedInUse = songStretches;
+        stretchedInUse.insert (auditionStretches.begin(), auditionStretches.end());
+        dropUnusedStretches();
 
         for (auto it = slots.begin(); it != slots.end();)
         {
@@ -794,7 +1173,9 @@ private:
 
     //==============================================================================
     /* Hears one loop on its own, over and over, at the song's tempo:
-       {"sound", "length" (beats), "notes"}. Stops the song first. */
+       {"sound", "length" (beats), "notes"}, or for a recorded loop
+       {"sound": {"kind": "audio"}, "length", "name", "audio": {...}}.
+       Stops the song first. */
     juce::var audition (const juce::var& msg)
     {
         auto& transport = edit->getTransport();
@@ -822,9 +1203,25 @@ private:
         clip->setProperty ("start", 0.0);
         clip->setProperty ("length", length);
         clip->setProperty ("notes", msg["notes"]);
+
+        if (msg["audio"].isObject())
+        {
+            clip->setProperty ("audio", msg["audio"]);
+            clip->setProperty ("name", msg.getProperty ("name", "Loop"));
+        }
+
         juce::Array<juce::var> clips;
         clips.add (juce::var (clip.get()));
-        setClips (slot, clips);
+        juce::StringArray problems;
+        std::set<juce::String> inUse;
+        const bool ok = setClips (slot, clips, problems, inUse) > 0 || ! msg["audio"].isObject();
+        auditionStretches = inUse;
+        stretchedInUse = songStretches;
+        stretchedInUse.insert (auditionStretches.begin(), auditionStretches.end());
+        dropUnusedStretches();
+
+        if (! ok)
+            return fail (problems.joinIntoString (" "));
         setGain (slot, static_cast<double> (msg.getProperty ("gain_db", 0.0)));
 
         auditioning = id;
