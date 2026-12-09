@@ -64,8 +64,8 @@ class MicUI:
             if (shift or win.midi.mode or track is None or track["sound"] not in library.AUDIO_SOUNDS
                     or not win.focus_in(win.track_list)):
                 return False
-            win.say(f"{track['name']} is a track of recorded sound. Control+R records from the microphone; "
-                    f"R records notes, on a track that has an instrument.")
+            win.say(f"{track['name']} plays recorded loops and has no instrument to play notes on. "
+                    f"Control+R records from the microphone.")
             return True
         if shift:
             self.open_check()
