@@ -43,6 +43,7 @@ class ControlsUI:
         self.learning = None            # {"what", "done", "owner"} while a control is being learned
         self.once = False
         self.window = None              # the MIDI controls window, while it is open
+        self.missing = set()            # knobs whose setting the engine did not find (their ids)
 
     # ----- the engine -----
     def engine(self):
@@ -54,8 +55,14 @@ class ControlsUI:
         """Tells the engine every knob and button that has a job (after
         the song was sent, and whenever one changes)."""
         engine = self.engine()
-        if engine is not None:
-            engine.send("controls", bindings=controls.engine_bindings(self.win.song, self.program))
+        if engine is None:
+            return
+
+        def told(msg):
+            self.missing = set(msg.get("unresolved") or [])
+            if self.window is not None:
+                self.window.show_knobs(keep=True)
+        engine.send("controls", told, bindings=controls.engine_bindings(self.win.song, self.program))
 
     def on_event(self, msg):
         """News from the engine. True if it was about controls."""
@@ -388,9 +395,20 @@ class ControlsDialog(ui_plugins.Window):
         index = next((i for i, (action, _t) in enumerate(rows) if action == at), 0)
         self.select(self.button_list, index, focus=had_focus)
 
-    def show_knobs(self, at=0):
+    def show_knobs(self, at=0, keep=False):
         had_focus = self.inside(self.knob_list)
-        rows = controls.lines(self.win.song)
+        rows = controls.lines(self.win.song, self.ui.missing)
+        if keep:
+            # The same knobs, read again: the lines change, the place stays.
+            now = self.knob_list.get_children()
+            if not rows and len(now) == 1 and now[0].item is None:
+                return
+            if len(now) == len(rows) and all(r.item is not None and r.item[1] is item[1] for r, (item, _t) in zip(now, rows)):
+                for row, (_item, text) in zip(now, rows):
+                    self.set_row_text(row, text)
+                return
+            selected = self.knob_list.get_selected_row()
+            at = selected.get_index() if selected is not None else 0
         if not rows:
             rows = [(None, "No knobs are set in this song. In the settings of a sound or an effect, L on a setting "
                            "learns one.")]

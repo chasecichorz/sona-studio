@@ -245,7 +245,8 @@ octave the part's notes are moved by the difference (`octave.landed`).
 
 Notes are named as they sound: the Notes window (`parts.Notes.sounding`),
 "say notes" (F4) and what N says about the computer's keys all count the
-track's octave in. The Sounds window plays the track's notes in the
+track's octave in. (The engine's `note` event, like `record_stop`, gives
+the key as it was played.) The Sounds window plays the track's notes in the
 track's octave.
 
 ## The knobs and buttons of a MIDI controller ("MIDI learn")
@@ -277,7 +278,10 @@ keeps them in `~/.config/sona-studio/midi-controls.json` (`{"format":
 "sona-studio-midi-controls", "version": 1, "actions": {"play_stop":
 {control}, ...}}`), so they work in every song. They are learned in the
 MIDI controls window (Control+Shift+M), which also lists the song's
-knobs. A control that is one of these buttons is that in every song: it
+knobs; one whose setting the engine did not find (the track was given
+another sound, or its plugin is not on the computer: `unresolved` in the
+answer to `controls`) says "which is not there now", and works again when
+the setting is back. A control that is one of these buttons is that in every song: it
 is not taken for a setting, and a song's knob with the same number is
 left to the button.
 

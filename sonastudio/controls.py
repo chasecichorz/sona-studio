@@ -222,11 +222,25 @@ def unbind(song, where, binding):
     return f"{words[0].upper() + words[1:]} no longer turns {setting_words(song, where, binding)}."
 
 
-def lines(song):
+def binding_id(song, where, binding):
+    """What the engine knows a knob by: its track, its effect, its setting."""
+    track = song.tracks[where[1]]["id"] if where[1] is not None else ""
+    return f"{track}/{where[2] if where[0] == 'effect' else ''}/{binding['param']}"
+
+
+def lines(song, missing=()):
     """The song's knobs as the MIDI controls window lists them:
-    [((where, the knob), 'Knob 74: Electric piano, Filter Cutoff')]."""
-    return [((where, b), f"{control_words(b, capital=True)}: {owner_words(song, where)}, {b['name']}")
-            for where, b in every(song)]
+    [((where, the knob), 'Knob 74: Electric piano, Filter Cutoff')].
+    missing: the ids of knobs whose setting the engine did not find (the
+    track was given another sound, or the plugin is not on this computer);
+    their lines say so."""
+    out = []
+    for where, b in every(song):
+        words = f"{control_words(b, capital=True)}: {owner_words(song, where)}, {b['name']}"
+        if binding_id(song, where, b) in missing:
+            words += ", which is not there now"
+        out.append(((where, b), words))
+    return out
 
 
 def suffix(song, where, param):
@@ -279,7 +293,7 @@ def engine_bindings(song, program=None):
             entry["track"] = song.tracks[where[1]]["id"]
         if where[0] == "effect":
             entry["effect"] = where[2]
-        entry["id"] = f"{entry.get('track', '')}/{entry.get('effect', '')}/{b['param']}"
+        entry["id"] = binding_id(song, where, b)
         out.append(entry)
     return out
 
