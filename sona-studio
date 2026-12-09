@@ -47,6 +47,8 @@ Keys:
                         left, left, hard left (with Shift: a finer step,
                         said as a number)
     Alt+Down            this track back in the centre
+    Shift+Up, Shift+Down  this track an octave higher, lower: its loops, its
+                        parts and what you play on it (not a drum track)
     O                   another sound for this track: Sona Studio's own,
                         real instruments, Surge XT's library, other plugins
     P                   the settings of this track's sound, as a list
@@ -83,11 +85,18 @@ Keys:
     I                   about the loop at the playhead (in Song)
     F4                  say each note or chord as it is played, on or off
     Control+M           which MIDI keyboards are connected
+    Control+Shift+M     MIDI controls: the buttons of a MIDI controller for
+                        play and stop, record, the click and go to the
+                        start, and the knobs set in this song
     Minus, Plus         tempo 5 slower or faster
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
-    Control+O, Control+N  open a song, start a new one
+    Control+O, Control+N  open a song (or a MIDI file, as a new song), start
+                        a new one
     Control+E           export the song as a sound file (WAV)
+    Control+Shift+O     import a MIDI file (.mid) into this song, from the
+                        bar of the playhead: a track for each of its tracks
+    Control+Shift+E     export the song's notes as a MIDI file
     F1                  these keys
     Control+Q           quit
 
@@ -106,7 +115,9 @@ track in Song. F1 in each of them says its keys.
     P   Settings of the track's sound, each as "Name: value". Left and
         Right change it, Page Down and Page Up more, Home and End go to the
         lowest and the highest, Enter types a value, Backspace puts it
-        back. Escape closes; the settings are kept with the song.
+        back. L learns a knob or slider of a MIDI controller for the
+        setting: press L, then move the knob. Escape closes; the settings
+        are kept with the song.
     E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
         settings, B switches it off or on, Alt+Up and Alt+Down move it
         earlier or later, Delete takes it away. Auto pan is one of them:
@@ -143,7 +154,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import a11y, drums, library, loops, parts, sounds  # noqa: E402
+from sonastudio import a11y, drums, library, loops, octave, parts, sounds  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -220,6 +231,8 @@ def run_gui():
     from gi.repository import GLib, Gdk, Gtk
     from sonastudio import ui_plugins      # the Sounds, Settings and Effects windows
     from sonastudio import ui_arrange      # pan, bars and sections
+    from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
+    from sonastudio import ui_midifile     # MIDI files: import, open, export
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -367,6 +380,7 @@ def run_gui():
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
+            self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.midi.window_left() and False)
@@ -552,6 +566,8 @@ def run_gui():
                 self.engine_ok = False
                 self.playing = self.auditioning = False
                 self.say("The sound engine stopped. Save your song, then close Sona Studio and open it again.")
+            elif self.controls.on_event(msg):
+                pass                    # a knob or a button of a MIDI controller (ui_controls.py)
             else:
                 self.midi.on_event(msg)
 
@@ -563,6 +579,7 @@ def run_gui():
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
                              effects=self.song.engine_effects(), tracks=tracks)
             self.midi.retarget()
+            self.controls.sync()        # the knobs and buttons that have a job
 
         def on_synced(self, msg):
             if not msg.get("ok"):
@@ -1092,6 +1109,13 @@ def run_gui():
             self.volume_changed()
             self.changed(self.song.step_song_volume(step))
 
+        def step_octave(self, step):
+            """This track an octave higher or lower (sonastudio/octave.py)."""
+            if not self.song.tracks:
+                self.say("The song is empty.")
+                return
+            self.changed(octave.step(self.song, self.track_index, step))
+
         def toggle_click(self):
             self.click = not self.click
             if self.engine is not None and self.engine_ok:
@@ -1418,8 +1442,9 @@ def run_gui():
             os.makedirs(studio_folder(), exist_ok=True)
             dialog.set_current_folder(studio_folder())
             songs = Gtk.FileFilter()
-            songs.set_name("Sona Studio songs")
+            songs.set_name("Sona Studio songs and MIDI files")
             songs.add_pattern("*" + EXTENSION)
+            ui_midifile.add_patterns(songs)     # a MIDI file is opened as a new song
             dialog.add_filter(songs)
             answer = dialog.run()
             path = dialog.get_filename()
@@ -1429,6 +1454,9 @@ def run_gui():
             self.open_path(path)
 
         def open_path(self, path):
+            if ui_midifile.is_midi(path):
+                ui_midifile.open_as_song(self, path)    # a MIDI file, as a new song
+                return
             try:
                 song = Song.load(path)
             except ValueError as e:
@@ -1576,8 +1604,11 @@ def run_gui():
                 return True
             if ctrl:
                 return False
-            # Sounds, settings, effects, and the track's menu (ui_plugins.py).
             shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+            if key in ("Up", "Down", "KP_Up", "KP_Down") and shift:
+                self.step_octave(1 if key.endswith("Up") else -1)      # the track's octave
+                return True
+            # Sounds, settings, effects, and the track's menu (ui_plugins.py).
             if key in ("Menu", "Return", "KP_Enter") or (key == "F10" and shift):
                 row = self.track_list.get_selected_row()
                 ui_plugins.track_menu(self, row or self.track_list)
@@ -1621,6 +1652,8 @@ def run_gui():
                 print(f"key {key} ctrl={ctrl} playing={self.playing} auditioning={self.auditioning}",
                       file=sys.stderr, flush=True)
             lower = key.lower() if len(key) == 1 else key
+            if not alt and self.controls.key_press(key, lower, ctrl, shift, typing):
+                return True             # Control+Shift+M, O and E (ui_controls.py, ui_midifile.py)
             if not alt and self.midi.key_press(key, lower, ctrl, shift, typing):
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:

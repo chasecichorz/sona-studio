@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, loops, parts, sounds  # noqa: E402
+from . import a11y, loops, octave, parts, sounds  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -42,6 +42,9 @@ Backspace, Delete    back to where the setting starts (or, when the plugin
                      does not say where that is, to how it was when this
                      window was opened)
 Control+Home, Control+End   the first and the last setting
+L                    learn a knob or slider of a MIDI controller for this
+                     setting: press L, then move the knob. L again, or
+                     Shift+Delete, takes the knob away
 Space                play the song, or stop
 F5                   read the settings again
 Escape               close; the settings are kept with the song"""
@@ -382,10 +385,11 @@ class SoundsDialog(Window):
         win = self.win
         item = win.song.item_at(self.track, win.playhead) or (self.track["items"][0] if self.track["items"] else None)
         if item is not None:
-            clip = win.song.engine_clip(item, win.resolve)
+            clip = win.song.engine_clip(item, win.resolve, self.track)     # (in the track's octave)
             if clip and clip.get("notes"):
                 return clip["notes"], clip["length"]
-        return sounds.phrase(self.track["sound"])
+        phrase, beats = sounds.phrase(self.track["sound"])
+        return octave.notes(phrase, octave.semitones(self.track)), beats
 
     def engine_sound(self, instrument):
         return sounds.engine_sound(instrument, self.track["sound"], self.win.drums, self.win.patches)
@@ -595,7 +599,8 @@ class SettingsDialog(Window):
 
     def words(self, p):
         head = f"{p['group']}: {p['name']}" if p.get("group") else p["name"]
-        return f"{head}: {p['text']}"
+        # (ui_controls.py: ", knob 74" when a MIDI knob turns it.)
+        return f"{head}: {p['text']}" + self.win.controls.suffix(self.where, p)
 
     def show_params(self, at_n=None):
         wanted = [w for w in self.search.get_text().lower().split() if w]
@@ -733,6 +738,9 @@ class SettingsDialog(Window):
     def on_key(self, key, ctrl, shift, alt, typing):
         if alt:
             return False
+        # MIDI controls (ui_controls.py): L learns a knob for the setting.
+        if self.win.controls.settings_key(self, key, ctrl, shift):
+            return True
         if typing:
             if key in ("Down", "Return", "KP_Enter") and not ctrl:
                 if self.search_timer:
@@ -1142,6 +1150,10 @@ def track_menu(win, widget):
     item("Louder (Control+Up)", lambda: win.step_volume(1), has)
     item("Quieter (Control+Down)", lambda: win.step_volume(-1), has)
     ui_arrange.track_menu_pan(win, item, has)       # left, right, back to the centre (ui_arrange.py)
+    # The track's octave (octave.py): tracks of notes, not drums.
+    pitched = has and sounds.family(track["sound"]) == "notes"
+    item("An octave higher (Shift+Up)", lambda: win.step_octave(1), pitched)
+    item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
     menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
     win.arrange.add_to_track_menu(menu)             # the whole song: bars and sections (ui_arrange.py)
