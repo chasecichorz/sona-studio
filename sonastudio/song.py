@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import library, loops
+from . import library, loops, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -89,6 +89,8 @@ class Song:
         self.follow_key = True      # recorded loops are moved to the song's key
         self.volume = 0             # the whole song, decibels from normal
         self.volume_run = None      # (whose, from): volume steps that undo as one
+        self.effects = []           # the effects of the whole song (sounds.py)
+        self.next_effect = 1
         self.tracks = []
         self.next_track = 1
         self.undo_stack = []
@@ -156,11 +158,14 @@ class Song:
     # ----- changes that can be undone -----
     def _snapshot(self):
         return {"tempo": self.tempo, "root": self.root, "mode": self.mode, "volume": self.volume,
+                "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
 
     def _restore(self, snap):
         self.tempo, self.root, self.mode = snap["tempo"], snap["root"], snap["mode"]
         self.volume = snap.get("volume", 0)
+        self.effects = copy.deepcopy(snap.get("effects", []))
+        self.next_effect = max(self.next_effect, snap.get("next_effect", 1))
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
         self.volume_run = None
 
@@ -199,7 +204,7 @@ class Song:
                 n += 1
             name = f"{name} {n}"
         track = {"id": f"t{self.next_track}", "name": name, "sound": sound,
-                 "mute": False, "solo": False, "volume": 0, "items": []}
+                 "mute": False, "solo": False, "volume": 0, "instrument": None, "effects": [], "items": []}
         self.next_track += 1
         self.tracks.append(track)
         return track
@@ -226,7 +231,7 @@ class Song:
                 if t["sound"] == loop["sound"] and self.is_free(t, beat, total)]
         here = self.tracks[track_index] if 0 <= track_index < len(self.tracks) else None
         note = ""
-        if track_index in fits:
+        if track_index in fits or (here is not None and self.takes(here, loop) and self.is_free(here, beat, total)):
             index = track_index
         else:
             if fits:
@@ -236,7 +241,7 @@ class Song:
                 index = len(self.tracks) - 1
                 note = ", a new track"
             if here is not None:
-                why = "has another sound" if here["sound"] != loop["sound"] else "already has a loop there"
+                why = "has another sound" if not self.takes(here, loop) else "already has a loop there"
                 note += f", because {here['name']} {why}"
         track = self.tracks[index]
         for n in range(times):
@@ -244,6 +249,16 @@ class Song:
             track["items"].append(item)
         track["items"].sort(key=lambda i: i["start"])
         return index, f"Pasted {what} on {track['name']}{note}, {where}."
+
+    @staticmethod
+    def takes(track, loop):
+        """Whether a loop can go on a track: one of the track's own sound,
+        or, on a track that was given a sound by hand (sounds.py), any
+        loop of notes (not drums, not recorded): that sound plays it."""
+        if track["sound"] == loop["sound"]:
+            return True
+        return bool(track.get("instrument")) and sounds.family(track["sound"]) == "notes" \
+            and not is_audio(loop) and sounds.family(loop["sound"]) == "notes"
 
     def delete_at(self, track_index, beat):
         if not 0 <= track_index < len(self.tracks):
@@ -383,27 +398,43 @@ class Song:
             if track["sound"] in library.AUDIO_SOUNDS:
                 sound, gain = {"kind": "audio"}, 0.0
             else:
-                sound = loops.engine_sound(track["sound"], drums_dir, surge_patches)
-                gain = loops.SOUNDS.get(track["sound"], {}).get("gain_db", 0.0)
+                # Its own sound, or the instrument it was given (sounds.py).
+                sound = sounds.engine_sound(track.get("instrument"), track["sound"], drums_dir, surge_patches)
+                gain = sounds.gain_of(track.get("instrument"), track["sound"])
             clips = [self.engine_clip(i, resolve) for i in track["items"]]
             out.append({
                 "id": track["id"],
                 "sound": sound,
                 "gain_db": gain + int(track.get("volume", 0)),
+                "effects": sounds.engine_effects(track.get("effects")),
                 "audible": self.audible(track),
                 "clips": [c for c in clips if c is not None],
             })
         return out
 
+    def engine_effects(self):
+        """The effects of the whole song, for the engine."""
+        return sounds.engine_effects(self.effects)
+
     # ----- files -----
     def to_json(self):
-        return {"format": FORMAT, "version": 2, "name": self.name, "tempo": self.tempo,
+        data = {"format": FORMAT, "version": 2, "name": self.name, "tempo": self.tempo,
                 "key": {"root": self.root, "mode": self.mode}, "follow_key": self.follow_key,
                 "volume": self.volume,
                 "tracks": [{"name": t["name"], "sound": t["sound"], "mute": t["mute"], "solo": t["solo"],
                             "volume": int(t.get("volume", 0)),
                             "items": [{"start": i["start"], "loop": i["loop"]} for i in t["items"]]}
                            for t in self.tracks]}
+        # A sound given by hand and effects (sounds.py): only when there
+        # are any, so a song without them is written as it always was.
+        for t, out in zip(self.tracks, data["tracks"]):
+            if t.get("instrument"):
+                out["instrument"] = t["instrument"]
+            if t.get("effects"):
+                out["effects"] = sounds.write_effects(t["effects"])
+        if self.effects:
+            data["effects"] = sounds.write_effects(self.effects)
+        return data
 
     def save(self, path):
         tmp = path + ".part"
@@ -434,6 +465,7 @@ class Song:
             song.mode = "minor" if key.get("mode") == "minor" else "major"
             song.follow_key = bool(data.get("follow_key", True))
             song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
+            song.effects = sounds.read_effects(data.get("effects"), song)
             for t in data.get("tracks", []):
                 sound = t.get("sound")
                 if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
@@ -442,6 +474,9 @@ class Song:
                 track["name"] = str(t.get("name") or track["name"])
                 track["mute"], track["solo"] = bool(t.get("mute")), bool(t.get("solo"))
                 track["volume"] = as_volume(t.get("volume", 0), TRACK_VOLUME)
+                if sounds.family(sound) != "audio":
+                    track["instrument"] = sounds.read_instrument(t.get("instrument"))
+                track["effects"] = sounds.read_effects(t.get("effects"), song)
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):

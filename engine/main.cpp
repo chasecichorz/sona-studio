@@ -18,8 +18,11 @@
     a WAV file never needs a sound device at all.
 
     Commands (see the README for the full list and answers):
-        hello, scan, instruments, song, audition, audition_stop, play,
-        stop, click, state, render, quit
+        hello, scan, instruments, plugins, song, audition, audition_stop,
+        play, stop, click, state, render, measure, programs, params,
+        param, plugin_state, quit
+
+    Instruments, effects and their settings are in plugins.h.
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
@@ -143,6 +146,7 @@ struct Behaviour  : public te::EngineBehaviour
     bool autoInitialiseDeviceManager() override     { return ! useNullAudio(); }
     bool addSystemAudioIODeviceTypes() override     { return ! useNullAudio(); }
     bool shouldOpenAudioInputByDefault() override   { return false; }
+    bool canScanPluginsOutOfProcess() override      { return true; }      // plugins.h
 };
 
 //==============================================================================
@@ -236,17 +240,6 @@ struct UI  : public te::UIBehaviour
 };
 
 //==============================================================================
-juce::var describePlugin (const juce::PluginDescription& d)
-{
-    return Reply().set ("id", d.createIdentifierString())
-                  .set ("name", d.name)
-                  .set ("maker", d.manufacturerName)
-                  .set ("format", d.pluginFormatName)
-                  .set ("category", d.category)
-                  .set ("instrument", d.isInstrument)
-                  .toVar();
-}
-
 /* A Surge XT patch file (.fxp) is a 60-byte header and then the patch
    itself, which is what Surge XT keeps as its state. Returns the patch, or
    nothing if the file is not one. */
@@ -272,12 +265,15 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 }
 
 //==============================================================================
+// Instruments, effects and their settings.
+#include "plugins.h"
+
+//==============================================================================
 class Studio
 {
 public:
     Studio()
     {
-        engine.getPluginManager().createBuiltInType<te::ExternalPlugin>();
 
         if (useNullAudio())
             nullAudio = std::make_unique<NullAudio> (engine);
@@ -310,6 +306,7 @@ public:
         edit->clickTrackRecordingOnly = false;
         edit->clickTrackEmphasiseBars = true;
         edit->clickTrackGain = clickGain;
+        plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
         edit->getTransport().ensureContextAllocated();
     }
 
@@ -325,6 +322,7 @@ public:
         // and its instruments go away.
         nullAudio.reset();
         slots.clear();
+        plugins.reset();
         edit.reset();
 
         if (stretchFolder != juce::File())
@@ -343,6 +341,13 @@ public:
         if (cmd == "hello")          return hello();
         if (cmd == "scan")           return scan (msg);
         if (cmd == "instruments")    return instruments();
+        // plugins.h
+        if (cmd == "plugins")        return pluginList();
+        if (cmd == "measure")        return measure (msg);
+        if (cmd == "programs")       return programs (msg);
+        if (cmd == "params")         return params (msg);
+        if (cmd == "param")          return param (msg);
+        if (cmd == "plugin_state")   return pluginState (msg);
         if (cmd == "song")           return song (msg);
         if (cmd == "audition")       return audition (msg);
         if (cmd == "audition_stop")  return auditionStop();
@@ -355,11 +360,19 @@ public:
         return fail ("Unknown command: " + cmd);
     }
 
+    /* Called often from the main loop, between commands. */
+    void tick()
+    {
+        plugins->tick();      // plugins.h: a scan in the background that has ended
+    }
+
 private:
     const bool debug = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_DEBUG", {}).isNotEmpty();
     te::Engine engine { "SonaStudio", std::make_unique<UI>(), std::make_unique<Behaviour>() };
     std::unique_ptr<NullAudio> nullAudio;
     std::unique_ptr<te::Edit> edit;
+    std::unique_ptr<Plugins> plugins;       // plugins.h
+    EffectChain songEffects;                // plugins.h: the effects of the whole song
 
     /* One track of the song, or one used to hear a loop on its own ("audition"
        tracks, one for each sound, kept so moving through loops is quick). */
@@ -375,6 +388,8 @@ private:
         te::AudioTrack::Ptr track;
         juce::String soundKey;
         te::Plugin::Ptr instrument;
+        InstrumentState given;      // plugins.h: what the instrument was last given
+        EffectChain chain;          // plugins.h: the track's effects
         bool audible = true;
         bool audition = false;
         // The clips on the track, by what they were made from, so that a
@@ -454,258 +469,149 @@ private:
     }
 
     //==============================================================================
-    // Plugins
-
-    static juce::StringArray splitPaths (const juce::String& s)
-    {
-        juce::StringArray a;
-        a.addTokens (s, ":", {});
-        a.removeEmptyStrings();
-        return a;
-    }
-
-    /* Where plugins are looked for. On NixOS they are not in /usr/lib, so
-       besides the usual places and VST3_PATH and LV2_PATH, every folder in
-       SONA_STUDIO_PLUGIN_PATH and the usual Nix profiles is looked in for
-       lib/vst3 and lib/lv2. */
-    juce::FileSearchPath searchPathFor (juce::AudioPluginFormat& format)
-    {
-        const bool vst3 = format.getName() == "VST3";
-        const juce::String sub = vst3 ? "lib/vst3" : "lib/lv2";
-        auto path = format.getDefaultLocationsToSearch();
-
-        for (auto& p : splitPaths (juce::SystemStats::getEnvironmentVariable (vst3 ? "VST3_PATH" : "LV2_PATH", {})))
-            path.addIfNotAlreadyThere (juce::File (p));
-
-        juce::StringArray prefixes = splitPaths (juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_PLUGIN_PATH", {}));
-        const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
-        const auto user = juce::SystemStats::getLogonName();
-        prefixes.add (home.getChildFile (".nix-profile").getFullPathName());
-        prefixes.add ("/etc/profiles/per-user/" + user);
-        prefixes.add ("/run/current-system/sw");
-
-        for (auto& prefix : prefixes)
-        {
-            auto dir = juce::File (prefix).getChildFile (sub);
-
-            if (dir.isDirectory())
-                path.addIfNotAlreadyThere (dir);
-        }
-
-        path.removeNonExistentPaths();
-        return path;
-    }
-
-    juce::Array<juce::var> doScan (bool fresh)
-    {
-        auto& pm = engine.getPluginManager();
-        auto& list = pm.knownPluginList;
-
-        if (fresh)
-            list.clear();
-
-        juce::Array<juce::var> searched;
-        // A plugin that crashes the engine while it is being looked at is
-        // named in this file, and skipped the next time.
-        auto deadMansPedal = engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("scan-crashed.txt");
-
-        for (auto* format : pm.pluginFormatManager.getFormats())
-        {
-            const auto name = format->getName();
-
-            if (name != "VST3" && name != "LV2")
-                continue;
-
-            auto path = searchPathFor (*format);
-            searched.add (name + ": " + path.toString());
-
-            juce::PluginDirectoryScanner scanner (list, *format, path, true, deadMansPedal, false);
-            juce::String plugin;
-
-            while (scanner.scanNextFile (true, plugin))
-            {}
-        }
-
-        if (auto xml = list.createXml())
-            engine.getPropertyStorage().setXmlProperty (te::SettingID::knownPluginList, *xml);
-
-        scanned = true;
-        return searched;
-    }
-
-    bool scanned = false;
+    // Plugins (plugins.h does the work)
 
     juce::var scan (const juce::var& msg)
     {
-        auto searched = doScan (static_cast<bool> (msg["fresh"]));
-        return Reply().set ("ok", true).set ("searched", searched).set ("instruments", instrumentList()).toVar();
-    }
-
-    juce::Array<juce::var> instrumentList()
-    {
-        juce::Array<juce::var> result;
-
-        for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
-            if (d.isInstrument)
-                result.add (describePlugin (d));
-
-        return result;
+        return plugins->scan (msg);
     }
 
     juce::var instruments()
     {
-        return Reply().set ("ok", true).set ("instruments", instrumentList()).toVar();
+        return Reply().set ("ok", true).set ("instruments", plugins->listing().obj->getProperty ("instruments")).toVar();
     }
 
-    /* The instrument called "name" (an id from the list, or a plain name;
-       VST3 is taken before LV2). Scans once if it is not known yet. */
-    std::unique_ptr<juce::PluginDescription> findPlugin (const juce::String& name)
+    /* Everything that was found: "instruments" and "effects" (each with
+       "key", "name", "maker", "format"), "builtin" (Tracktion's own
+       effects, by type), "failed" (names), "scanning". */
+    juce::var pluginList()
     {
-        for (int attempt = 0; attempt < 2; ++attempt)
-        {
-            std::unique_ptr<juce::PluginDescription> found;
-
-            for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
-                if (d.createIdentifierString() == name || d.name == name)
-                    if (found == nullptr || (d.pluginFormatName == "VST3" && found->pluginFormatName != "VST3"))
-                        found = std::make_unique<juce::PluginDescription> (d);
-
-            if (found != nullptr || scanned)
-                return found;
-
-            doScan (false);
-        }
-
-        return {};
+        return plugins->listing().set ("ok", true).set ("builtin", Plugins::builtInEffects())
+                                 .set ("scanning", plugins->scanning()).toVar();
     }
 
-    //==============================================================================
-    // Sounds: what plays a track's notes.
-    //
-    //   {"kind": "plugin", "plugin": "Surge XT", "patch": "/path/to.fxp"}
-    //   {"kind": "sampler", "samples": [{"path": "/path/kick.wav", "note": 36,
-    //                                    "gain_db": 0}, ...]}
-    //   {"kind": "synth"}   Tracktion's own four-oscillator synth, when
-    //                       there is nothing better.
-    //   {"kind": "audio"}   no instrument: the track plays recorded loops
-    //                       (audio clips, see addAudioClip).
-
+    /* Makes the slot's instrument what the sound asks for (see
+       Plugins::ensureInstrument for the kinds of sound). Returns a problem
+       in plain words, or nothing. */
     juce::String makeInstrument (Slot& slot, const juce::var& sound)
     {
-        if (slot.instrument != nullptr)
+        return plugins->ensureInstrument (*slot.track, slot.instrument, slot.soundKey, slot.given, sound);
+    }
+
+    /* The plugin a command is about:
+         {"track": "t1"}                    that track's instrument
+         {"track": "t1", "effect": "e3"}    one of its effects
+         {"effect": "e3"}                   one of the whole song's effects
+         {"sound": {...}}                   the instrument a sound is heard
+                                            with in the Sounds window (made
+                                            if it is not there yet) */
+    te::Plugin* pluginFor (const juce::var& msg, juce::String& problem)
+    {
+        const auto effect = msg.getProperty ("effect", juce::String()).toString();
+
+        if (msg.hasProperty ("sound"))
         {
-            slot.instrument->deleteFromParent();
-            slot.instrument = nullptr;
+            auto& slot = slotFor ("audition:" + Plugins::identityOf (msg["sound"]), true);
+            problem = makeInstrument (slot, msg["sound"]);
+
+            if (slot.instrument == nullptr && problem.isEmpty())
+                problem = "This sound has no instrument.";
+
+            return slot.instrument.get();
         }
 
-        slot.soundKey = {};
-        const auto kind = sound["kind"].toString();
-        te::Plugin::Ptr plugin;
-
-        if (kind == "plugin")
+        if (msg.hasProperty ("track"))
         {
-            auto desc = findPlugin (sound["plugin"].toString());
+            auto found = slots.find (msg["track"].toString());
 
-            if (desc == nullptr)
-                return "There is no instrument called " + sound["plugin"].toString() + ".";
+            if (found == slots.end())
+            {
+                problem = "There is no such track.";
+                return nullptr;
+            }
 
-            plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *desc);
+            auto* plugin = effect.isNotEmpty() ? found->second.chain.find (effect) : found->second.instrument.get();
 
             if (plugin == nullptr)
-                return "The instrument could not be made.";
+                problem = effect.isNotEmpty() ? "That effect is not there." : "This track has no instrument.";
 
-            slot.track->pluginList.insertPlugin (plugin, 0, nullptr);
-            auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get());
-
-            // Plugins can finish loading a moment later, on this thread.
-            for (int i = 0; i < 100 && ext != nullptr && ext->getAudioPluginInstance() == nullptr; ++i)
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-
-            if (ext == nullptr || ext->getAudioPluginInstance() == nullptr)
-            {
-                auto error = ext != nullptr ? ext->getLoadError() : juce::String();
-                plugin->deleteFromParent();
-                return "The instrument did not load. " + error;
-            }
-
-            const auto patch = sound["patch"].toString();
-
-            if (patch.isNotEmpty())
-            {
-                auto chunk = readFxpChunk (juce::File (patch));
-
-                if (chunk.isEmpty())
-                {
-                    plugin->deleteFromParent();
-                    return "The sound " + juce::File (patch).getFileNameWithoutExtension() + " could not be read.";
-                }
-
-                // A VST3 plugin's state, the way JUCE keeps it: the
-                // plugin's own part, in base 64.
-                juce::XmlElement state ("VST3PluginState");
-                state.createNewChildElement ("IComponent")->addTextElement (chunk.toBase64Encoding());
-                juce::MemoryBlock blob;
-                juce::AudioProcessor::copyXmlToBinary (state, blob);
-                ext->getAudioPluginInstance()->setStateInformation (blob.getData(), (int) blob.getSize());
-            }
+            return plugin;
         }
-        else if (kind == "sampler")
+
+        auto* plugin = songEffects.find (effect);
+
+        if (plugin == nullptr)
+            problem = "That effect is not there.";
+
+        return plugin;
+    }
+
+    juce::var params (const juce::var& msg)
+    {
+        juce::String problem;
+
+        if (auto* plugin = pluginFor (msg, problem))
+            return plugins->params (*plugin);
+
+        return fail (problem);
+    }
+
+    juce::var param (const juce::var& msg)
+    {
+        juce::String problem;
+
+        if (auto* plugin = pluginFor (msg, problem))
+            return plugins->setParam (*plugin, msg);
+
+        return fail (problem);
+    }
+
+    juce::var programs (const juce::var& msg)
+    {
+        juce::String problem;
+
+        if (auto* plugin = pluginFor (msg, problem))
+            return plugins->programs (*plugin);
+
+        return fail (problem);
+    }
+
+    /* The plugin's whole state, to be kept in the song and given back in
+       "song" as the sound's or the effect's "state". What is handed out
+       here counts as given, so sending it back changes nothing. */
+    juce::var pluginState (const juce::var& msg)
+    {
+        juce::String problem;
+        auto* plugin = pluginFor (msg, problem);
+
+        if (plugin == nullptr)
+            return fail (problem);
+
+        const auto state = plugins->stateOf (*plugin);
+        const auto effect = msg.getProperty ("effect", juce::String()).toString();
+
+        if (msg.hasProperty ("track"))
         {
-            plugin = edit->getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {});
-            auto* sampler = dynamic_cast<te::SamplerPlugin*> (plugin.get());
+            auto& slot = slots[msg["track"].toString()];
 
-            if (sampler == nullptr)
-                return "The sampler could not be made.";
-
-            slot.track->pluginList.insertPlugin (plugin, 0, nullptr);
-
-            if (auto* samples = sound["samples"].getArray())
+            if (effect.isNotEmpty())
             {
-                for (auto& s : *samples)
-                {
-                    const juce::File file (s["path"].toString());
-                    const int note = juce::jlimit (0, 127, static_cast<int> (s["note"]));
-
-                    if (! file.existsAsFile())
-                        continue;
-
-                    double length = 0;
-
-                    if (auto reader = std::unique_ptr<juce::AudioFormatReader> (
-                            engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file)))
-                        length = double (reader->lengthInSamples) / reader->sampleRate;
-
-                    auto error = sampler->addSound (file.getFullPathName(), file.getFileNameWithoutExtension(),
-                                                    0.0, length, static_cast<float> (s.getProperty ("gain_db", 0.0)));
-
-                    if (error.isNotEmpty())
-                        continue;
-
-                    const int index = sampler->getNumSounds() - 1;
-                    sampler->setSoundParams (index, note, note, note);
-                    sampler->setSoundOpenEnded (index, true);
-                }
+                if (auto* e = slot.chain.entry (effect))
+                    e->stateHash = hashOf (state);
+            }
+            else
+            {
+                slot.given.stateHash = hashOf (state);
+                slot.given.patch = {};
+                slot.given.program = -1;
             }
         }
-        else if (kind == "audio")
+        else if (auto* e = songEffects.entry (effect))
         {
-            // Recorded loops need no instrument.
-            slot.soundKey = juce::JSON::toString (sound, true);
-            return {};
-        }
-        else
-        {
-            plugin = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
-
-            if (plugin == nullptr)
-                return "The synthesizer could not be made.";
-
-            slot.track->pluginList.insertPlugin (plugin, 0, nullptr);
+            e->stateHash = hashOf (state);
         }
 
-        slot.instrument = plugin;
-        slot.soundKey = juce::JSON::toString (sound, true);
-        return {};
+        return Reply().set ("ok", true).set ("state", state).set ("name", plugin->getName()).toVar();
     }
 
     Slot& slotFor (const juce::String& id, bool audition)
@@ -1221,9 +1127,12 @@ private:
     }
 
     //==============================================================================
-    /* The whole song: {"bpm": 120, "master_db": -6, "tracks": [{"id",
-       "sound", "gain_db", "audible", "clips"}]}. "master_db" is the level
-       of everything together (-6 if never given: room for a whole band).
+    /* The whole song: {"bpm": 120, "master_db": -6, "effects": [...],
+       "tracks": [{"id", "sound", "gain_db", "audible", "effects", "clips"}]}.
+       "master_db" is the level of everything together (-6 if never given:
+       room for a whole band). "effects" are the effects of the whole song
+       or of a track (Plugins::setEffects); left out for the song, they stay
+       as they are.
        Tracks are matched by id: an instrument is only
        made again when the track's sound changed, so this can be sent after
        every change, even while the song plays. */
@@ -1263,16 +1172,15 @@ private:
 
                 wanted.insert (id);
                 auto& slot = slotFor (id, false);
-                const auto key = juce::JSON::toString (t["sound"], true);
 
-                if (key != slot.soundKey)
-                {
-                    auto error = makeInstrument (slot, t["sound"]);
+                // Made anew only if it is another instrument; given a
+                // patch, program or state only if that changed (plugins.h).
+                auto error = makeInstrument (slot, t["sound"]);
 
-                    if (error.isNotEmpty())
-                        problems.add (error);
-                }
+                if (error.isNotEmpty())
+                    problems.add (error);
 
+                plugins->setEffects (slot.track->pluginList, slot.instrument.get(), slot.chain, t["effects"], problems);
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
                 notes += setClips (slot, t["clips"], problems, inUse);
@@ -1284,10 +1192,15 @@ private:
         stretchedInUse.insert (auditionStretches.begin(), auditionStretches.end());
         dropUnusedStretches();
 
+        if (msg.hasProperty ("effects"))
+            plugins->setEffects (edit->getMasterPluginList(), nullptr, songEffects, msg["effects"], problems);
+
         for (auto it = slots.begin(); it != slots.end();)
         {
             if (! it->second.audition && wanted.count (it->first) == 0)
             {
+                plugins->removeInstrument (it->second.instrument, it->second.given);
+                plugins->clearEffects (it->second.chain);
                 edit->deleteTrack (it->second.track.get());
                 it = slots.erase (it);
             }
@@ -1316,17 +1229,14 @@ private:
         auto& transport = edit->getTransport();
         transport.stop (false, false);
 
-        const auto key = juce::JSON::toString (msg["sound"], true);
-        const auto id = "audition:" + key;
+        // One track for each instrument, kept so moving through loops and
+        // sounds is quick; the patch or program is given to the one there.
+        const auto id = "audition:" + Plugins::identityOf (msg["sound"]);
         auto& slot = slotFor (id, true);
+        auto error = makeInstrument (slot, msg["sound"]);
 
-        if (slot.soundKey != key)
-        {
-            auto error = makeInstrument (slot, msg["sound"]);
-
-            if (error.isNotEmpty())
-                return fail (error);
-        }
+        if (error.isNotEmpty())
+            return fail (error);
 
         // Only one audition track holds notes at a time.
         for (auto& [otherId, other] : slots)
@@ -1478,6 +1388,107 @@ private:
     }
 
     //==============================================================================
+    /* How loud a sound is: {"sound", "notes", "length" (beats)} is played
+       on its own into a file, at the song's tempo, with no effects and
+       before the whole song's volume, and measured: "rms_db" (while the
+       notes last) and "peak_db" (with what rings on). The window uses it
+       to make a sound someone chose about as loud as the others. Stops
+       whatever is playing. */
+    juce::var measure (const juce::var& msg)
+    {
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+
+        const auto id = "audition:" + Plugins::identityOf (msg["sound"]);
+        auto& slot = slotFor (id, true);
+        auto error = makeInstrument (slot, msg["sound"]);
+
+        if (error.isNotEmpty())
+            return fail (error);
+
+        for (auto& [otherId, other] : slots)
+            if (other.audition && otherId != id)
+                clearSlot (other);
+
+        const double length = juce::jlimit (1.0, 64.0, static_cast<double> (msg.getProperty ("length", 8.0)));
+        juce::DynamicObject::Ptr clip (new juce::DynamicObject());
+        clip->setProperty ("start", 0.0);
+        clip->setProperty ("length", length);
+        clip->setProperty ("notes", msg["notes"]);
+        juce::Array<juce::var> clips;
+        clips.add (juce::var (clip.get()));
+        juce::StringArray problems;
+        std::set<juce::String> inUse;
+        setClips (slot, clips, problems, inUse);
+        setGain (slot, 0.0);
+
+        const auto file = folderForStretches().getChildFile ("measure-" + juce::String (++renders) + ".wav");
+        file.deleteFile();
+
+        juce::BigInteger tracks;
+        tracks.setBit (te::getAllTracks (*edit).indexOf (slot.track.get()));
+        auditioning = id;
+        applyMutes();
+
+        te::Renderer::Parameters p (*edit);
+        p.destFile = file;
+        p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;
+        p.sampleRateForAudio = 44100.0;
+        p.blockSizeForAudio = 512;
+        p.time = { beatToTime (0), beatToTime (length) };
+        p.endAllowance = te::TimeDuration::fromSeconds (1.5);
+        p.usePlugins = true;
+        p.useMasterPlugins = false;
+        p.canRenderInMono = false;
+        p.mustRenderInMono = false;
+        p.tracksToDo = tracks;
+
+        auto result = te::Renderer::renderToFile ("Sona Studio", p);
+        clearSlot (slot);
+        auditioning = {};
+        applyMutes();
+
+        double sum = 0;
+        float peak = 0;
+        juce::int64 counted = 0;
+
+        if (auto reader = std::unique_ptr<juce::AudioFormatReader> (
+                engine.getAudioFileFormatManager().readFormatManager.createReaderFor (result)))
+        {
+            const auto frames = (int) std::min<juce::int64> (reader->lengthInSamples, 44100 * 120);
+            const auto body = (int) std::min<juce::int64> (frames, (juce::int64) ((beatToTime (length) - beatToTime (0)).inSeconds()
+                                                                                  * reader->sampleRate));
+            juce::AudioBuffer<float> buffer (2, juce::jmax (1, frames));
+            buffer.clear();
+            reader->read (&buffer, 0, frames, 0, true, true);
+            peak = buffer.getMagnitude (0, frames);
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto* d = buffer.getReadPointer (ch);
+
+                for (int i = 0; i < body; ++i)
+                    sum += double (d[i]) * double (d[i]);
+            }
+
+            counted = (juce::int64) body * 2;
+        }
+
+        result.deleteFile();
+        file.deleteFile();
+
+        if (counted <= 0)
+            return fail ("The sound could not be measured.");
+
+        const double rms = std::sqrt (sum / double (counted));
+        return Reply().set ("ok", true)
+                      .set ("rms_db", juce::Decibels::gainToDecibels (rms, -100.0))
+                      .set ("peak_db", juce::Decibels::gainToDecibels ((double) peak, -100.0))
+                      .toVar();
+    }
+
+    //==============================================================================
     /* Renders the song's audible tracks from "start" to "end" (beats) to a
        WAV file at "path", 44.1 kHz, 16 bits. The answer has "peak" (the
        loudest sample, 1 is full level) and "too_loud" (the file reached
@@ -1611,6 +1622,22 @@ int main (int argc, char* argv[])
         setenv ("DISPLAY", ":nowhere", 1);
 
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    // Started a second time by the scanner, to look at one plugin after
+    // another away from the engine (plugins.h): then that is all it does.
+    {
+        juce::StringArray args;
+
+        for (int i = 1; i < argc; ++i)
+            args.add (argv[i]);
+
+        if (te::PluginManager::startChildProcessPluginScan (args.joinIntoString (" ")))
+        {
+            juce::MessageManager::getInstance()->runDispatchLoop();
+            return 0;
+        }
+    }
+
     std::unique_ptr<Studio> studio;
     studio = std::make_unique<Studio>();
     sendLine (Reply().set ("event", "ready").toVar());
@@ -1670,6 +1697,7 @@ int main (int argc, char* argv[])
         }
 
         juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        studio->tick();
     }
 
     studio.reset();
