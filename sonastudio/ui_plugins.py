@@ -1134,6 +1134,7 @@ def track_menu(win, widget):
     item("Notes... (F2)", win.midi.open_notes, notes)
     item("Tidy the timing (Q)", lambda: win.changed(parts.tidy(win.song, win.track_index, win.playhead)), notes)
     item("Copy (Control+C)", win.copy_loop, has)
+    item("Paste on a new track", lambda: win.paste(new_track=True), win.clipboard is not None)
     menu.append(Gtk.SeparatorMenuItem())
     item("Plays again (M)" if has and track.get("mute") else "Mute (M)", lambda: win.toggle("mute"), has)
     item("Solo off (S)" if has and track.get("solo") else "Solo (S)", lambda: win.toggle("solo"), has)
