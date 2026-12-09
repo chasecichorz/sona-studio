@@ -19,7 +19,9 @@ Keys:
     Style, Tempo, Key, Sort  narrow the list and put it in order
 
   In Loops
-    Up, Down            hear each loop (it plays at the song's tempo and key)
+    Up, Down            hear each loop: a recorded loop as it was recorded,
+                        at its own speed and key; it follows the song's
+                        tempo and key once it is pasted
     Enter, Space        hear it again; Space or Escape stops it
     Control+C           copy the loop
     I                   about this loop: who made it, its licence, its style
@@ -867,9 +869,16 @@ def run_gui():
                 audio = self.audio_for(loop)
                 if audio is None:
                     return False
+                # Heard as it was recorded: its own speed and key, nothing
+                # stretched or moved. It is fitted to the song's tempo and
+                # key only once it is pasted in the song.
+                audio = dict(audio, stretch=False, semitones=0)
+                as_recorded = dict(loop, stretch=False)
+                if not as_recorded.get("seconds") and loop.get("file_bpm") and loop.get("beats"):
+                    as_recorded["seconds"] = loop["beats"] * 60.0 / loop["file_bpm"]
                 self.engine.send("audition", self.on_audition, sound={"kind": "audio"}, gain_db=0.0,
-                                 length=library.beats_at(loop, self.song.tempo), name=loop["name"], audio=audio,
-                                 notes=[])
+                                 length=library.beats_at(as_recorded, self.song.tempo), name=loop["name"],
+                                 audio=audio, notes=[])
                 return False
             sound = loops.SOUNDS.get(loop["sound"], {})
             self.engine.send("audition", self.on_audition,
