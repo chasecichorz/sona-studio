@@ -29,14 +29,24 @@
       - each block that comes in is given the moment its last sample was at
         the microphone: the time it was read, less what the input says it
         still held (its latency);
-      - the song clock of midi.h says where in the song the newest block
-        of sound starts and when it began, and MidiRig::outputDelaySeconds
-        how long after that it is heard;
-      - so for every block: the place in the song that was heard when its
-        last sample was played. Less the samples so far, that is one
-        number for the whole recording (where in the song the first sample
-        belongs), measured a hundred times a second; the middle one of all
-        of them is used, so one late block does not move the recording.
+      - for every block of the song that goes out, when it will be heard.
+        JUCE's ALSA device only gives a guess for that (so many blocks),
+        and through PipeWire the guess is some tens of milliseconds out.
+        So while a recording runs, the sound device's own writes to ALSA
+        pass through OutputTap, which asks ALSA at that very moment how
+        long the block just written will wait (snd_pcm_delay again: what
+        is queued in front of it, and what the output device holds back),
+        and notes it with the place in the song the block starts at;
+      - so for every block that comes in: the place in the song that was
+        heard when its last sample was played. Less the samples so far,
+        that is one number for the whole recording (where in the song its
+        first sample belongs), measured a hundred times a second; the
+        middle one of all of them is used, so one late block does not move
+        the recording.
+
+    Where the sound device is not ALSA's (the stand-in device of the
+    tests, JACK), the song clock of midi.h and MidiRig::outputDelaySeconds
+    say when a block is heard, as they do for recording notes.
 
     The sound file starts a moment (0.15 seconds) before the place the
     recording begins at, so that someone who comes in a little early is
@@ -494,6 +504,60 @@ private:
 };
 
 //==============================================================================
+/* When the sound that is written to ALSA will be heard. main.cpp defines
+   snd_pcm_writei and snd_pcm_writen itself (the linker then gives JUCE's
+   ALSA device those, in place of ALSA's own), and they come here: the
+   real function is called, and, only while a recording from a microphone
+   runs, ALSA is asked how long what was just written will wait. Nothing
+   about the sound or its timing is changed. */
+struct OutputTap
+{
+    static inline std::atomic<const SongClock*> clock { nullptr };  // set while recording
+    static inline std::atomic<double> rate { 44100.0 };             // of the sound device
+    static inline SongClock heard;      // when the newest block is heard, and where in the song it starts
+
+    static snd_pcm_sframes_t writei (snd_pcm_t* pcm, const void* buffer, snd_pcm_uframes_t size)
+    {
+        using Real = snd_pcm_sframes_t (*) (snd_pcm_t*, const void*, snd_pcm_uframes_t);
+        static const Real real = (Real) dlsym (RTLD_NEXT, "snd_pcm_writei");
+        const auto done = real != nullptr ? real (pcm, buffer, size) : (snd_pcm_sframes_t) -ENOSYS;
+        written (pcm, done);
+        return done;
+    }
+
+    static snd_pcm_sframes_t writen (snd_pcm_t* pcm, void** buffers, snd_pcm_uframes_t size)
+    {
+        using Real = snd_pcm_sframes_t (*) (snd_pcm_t*, void**, snd_pcm_uframes_t);
+        static const Real real = (Real) dlsym (RTLD_NEXT, "snd_pcm_writen");
+        const auto done = real != nullptr ? real (pcm, buffers, size) : (snd_pcm_sframes_t) -ENOSYS;
+        written (pcm, done);
+        return done;
+    }
+
+private:
+    /* On the sound device's thread, just after it wrote a block: that
+       block is the one the song clock was last set for. */
+    static void written (snd_pcm_t* pcm, snd_pcm_sframes_t frames)
+    {
+        auto* song = clock.load (std::memory_order_acquire);
+
+        if (song == nullptr || frames <= 0)
+            return;
+
+        snd_pcm_sframes_t waiting = 0;      // until what is written next is heard
+
+        if (snd_pcm_delay (pcm, &waiting) < 0)
+            return;
+
+        double blockWall = 0, blockSong = 0;
+        bool playing = false;
+
+        if (song->get (blockWall, blockSong, playing))
+            heard.set (wallNow() + (double) (waiting - frames) / rate.load (std::memory_order_relaxed), blockSong, playing);
+    }
+};
+
+//==============================================================================
 class AudioIn  : private InputTaker
 {
 public:
@@ -677,6 +741,11 @@ public:
             mode = Mode::recording;
         }
 
+        // From now on the sound device's writes are asked about (OutputTap).
+        OutputTap::rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 44100.0;
+        OutputTap::heard.set (0, 0, false);
+        OutputTap::clock = &clock;
+
         if (static_cast<bool> (msg.getProperty ("monitor", false)))
             startMonitor();
 
@@ -685,7 +754,9 @@ public:
 
     /* Ends the recording, closes the input and makes the sound file.
        outputDelay: how long after a block is begun its sound is heard
-       (MidiRig::outputDelaySeconds). beatAt: seconds in the song to beats.
+       (MidiRig::outputDelaySeconds), for when the sound device does not
+       say it itself; graphDelay: the part of that which plugins add.
+       beatAt: seconds in the song to beats.
        The answer (ok, or an error in plain words):
          "take": {"path", "seconds" (from the place on), "lead" (seconds in
          the file before the place), "rate", "channels"},
@@ -693,11 +764,13 @@ public:
          full level)}, "end" (the beat it was stopped at), "gaps" (times
          the computer was too busy, made up with silence), "lost" (seconds
          the disk could not take), "timing" (what was counted, for
-         measuring: "input_ms", "output_ms", "spread_ms");
+         measuring: "by" ("sound system": the sound device said when each
+         block is heard; "count": blocks were counted), "input_ms",
+         "output_ms", "spread_ms");
        with "silent": true and no "take" when nothing but silence came in
        (no file is kept); or only "nothing": true when it was stopped
        before the place was reached. */
-    juce::var finishRecording (double outputDelay, const std::function<double (double)>& beatAt)
+    juce::var finishRecording (double outputDelay, double graphDelay, const std::function<double (double)>& beatAt)
     {
         if (mode != Mode::recording)
             return fail ("Nothing is being recorded.");
@@ -721,18 +794,31 @@ public:
         // place that was heard when its last sample was played, less the
         // samples up to there. The middle one of them all.
         std::vector<double> starts;
-        double inputDelay = 0;
+        double inputDelay = 0, outputWait = 0;
         starts.reserve (marks.size());
+        juce::int64 told = 0;
+
+        for (auto& m : marks)
+            if (m.told)
+                ++told;
+
+        // When the sound device said when its blocks are heard (nearly
+        // always, or never), that counts; otherwise blocks are counted.
+        const bool bySystem = told * 2 > (juce::int64) marks.size();
 
         for (auto& m : marks)
         {
-            const double age = m.capturedEnd - m.blockWall;
+            if (m.told != bySystem)
+                continue;
+
+            const double age = m.capturedEnd - m.refWall;
 
             if (age < -1.0 || age > 1.0)
                 continue;       // the sound device had stopped asking
 
-            starts.push_back (m.blockSong + age - outputDelay - (double) m.framesEnd / rate);
+            starts.push_back (m.refSong + age - (bySystem ? graphDelay + shift : outputDelay) - (double) m.framesEnd / rate);
             inputDelay += m.readAt - m.capturedEnd;
+            outputWait += bySystem ? m.refWall - m.blockWall + graphDelay + shift : outputDelay;
         }
 
         if (starts.empty())
@@ -742,8 +828,24 @@ public:
         }
 
         inputDelay /= (double) starts.size();
+        outputWait /= (double) starts.size();
+
+        if (juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_DEBUG_MARKS", {}).isNotEmpty())
+            for (auto& m : marks)
+                std::cerr << "mark " << m.framesEnd << " " << juce::String (m.capturedEnd, 6) << " " << juce::String (m.readAt, 6)
+                          << " " << juce::String (m.refWall, 6) << " " << juce::String (m.refSong, 6) << " "
+                          << juce::String (m.blockWall, 6) << " " << (int) m.told << std::endl;
+
         std::sort (starts.begin(), starts.end());
-        const double first = starts[starts.size() / 2];
+
+        // Counted blocks may be early or late: the middle one. What ALSA
+        // tells is exact when the sound system's blocks are no larger than
+        // the sound device's (it is, to 0.05 ms, as measured through
+        // PipeWire); with larger ones it swings, but only ever one way
+        // (the wait it tells is never too short), so there the latest but
+        // a few is the right one, and with small blocks it is the same.
+        const double first = bySystem ? starts[std::min (starts.size() - 1, starts.size() * 98 / 100)]
+                                      : starts[starts.size() / 2];
         const double spread = starts[starts.size() * 9 / 10] - starts[starts.size() / 10];
         const auto fromFrame = (juce::int64) std::llround ((recordFrom - first) * rate);
         const auto leadFrames = (juce::int64) std::llround (leadSeconds * rate);
@@ -806,8 +908,9 @@ public:
                             .set ("gaps", gaps)
                             .set ("lost", (double) dropped / rate)
                             .set ("end", beatAt (first + (double) total / rate))
-                            .set ("timing", Reply().set ("input_ms", inputDelay * 1000.0)
-                                                   .set ("output_ms", outputDelay * 1000.0)
+                            .set ("timing", Reply().set ("by", bySystem ? "sound system" : "count")
+                                                   .set ("input_ms", inputDelay * 1000.0)
+                                                   .set ("output_ms", outputWait * 1000.0)
                                                    .set ("spread_ms", spread * 1000.0).toVar());
 
         if (peak < silentLevel)
@@ -964,8 +1067,14 @@ private:
         juce::int64 framesEnd;      // samples up to the end of the block
         double capturedEnd;         // when its last sample was at the microphone
         double readAt;              // when it was read
-        double blockWall, blockSong;    // the song clock at that moment
+        double refWall, refSong;    // a moment, and the place in the song heard then (told), or begun then
+        double blockWall;           // when the newest block of the song was begun
+        bool told;                  // the sound device said when it is heard (OutputTap)
     };
+
+    // SONA_STUDIO_RECORD_SHIFT_MS, as for recording notes: the recording
+    // lands that much earlier, for trying on a real sound card.
+    const double shift = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_RECORD_SHIFT_MS", "0").getDoubleValue() / 1000.0;
 
     std::vector<Mark> marks;
     double checkBegan = 0, checkLimit = 0, recordFrom = 0;
@@ -1116,6 +1225,7 @@ private:
 
     void closeInput()
     {
+        OutputTap::clock = nullptr;
         stopMonitor();
         alsa.reset();           // (its thread has ended when this returns)
 
@@ -1174,11 +1284,19 @@ private:
                     juce::Thread::sleep (5);
             }
 
-            double wall = 0, song = 0;
-            bool playing = false;
+            double wall = 0, song = 0, heardWall = 0, heardSong = 0;
+            bool playing = false, heardPlaying = false;
 
             if (clock.get (wall, song, playing) && playing)
-                marks.push_back ({ frames, capturedEnd, readAt, wall, song });
+            {
+                // When the sound device told when its newest block is
+                // heard, that; else when that block was begun.
+                if (OutputTap::heard.get (heardWall, heardSong, heardPlaying) && heardPlaying
+                     && std::abs (heardSong - song) < 1.0)
+                    marks.push_back ({ frames, capturedEnd, readAt, heardWall, heardSong, wall, true });
+                else
+                    marks.push_back ({ frames, capturedEnd, readAt, wall, song, wall, false });
+            }
         }
 
         if (monitoring.load())

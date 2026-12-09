@@ -50,6 +50,7 @@
 #include <vector>
 #include <unistd.h>
 #include <alsa/asoundlib.h>     // audioin.h: the microphone is opened with ALSA
+#include <dlfcn.h>              // audioin.h: OutputTap
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -1579,7 +1580,13 @@ private:
         if (! audioIn->isRecording())
             return fail ("Nothing is being recorded.");
 
-        auto result = audioIn->finishRecording (midi->outputDelaySeconds(),
+        double graphDelay = 0;
+
+        if (auto* context = edit->getTransport().getCurrentPlaybackContext())
+            if (engine.getDeviceManager().getSampleRate() > 0)
+                graphDelay = context->getLatencySamples() / engine.getDeviceManager().getSampleRate();
+
+        auto result = audioIn->finishRecording (midi->outputDelaySeconds(), graphDelay,
                                                 [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); });
         edit->getTransport().stop (false, false);
         edit->setClickTrackRange ({});
@@ -1851,6 +1858,21 @@ private:
     }
 };
 } // namespace
+
+//==============================================================================
+// audioin.h, OutputTap: these two take the place of ALSA's own for JUCE's
+// sound device (the program's own definition wins over the library's), call
+// ALSA's, and while a microphone is recorded ask ALSA when what was written
+// will be heard. They change nothing.
+extern "C" snd_pcm_sframes_t snd_pcm_writei (snd_pcm_t* pcm, const void* buffer, snd_pcm_uframes_t size)
+{
+    return OutputTap::writei (pcm, buffer, size);
+}
+
+extern "C" snd_pcm_sframes_t snd_pcm_writen (snd_pcm_t* pcm, void** buffers, snd_pcm_uframes_t size)
+{
+    return OutputTap::writen (pcm, buffers, size);
+}
 
 //==============================================================================
 int main (int argc, char* argv[])
