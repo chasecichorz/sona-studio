@@ -253,7 +253,9 @@ Adding (`ui_windows.WindowsDialog.add`, on a thread): the Wine folder is
 made the first time (`wineboot --init`, about 20 seconds); then either
 the `.vst3` folders and files of a zip file or of a folder are copied in
 (`add_from_zip` writes nothing else from the zip, and nothing outside the
-VST3 folder; a plugin for Linux is refused with words), or an installer
+VST3 folder; a plugin for Linux is refused with words, and so is a
+32-bit one: nixpkgs builds yabridge without its 32-bit bridge), or an
+installer
 is run (`run_installer`): `.msi` through `msiexec /qn`, Inno Setup and
 NSIS installers with their quiet arguments (told apart by what is in the
 file, `installer_kind`), anything else with its window, and what is new

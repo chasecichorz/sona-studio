@@ -140,6 +140,26 @@ def is_windows_vst3(path):
         return False
 
 
+def is_32_bit_only(path):
+    """Whether a Windows .vst3 has only a 32-bit part. The yabridge that
+    Sona brings bridges 64-bit plugins only."""
+    if os.path.isdir(path):
+        contents = os.path.join(path, "Contents")
+        return os.path.isdir(os.path.join(contents, "x86-win")) and not os.path.isdir(os.path.join(contents, "x86_64-win"))
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+    except OSError:
+        return False
+    # A Windows program file says which kind of processor it is for.
+    if len(head) < 0x40 or head[:2] != b"MZ":
+        return False
+    at = int.from_bytes(head[0x3c:0x40], "little")
+    if at + 6 > len(head) or head[at:at + 4] != b"PE\0\0":
+        return False
+    return int.from_bytes(head[at + 4:at + 6], "little") == 0x14c
+
+
 def is_linux_vst3(path):
     return os.path.isdir(path) and any(
         os.path.isdir(os.path.join(path, "Contents", arch)) for arch in ("x86_64-linux", "aarch64-linux", "i386-linux"))
@@ -350,6 +370,9 @@ def copy_vst3(source, tools):
                        f"home folder, and press F5 in the Sounds window.")
     if not is_windows_vst3(source):
         return short, f"{short} is not a Windows VST3 plugin."
+    if is_32_bit_only(source):
+        return short, (f"{short} is a 32-bit plugin. Only 64-bit Windows plugins can be used; its maker may "
+                       f"have a 64-bit version.")
     if not _unique(folder, name):
         return short, f"{short} is already among the Windows plugins. Remove it first to put another version in."
     try:
