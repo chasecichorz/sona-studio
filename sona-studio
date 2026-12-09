@@ -52,7 +52,9 @@ Keys:
     E, Shift+E          effects of this track; of the whole song
     Enter, Menu key     a menu of all that for this track
     [ and ]             the loop starts at this bar, the loop ends after this bar
-    L                   loop on or off
+    L                   loop on or off: the bars marked with [ and ], or
+                        the whole song when none are marked
+    Shift+L             forget the marked bars
 
   Anywhere
     Control+V           paste the copied loop at the playhead
@@ -142,7 +144,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import drums, library, loops, parts, recordings, sounds  # noqa: E402
+from sonastudio import a11y, drums, library, loops, parts, recordings, sounds  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
@@ -392,7 +394,7 @@ def run_gui():
 
         # ----- building -----
         def make_list(self, name):
-            lb = Gtk.ListBox()
+            lb = a11y.own_letter_keys(Gtk.ListBox())
             lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
             lb.get_accessible().set_name(name)
             return lb
@@ -523,8 +525,8 @@ def run_gui():
             else:
                 words += f"Playhead at {place_words(self.playhead, False)}. "
             words += f"{song.tempo} beats a minute, {song.key_words()}."
-            if self.loop_on and self.loop_range:
-                words += f" Loop on, {bars_words(*self.loop_range)}."
+            if self.loop_on:
+                words += f" Loop on, {self.loop_words()}."
             if song.volume:
                 words += f" The whole song is {volume_words(song.volume)}."
             if self.click:
@@ -1026,11 +1028,12 @@ def run_gui():
             if self.playing:
                 self.play()
 
-        def paste(self, times=1):
+        def paste(self, times=1, new_track=False):
             if self.clipboard is None:
                 self.say("Nothing is copied yet. In Loops, choose a loop and press Control+C.")
                 return
-            index, words = self.song.paste(self.clipboard, self.playhead, self.track_index, times)
+            index, words = self.song.paste(self.clipboard, self.playhead, self.track_index, times,
+                                           new_track=new_track)
             words = recordings.pasted(self.song, index, words, self.clipboard)   # (a new track for a recording)
             self.select_track(index)
             self.changed(words)
@@ -1164,7 +1167,33 @@ def run_gui():
                 words = f"Loop ends after bar {int(b // BEATS_PER_BAR)}."
             self.loop_range = (a, b)
             self.update_status()
+            if not self.loop_on:
+                words += " L turns the loop on."
             self.say(words)
+            if self.playing and self.loop_on:
+                self.play()
+
+        def loop_bars(self):
+            """The bars that go round: those marked with [ and ], or else
+            the whole song, from bar 1 to its last bar."""
+            if self.loop_range:
+                return self.loop_range
+            end = max(BEATS_PER_BAR, -(-self.song.end() // BEATS_PER_BAR) * BEATS_PER_BAR)
+            return (0.0, float(end))
+
+        def loop_words(self):
+            words = bars_words(*self.loop_bars())
+            return words if self.loop_range else f"the whole song, {words}"
+
+        def forget_loop_marks(self):
+            """Shift+L: the bars marked with [ and ] are forgotten; the loop
+            goes round the whole song again."""
+            if self.loop_range is None:
+                self.say("No bars are marked: the loop goes round the whole song.")
+                return
+            self.loop_range = None
+            self.update_status()
+            self.say("The marked bars are forgotten: the loop goes round the whole song.")
             if self.playing and self.loop_on:
                 self.play()
 
@@ -1173,16 +1202,11 @@ def run_gui():
                 self.loop_on = False
                 self.say("Loop off.")
             else:
-                if self.loop_range is None:
-                    track = self.current_track()
-                    item = self.song.item_at(track, self.playhead) if track else None
-                    if item:
-                        self.loop_range = (item["start"], self.song.item_end(item))
-                    else:
-                        a = (self.playhead // BEATS_PER_BAR) * BEATS_PER_BAR
-                        self.loop_range = (a, a + 4 * BEATS_PER_BAR)
+                if self.loop_range is None and not self.song.end():
+                    self.say("The song is empty, so there is nothing to loop.")
+                    return
                 self.loop_on = True
-                self.say(f"Loop on, {bars_words(*self.loop_range)}.")
+                self.say(f"Loop on, {self.loop_words()}.")
             self.update_status()
             if self.playing:
                 self.play()
@@ -1219,7 +1243,7 @@ def run_gui():
                 GLib.source_remove(self.audition_timer)
                 self.audition_timer = 0
             self.auditioning = False
-            loop = list(self.loop_range) if self.loop_on and self.loop_range else None
+            loop = list(self.loop_bars()) if self.loop_on else None
             start = self.playhead
             if not loop and start >= self.song.end():
                 start = 0.0
@@ -1281,7 +1305,7 @@ def run_gui():
                 return
             self.update_status()
             self.check_loudness(msg.get("peak_db"))
-            if not (self.loop_on and self.loop_range) and self.play_beat >= self.song.end() + BEATS_PER_BAR / 2:
+            if not self.loop_on and self.play_beat >= self.song.end() + BEATS_PER_BAR / 2:
                 self.say_too_loud()
                 self.stop()
                 self.say("End of the song.")
@@ -1580,6 +1604,9 @@ def run_gui():
                 return True
             if key in ("s", "S"):
                 self.toggle("solo")
+                return True
+            if key == "L" and event.state & Gdk.ModifierType.SHIFT_MASK:
+                self.forget_loop_marks()
                 return True
             if key in ("l", "L"):
                 self.toggle_loop()

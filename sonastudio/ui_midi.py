@@ -9,7 +9,7 @@ other modules without a display.
 
 import os
 
-from . import loops, notes as words, parts
+from . import a11y, loops, notes as words, parts
 from .song import BEATS_PER_BAR, MAX_BARS, is_audio
 
 # For the tests of the window only: with this set, F9 to F12 stand in for a
@@ -487,7 +487,7 @@ class NotesWindow:
         label = Gtk.Label(label=NOTES_HELP, xalign=0)
         label.set_line_wrap(True)
         box.pack_start(label, False, False, 0)
-        self.list = Gtk.ListBox()
+        self.list = a11y.own_letter_keys(Gtk.ListBox())
         self.list.set_selection_mode(Gtk.SelectionMode.BROWSE)
         self.list.get_accessible().set_name("Notes")
         self.list.get_accessible().set_description(NOTES_HELP)

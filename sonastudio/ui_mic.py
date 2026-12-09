@@ -12,14 +12,8 @@ other modules without a display.
 
 import os
 
-from . import library, recordings
+from . import a11y, library, recordings
 from .song import BEATS_PER_BAR, MAX_BARS
-
-try:                                    # (lists whose letter keys stay Sona Studio's)
-    from .a11y import own_letter_keys
-except ImportError:
-    def own_letter_keys(listbox):
-        return listbox
 
 CHECK_HELP = ("Up and Down: the sound inputs. Enter: use this one, and listen to it for three seconds. Speak or "
               "play, and Sona Studio says whether the level is good. H: hear yourself while recording, on or "
@@ -229,7 +223,7 @@ class MicWindow:
         label = Gtk.Label(label=CHECK_HELP, xalign=0)
         label.set_line_wrap(True)
         box.pack_start(label, False, False, 0)
-        self.list = own_letter_keys(Gtk.ListBox())
+        self.list = a11y.own_letter_keys(Gtk.ListBox())      # H is a key of this list: Linda must leave it
         self.list.set_selection_mode(Gtk.SelectionMode.BROWSE)
         self.list.get_accessible().set_name("Sound inputs")
         self.list.get_accessible().set_description(CHECK_HELP)

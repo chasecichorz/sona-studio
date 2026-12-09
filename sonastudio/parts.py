@@ -107,7 +107,13 @@ def from_recording(song, track_index, from_beat, played, name=None):
     part = make(name or next_name(song), track["sound"],
                 [dict(n, beat=n["beat"] - start) for n in played if n["beat"] < end], end - start)
     count = len(part["notes"])
-    index, said = song.paste(part, start, track_index)
+    # A recording stays where it was played: if the track is taken there,
+    # it goes on a new track with the same sound (pasting would carry the
+    # track on after what is there instead).
+    taken = not song.is_free(track, start, end - start)
+    index, said = song.paste(part, start, track_index, new_track=taken)
+    if taken and said.startswith("Pasted "):
+        said = said.replace(", a new track,", f", a new track, because {track['name']} already has a loop there,", 1)
     if not said.startswith("Pasted "):
         return None, said        # it would go past the last bar
     # paste() said "Pasted NAME on TRACK, ...": the same, as a recording.
