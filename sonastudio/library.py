@@ -446,9 +446,11 @@ def space_needed(files=None, folder=None):
     return left + keep + MARGIN_BYTES, keep
 
 
-def md5_of(path, cancel=None, progress=None):
-    h = hashlib.md5()
+def md5_of(path, cancel=None, progress=None, kind="md5"):
+    """The file's check, as a download names it: "md5", "sha256", or
+    "git" (git's own: sha1 of "blob SIZE", a zero byte, then the file)."""
     size = os.path.getsize(path)
+    h = hashlib.sha1(b"blob %d\0" % size) if kind == "git" else hashlib.new(kind)
     done = 0
     with open(path, "rb") as f:
         while True:
@@ -464,10 +466,11 @@ def md5_of(path, cancel=None, progress=None):
     return h.hexdigest()
 
 
-def download(url, path, size, md5, progress=None, cancel=None, attempts=8, wait=2.0, timeout=60):
+def download(url, path, size, md5, progress=None, cancel=None, attempts=8, wait=2.0, timeout=60, check="md5"):
     """Downloads url to path, going on from path + '.part' if an earlier
-    download was stopped (an HTTP range request), checks its md5, and
-    renames it into place. progress(bytes so far, size) now and then.
+    download was stopped (an HTTP range request), checks it (md5 is the
+    check's value; check says which kind, see md5_of), and renames it
+    into place. progress(bytes so far, size) now and then.
     Raises Cancelled, or LibraryError in plain words."""
     part = path + ".part"
     if os.path.exists(path) and os.path.getsize(path) == size:
@@ -525,7 +528,7 @@ def download(url, path, size, md5, progress=None, cancel=None, attempts=8, wait=
     if have != size:
         raise LibraryError("The download is not the size it should be.")
     if md5:
-        got = md5_of(part, cancel)
+        got = md5_of(part, cancel, kind=check)
         if got != md5:
             os.remove(part)
             raise LibraryError("The download was damaged on the way (its check did not match), so it was "

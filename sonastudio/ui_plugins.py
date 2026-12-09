@@ -20,11 +20,14 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, guard, loops, octave, parts, sounds  # noqa: E402
+from . import a11y, demos, guard, loops, octave, parts, sounds, ui_samples  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
 Up, Down      in Sounds: hear each sound, with this track's own notes
+              (or its demo, when the track has too few notes)
+D             switch between hearing a sound with this track's notes and
+              hearing its demo, made for its kind of instrument
 Space         hear it again, or stop
 Enter         take the sound
 Escape        leave the track as it was
@@ -228,7 +231,7 @@ class SoundsDialog(Window):
         self.track = win.song.tracks[track_index]
         self.track_index = track_index
         self.plugins = plugins
-        self.kinds = sounds.kinds(self.track["sound"], plugins, win.patches) + [windows_kind()]
+        self.kinds = self.make_kinds()
         self.kind_index = 0
         self.shown = []             # the sounds in the list now
         self.serial = 0             # so an answer for a sound that was left is dropped
@@ -269,6 +272,27 @@ class SoundsDialog(Window):
                       self.cancel_button]
         self.connect("delete-event", lambda *_a: self.leave() or True)
         self.show_kinds(at_current=True)
+
+    def make_kinds(self):
+        return sounds.kinds(self.track["sound"], self.plugins, self.win.patches,
+                            getting=ui_samples.getting(self.win)) + [windows_kind()]
+
+    def samples_changed(self):
+        """A collection of sampled instruments came, or is being got, or
+        stopped: the lists show it, keeping the place."""
+        kind = self.current_kind()
+        label = kind["label"] if kind else ""
+        sound = self.current_sound()
+        at = self.shown.index(sound) if sound in self.shown else 0
+        self.kinds = self.make_kinds()
+        self.kind_index = next((i for i, k in enumerate(self.kinds) if k["label"] == label), self.kind_index)
+        self.kind_index = max(0, min(self.kind_index, len(self.kinds) - 1))
+        had_focus = self.inside(self.kind_list)
+        self.fill(self.kind_list, [(i, kind_text(k)) for i, k in enumerate(self.kinds)])
+        self.select(self.kind_list, self.kind_index, focus=had_focus)
+        if self.current_kind() is not None and self.current_kind()["label"] != label:
+            at = 0
+        self.show_sounds(at)
 
     # ----- the lists -----
     def show_kinds(self, at_current=False):
@@ -328,28 +352,15 @@ class SoundsDialog(Window):
             if key:
                 self.win.guard.heard.add(key)
 
+    def wanted(self):
+        """Whether answers about hearing still matter (a sound was not taken
+        and the window is open)."""
+        return self.taken is None and self.get_visible()
+
     def ask_programs(self, kind):
         """A plugin's own programs are asked for when its kind is first
         shown: the plugin is loaded for it."""
-        kind["asked"] = True
-        if self.left_alone(kind["sounds"][0]["instrument"], say=False):
-            kind["loaded"] = True
-            return
-        engine = self.win.engine
-        sound = sounds.engine_sound(kind["sounds"][0]["instrument"], self.track["sound"], self.win.drums,
-                                    self.win.patches)
-
-        def got(msg):
-            if self.taken is not None or not self.get_visible():
-                return
-            if msg.get("ok"):
-                sounds.with_programs(kind, msg.get("programs", []))
-                n = len(kind["sounds"]) - 1
-                if n:
-                    self.say(f"{kind['label']} has {n} sound{'s' if n != 1 else ''} of its own.", log=False)
-            else:
-                kind["loaded"] = True
-                self.say(msg.get("error", f"{kind['label']} did not load."))
+        def got(n):
             index = self.kinds.index(kind)
             row = self.kind_list.get_row_at_index(index)
             if row is not None:
@@ -357,7 +368,7 @@ class SoundsDialog(Window):
             if self.current_kind() is kind and not self.search.get_text().strip():
                 selected = self.sound_list.get_selected_row()
                 self.show_sounds(selected.get_index() if selected else 0)
-        engine.send("programs", got, sound=sound)
+        ask_programs(self, kind, self.track["sound"], got)
 
     def on_kind_selected(self, _lb, row):
         # (A list says a row was chosen again when it gets focus: only
@@ -419,93 +430,54 @@ class SoundsDialog(Window):
     def hear_now(self):
         self.hear_timer = 0
         sound = self.current_sound()
+        if sound is not None and sound.get("action") == "samples":
+            return False        # a collection to get: nothing to hear
         if sound is not None and not sound.get("action") and not self.left_alone(sound["instrument"]):
             self.with_gain(sound, self.audition)
         return False
 
-    def notes(self):
+    def notes(self, sound=None, instrument=None):
         """What the sound is heard with: the track's loop at the playhead,
-        else its first loop, else a few notes of our own."""
+        else its first loop; its demo when the track has too few notes or
+        the demo was chosen (D, demos.py)."""
         win = self.win
+        if demos.use_demo(win.hear_choice, win.song, self.track):
+            return demo_notes(win, sound, instrument, self.track["sound"], self.track)
         item = win.song.item_at(self.track, win.playhead) or (self.track["items"][0] if self.track["items"] else None)
         if item is not None:
             clip = win.song.engine_clip(item, win.resolve, self.track)     # (in the track's octave)
             if clip and clip.get("notes"):
                 return clip["notes"], clip["length"]
-        phrase, beats = sounds.phrase(self.track["sound"])
-        return octave.notes(phrase, octave.semitones(self.track)), beats
+        return demo_notes(win, sound, instrument, self.track["sound"], self.track)
 
     def engine_sound(self, instrument):
         return sounds.engine_sound(instrument, self.track["sound"], self.win.drums, self.win.patches)
 
     def with_gain(self, sound, then):
-        """Works out how much louder or softer the sound must be played to
-        be as loud as the track's own (measuring it once, which takes a
-        moment), then calls then(sound, instrument with its gain)."""
-        win = self.win
-        self.serial += 1
-        serial = self.serial
-        inst = sound["instrument"]
-        track_sound = self.track["sound"]
-        if not inst or inst.get("kind") == "sona" or win.engine is None or not win.engine_ok:
-            then(sound, inst)
-            return
-        own = None
-        own_key = sounds.measure_key(self.engine_sound(None), track_sound)
-        new_key = sounds.measure_key(self.engine_sound(inst), track_sound)
-        phrase_notes, beats = sounds.phrase(track_sound)
-
-        def measure(key, engine_sound, done):
-            known = win.loudness.get(key)
-            if known:
-                done(known)
-                return
-
-            def got(msg):
-                if serial != self.serial or self.taken is not None:
-                    return
-                if not msg.get("ok"):
-                    self.say(msg.get("error", "The sound could not be loaded."))
-                    return
-                win.loudness.put(key, msg["rms_db"], msg["peak_db"])
-                done((msg["rms_db"], msg["peak_db"]))
-            win.engine.send("measure", got, sound=engine_sound, notes=phrase_notes, length=beats)
-
-        def have_own(level):
-            nonlocal own
-            own = level
-            measure(new_key, self.engine_sound(inst), have_new)
-
-        def have_new(level):
-            target = own[0] + loops.SOUNDS.get(track_sound, {}).get("gain_db", 0.0)
-            then(sound, dict(inst, gain_db=sounds.balance(target, level[0], level[1])))
-
-        measure(own_key, self.engine_sound(None), have_own)
+        """then(sound, instrument with its gain), once it is known how loud
+        it must be to be as loud as the track's own (with_gain)."""
+        with_gain(self, sound["instrument"], self.track["sound"], lambda inst: then(sound, inst))
 
     def audition(self, sound, instrument):
-        win = self.win
-        if win.engine is None or not win.engine_ok or self.taken is not None:
-            return
-        notes, length = self.notes()
-        serial = self.serial
-
-        def started(msg):
-            if serial != self.serial:
-                return
-            if not msg.get("ok"):
-                self.say(msg.get("error", "The sound could not be played."))
-        self.hearing = True
-        win.engine.send("audition", started, sound=self.engine_sound(instrument), notes=notes, length=length,
-                        gain_db=sounds.gain_of(instrument, self.track["sound"]))
+        notes, length = self.notes(sound, instrument)
+        audition(self, instrument, self.track["sound"], notes, length)
 
     def stop_hearing(self):
         if self.hear_timer:
             GLib.source_remove(self.hear_timer)
             self.hear_timer = 0
-        self.serial += 1
-        if self.hearing and self.win.engine is not None:
-            self.win.engine.send("audition_stop")
-        self.hearing = False
+        stop_hearing(self)
+
+    def switch_hearing(self):
+        """D: with the track's notes, or the demo; kept for next time."""
+        win = self.win
+        win.hear_choice = "demo" if win.hear_choice == "track" else "track"
+        demos.save_choice(win.hear_choice)
+        self.say(demos.choice_words(win.hear_choice), log=False)
+        sound = self.current_sound()
+        if sound is not None and not sound.get("action") and self.inside(self.sound_list):
+            self.stop_hearing()
+            self.hear_timer = GLib.timeout_add(900, self.hear_now)   # (after the words have begun)
 
     # ----- taking, leaving -----
     def take(self):
@@ -515,6 +487,11 @@ class SoundsDialog(Window):
             return
         if sound.get("action") == "windows":
             self.windows_plugins()
+            return
+        if sound.get("action") == "samples":
+            self.stop_hearing()
+            ui_samples.get_or_stop(self.win, sound["collection"])
+            self.samples_changed()
             return
         if self.left_alone(sound["instrument"]):
             return
@@ -554,7 +531,7 @@ class SoundsDialog(Window):
         self.plugins = msg.get("instruments", [])
         kind = self.current_kind()
         label = kind["label"] if kind else ""
-        self.kinds = sounds.kinds(self.track["sound"], self.plugins, self.win.patches) + [windows_kind()]
+        self.kinds = self.make_kinds()
         self.kind_index = next((i for i, k in enumerate(self.kinds) if k["label"] == label), 0)
         had_focus = self.inside(self.kind_list)
         self.fill(self.kind_list, [(i, kind_text(k)) for i, k in enumerate(self.kinds)])
@@ -578,6 +555,9 @@ class SoundsDialog(Window):
                 self.focus_sounds()
                 return True
             return False
+        if key in ("d", "D") and not shift and (self.inside(self.sound_list) or self.inside(self.kind_list)):
+            self.switch_hearing()
+            return True
         if self.inside(self.sound_list):
             if key in ("Return", "KP_Enter"):
                 self.take()
@@ -589,6 +569,112 @@ class SoundsDialog(Window):
                     self.hear_now()
                 return True
         return False
+
+
+# ----- hearing a sound: the Sounds window and Instruments in the main window -----
+#
+# owner: the one hearing; it has .win, .serial (a number that changes when
+# what is heard changes, so late answers are dropped), .hearing, .say()
+# and .wanted() (whether answers still matter).
+
+def demo_notes(win, sound, instrument, track_sound, track=None):
+    """The demo for a sound (demos.py), in the song's key, and in the
+    track's octave when there is a track."""
+    role = demos.role_of((sound or {}).get("kind_label", ""), instrument, track_sound)
+    notes, beats = demos.phrase(role, win.song.root, win.song.mode)
+    if track is not None and role != "drums":
+        notes = octave.notes(notes, octave.semitones(track))
+    return notes, beats
+
+
+def with_gain(owner, inst, track_sound, then):
+    """Works out how much louder or softer a sound must be played to be as
+    loud as track_sound's own (measuring it once, which takes a moment),
+    then calls then(instrument with its gain)."""
+    win = owner.win
+    owner.serial += 1
+    serial = owner.serial
+    if not inst or inst.get("kind") == "sona" or win.engine is None or not win.engine_ok:
+        then(inst)
+        return
+    own = None
+    own_key = sounds.measure_key(sounds.engine_sound(None, track_sound, win.drums, win.patches), track_sound)
+    new_key = sounds.measure_key(sounds.engine_sound(inst, track_sound, win.drums, win.patches), track_sound)
+    phrase_notes, beats = sounds.phrase(track_sound)
+
+    def measure(key, engine_sound, done):
+        known = win.loudness.get(key)
+        if known:
+            done(known)
+            return
+
+        def got(msg):
+            if serial != owner.serial or not owner.wanted():
+                return
+            if not msg.get("ok"):
+                owner.say(msg.get("error", "The sound could not be loaded."))
+                return
+            win.loudness.put(key, msg["rms_db"], msg["peak_db"])
+            done((msg["rms_db"], msg["peak_db"]))
+        win.engine.send("measure", got, sound=engine_sound, notes=phrase_notes, length=beats)
+
+    def have_own(level):
+        nonlocal own
+        own = level
+        measure(new_key, sounds.engine_sound(inst, track_sound, win.drums, win.patches), have_new)
+
+    def have_new(level):
+        target = own[0] + loops.SOUNDS.get(track_sound, {}).get("gain_db", 0.0)
+        then(dict(inst, gain_db=sounds.balance(target, level[0], level[1])))
+
+    measure(own_key, sounds.engine_sound(None, track_sound, win.drums, win.patches), have_own)
+
+
+def audition(owner, instrument, track_sound, notes, length):
+    win = owner.win
+    if win.engine is None or not win.engine_ok or not owner.wanted():
+        return
+    serial = owner.serial
+
+    def started(msg):
+        if serial != owner.serial:
+            return
+        if not msg.get("ok"):
+            owner.say(msg.get("error", "The sound could not be played."))
+    owner.hearing = True
+    win.engine.send("audition", started, sound=sounds.engine_sound(instrument, track_sound, win.drums, win.patches),
+                    notes=notes, length=length, gain_db=sounds.gain_of(instrument, track_sound))
+
+
+def stop_hearing(owner):
+    owner.serial += 1
+    if owner.hearing and owner.win.engine is not None:
+        owner.win.engine.send("audition_stop")
+    owner.hearing = False
+
+
+def ask_programs(owner, kind, track_sound, done):
+    """Asks the engine for a plugin's own programs (it is loaded for it),
+    and adds them to its kind; done(number of them) after."""
+    kind["asked"] = True
+    if guard.heard_key(kind["sounds"][0]["instrument"]) in owner.win.guard.heard:
+        kind["loaded"] = True       # it crashed when it was heard: left alone
+        return
+    sound = sounds.engine_sound(kind["sounds"][0]["instrument"], track_sound, owner.win.drums, owner.win.patches)
+
+    def got(msg):
+        if not owner.wanted():
+            return
+        if msg.get("ok"):
+            sounds.with_programs(kind, msg.get("programs", []))
+            n = len([s for s in kind["sounds"][1:] if "program" in s["instrument"]])
+            if n:
+                owner.say(f"{kind['label']} has {n} sound{'s' if n != 1 else ''} of its own.", log=False)
+        else:
+            kind["loaded"] = True
+            owner.say(msg.get("error", f"{kind['label']} did not load."))
+        done(len(kind["sounds"]) - 1)
+    owner.win.engine.send("programs", got, sound=sound)
 
 
 WINDOWS_LINE = "Windows plugins..."
@@ -1157,12 +1243,16 @@ def open_sounds(win):
             win.say("Sona Studio's drum kit is the only drum kit on this computer.")
             return
         dialog = SoundsDialog(win, index, found.get("instruments", []))
-        hint = "" if win.sounds_once else " Up and Down hear each sound with this track's notes. Enter takes one, Escape leaves the track as it was."
+        win.sounds_dialog = dialog      # (told when sampled instruments come: ui_samples.py)
+        demo = demos.use_demo(win.hear_choice, win.song, track)
+        hint = "" if win.sounds_once else (" Up and Down hear each sound " + ("as a demo of its kind" if demo else "with this track's notes")
+                                           + "; D switches. Enter takes one, Escape leaves the track as it was.")
         win.sounds_once = True
         # Focus starts on the sound the track has now.
         GLib.idle_add(lambda: (dialog.sound_list.get_selected_row() or dialog.kind_list).grab_focus() and False)
         win.say(f"Sounds for {track['name']}.{hint}", log=False)
         answer = run(win, dialog)
+        win.sounds_dialog = None
         if win.engine is not None:
             # (and the instruments that were only loaded to be heard go)
             win.engine.send("audition_stop", forget=True)

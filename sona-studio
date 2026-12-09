@@ -10,7 +10,8 @@ Keys:
 
   In Loop kinds
     Up, Down            Sona Studio's own loops, then the loop library's
-                        recorded loops by instrument, My loops, and
+                        recorded loops by instrument, My loops,
+                        Instruments (every sound a track can have), and
                         Get the loop library (Enter starts or stops it)
 
   Search and filters (for recorded loops and My loops)
@@ -26,6 +27,15 @@ Keys:
     Control+C           copy the loop
     I                   about this loop: who made it, its licence, its style
     More loops          the last line of a long list: Enter shows the next ones
+
+  In Loops, when Instruments is chosen in Loop kinds
+    Up, Down            the kinds of instrument; Enter goes into one, and
+                        Backspace goes back. In a kind, Up and Down play each
+                        instrument's demo, in the song's key and tempo
+    Search              finds instruments in every kind
+    Control+C           copy the instrument. In Song, Control+V gives the
+                        track you are on its sound, and Control+T makes a new
+                        track with it (drum kits go on drum tracks)
 
   In Song (the tracks)
     Up, Down            the tracks; each says what it has at the playhead
@@ -186,7 +196,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import a11y, drums, guard, library, loops, octave, parts, recordings, sounds  # noqa: E402
+from sonastudio import a11y, demos, drums, guard, library, loops, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -277,6 +287,8 @@ def run_gui():
     from sonastudio import ui_arrange      # pan, bars and sections
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
     from sonastudio import ui_midifile     # MIDI files: import, open, export
+    from sonastudio import ui_samples      # getting sampled instruments
+    from sonastudio import ui_instruments  # Instruments in Loop kinds
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -339,6 +351,10 @@ def run_gui():
             self.recordings_dir = recordings.recordings_folder(studio_folder())
             self.resolve = recordings.resolver(self.resolve, self.recordings_dir)
             self.job = None
+            self.samples_job = None      # getting sampled instruments (ui_samples.py)
+            self.hear_choice = demos.load_choice()     # sounds heard with the track's notes, or a demo (D)
+            self.copied_instrument_once = False
+            self.sounds_dialog = None
             self.found = []          # recorded loops that match the filters
             self.shown = 0           # how many of them are in the list
             self.kind = ("notes", loops.CATEGORIES[0])
@@ -428,6 +444,7 @@ def run_gui():
 
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
+            self.instruments = ui_instruments.Browser(self)     # Instruments in Loop kinds
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
@@ -448,6 +465,7 @@ def run_gui():
             ui_windows.sync_if_needed(self)     # Windows plugins, after an update of what bridges them
             if library.Job.unfinished() and not self.library:
                 self.start_job(self.make_job(), "Going on with getting the loop library, from where it stopped.")
+            ui_samples.start_if_unfinished(self)
 
         # ----- building -----
         def make_list(self, name):
@@ -663,6 +681,7 @@ def run_gui():
                         rows.append((("library", c), f"{name}, {n:,} loop{'s' if n != 1 else ''}"))
             n = len(self.mine)
             rows.append((("mine", None), f"My loops, {n}" if n else "My loops, none yet"))
+            rows.append((ui_instruments.KIND, ui_instruments.LINE))
             if self.job is not None and self.job.running():
                 rows.append((("get", None), "Getting the loop library. Enter to stop."))
             elif not self.library:
@@ -698,8 +717,19 @@ def run_gui():
 
         def show_kind(self, kind):
             self.stop_audition()
+            if self.kind == ui_instruments.KIND and kind != self.kind:
+                self.instruments.stop()
+            elif kind == ui_instruments.KIND and kind != self.kind:
+                self.instruments.plugins = None         # (asked again: new ones may have been found)
             self.kind = kind
-            self.filters.set_visible(self.recorded())
+            self.filters.set_visible(self.recorded() or kind == ui_instruments.KIND)
+            for combo in (self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo):
+                combo.set_visible(kind != ui_instruments.KIND)
+            self.search.get_accessible().set_name("Search instruments" if kind == ui_instruments.KIND
+                                                  else "Search loops")
+            if kind == ui_instruments.KIND:
+                self.instruments.show()
+                return
             if self.recorded():
                 self.refilter(announce=False)
                 return
@@ -792,7 +822,9 @@ def run_gui():
 
         def search_now(self):
             self.search_timer = 0
-            if self.recorded():
+            if self.kind == ui_instruments.KIND:
+                self.instruments.show(announce=True)
+            elif self.recorded():
                 self.refilter()
             return False
 
@@ -815,6 +847,9 @@ def run_gui():
         def on_loop_selected(self, _lb, row):
             if self.filling or row is None or not self.focus_in(self.loop_list):
                 return
+            if self.kind == ui_instruments.KIND:
+                self.instruments.selected()
+                return
             if self.audition_timer:
                 GLib.source_remove(self.audition_timer)
                 self.audition_timer = 0
@@ -827,6 +862,9 @@ def run_gui():
         def on_loop_activated(self, _lb, row):
             if row is None:
                 return
+            if self.kind == ui_instruments.KIND:
+                self.instruments.activated()
+                return
             if row.item == "more":
                 self.show_more()
             elif row.item == ("get", None):
@@ -838,6 +876,8 @@ def run_gui():
             key = Gdk.keyval_name(event.keyval)
             if event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
                 return False
+            if self.kind == ui_instruments.KIND:
+                return self.instruments.key(key)
             if key in ("i", "I"):
                 loop = self.current_loop()
                 if loop is None:
@@ -984,6 +1024,8 @@ def run_gui():
             # Leaving Loops stops the loop being heard.
             if (self.auditioning or self.audition_timer) and not self.inside(widget, self.loop_list):
                 self.stop_audition()
+            if (self.instruments.hearing or self.instruments.timer) and not self.inside(widget, self.loop_list):
+                self.instruments.stop()
             self.midi.focus_changed(widget)
 
         def copy_loop(self):
@@ -1001,6 +1043,9 @@ def run_gui():
                 self.clipboard = copy.deepcopy(loop)
                 self.copied_once = True
                 self.say(f"Copied {loop['name']} from {track['name']}.")
+                return
+            if self.kind == ui_instruments.KIND:
+                self.instruments.copy()
                 return
             loop = self.current_loop()
             if loop is None:
@@ -1113,6 +1158,9 @@ def run_gui():
             if self.clipboard is None:
                 self.say("Nothing is copied yet. In Loops, choose a loop and press Control+C.")
                 return
+            if ui_instruments.is_instrument(self.clipboard):
+                ui_instruments.paste(self, new_track)       # a sound, from Instruments
+                return
             index, words = self.song.paste(self.clipboard, self.playhead, self.track_index, times,
                                            new_track=new_track)
             words = recordings.pasted(self.song, index, words, self.clipboard)   # (a new track for a recording)
@@ -1120,7 +1168,7 @@ def run_gui():
             self.changed(self.arrange.pasted(words))
 
         def paste_many(self):
-            if self.clipboard is None:
+            if self.clipboard is None or ui_instruments.is_instrument(self.clipboard):
                 self.paste()
                 return
             n = self.ask_number("Paste a number of times", f"Paste {self.clipboard['name']} how many times?",
@@ -1575,6 +1623,9 @@ def run_gui():
                          f"{'they are' if len(missing) != 1 else 'it is'} silent: {names}. "
                          + ("Get the loop library to hear them. " if from_library and not self.library else "")
                          + "The rest of the song plays, and nothing is lost when it is saved.")
+            gone = samples.missing_words(song)          # sampled instruments (samples.py)
+            if gone:
+                self.say(gone)
 
         def new_song(self):
             if not self.keep_changes():
@@ -1612,11 +1663,14 @@ def run_gui():
                     try:
                         with open(cpath, "w", encoding="utf-8") as f:
                             f.write(credits)
-                        words += f" Credits for the recorded loops were written to {os.path.basename(cpath)}."
-                        if library.needs_credit(self.song.audio_loops()):
-                            words += " Loops under CC BY must be credited if you share the song."
+                        what = " and ".join(w for w, used in (("the recorded loops", self.song.audio_loops()),
+                                                               ("the sampled instruments", self.song.sampled()))
+                                            if used)
+                        words += f" Credits for {what} were written to {os.path.basename(cpath)}."
+                        if self.song.needs_credit():
+                            words += " Loops and instruments under CC BY must be credited if you share the song."
                         else:
-                            words += " These loops need no credit, but it is kind to give it."
+                            words += " Nothing in it needs credit, but it is kind to give it."
                     except OSError as e:
                         words += f" The credits file could not be written: {e.strerror}."
                 if msg.get("too_loud"):
@@ -1863,6 +1917,7 @@ def run_gui():
                 # It goes on from where it is the next time.
                 self.job.stop(closing=True)
                 self.job.thread.join(3)
+            ui_samples.stop_for_closing(self)
             self.closing = True
             if self.engine is not None:
                 self.engine.close(timeout=5)
