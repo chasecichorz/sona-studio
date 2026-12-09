@@ -5,7 +5,9 @@ the sound engine, noticing that it stopped by itself, starting it again,
 giving it the song again, and telling the windows that are open.
 
 The window (sona-studio) calls start() where it used to start the engine,
-and hands every piece of news from the engine to on_event() first.
+hands every piece of news from the engine to on_event() first, and asks
+ready_again() when an engine says it is ready, after doing what it does
+for every engine that starts (the song, the track to play, the knobs).
 """
 
 import gi
@@ -49,9 +51,6 @@ def on_event(win, msg):
     if event == "gone":
         gone(win)
         return True
-    if event == "ready" and win.guard.restarting:
-        ready_again(win)
-        return True
     return False
 
 
@@ -93,15 +92,17 @@ def gone(win):
 
 
 def ready_again(win):
-    """The engine that was started again is ready: it gets the song, and
-    what was set for the session; then the one sentence is said."""
-    win.engine_ok = True
-    win.midi.engine_started()
+    """An engine is ready, and the window gave it the song (and with the
+    song everything else it sends each time). False if this is the first
+    engine. For one that was started again: what was set for the session
+    and is not part of the song (the click), and then the one sentence."""
+    if not win.guard.restarting:
+        return False
     if win.click:
         win.engine.send("click", on=True)
-    win.sync()
     win.update_status()
     win.say(win.guard.said())
+    return True
 
 
 def switch_on(win):

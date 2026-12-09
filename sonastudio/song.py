@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import guard, library, loops, sounds
+from . import controls, guard, library, loops, octave, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -140,9 +140,11 @@ class Song:
         return f"{where}: " + "; ".join(here) + "."
 
     def row_words(self, track):
-        """A track as its line in Song says it: with its volume, when that
-        is not the normal one."""
+        """A track as its line in Song says it: with its octave and its
+        volume, when they are not as the track comes."""
         words = self.track_words(track)
+        if octave.of(track):
+            words += f", {octave.words(octave.of(track))}"
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
         return words + guard.row_note(track)       # its sound crashed and is switched off
@@ -406,9 +408,10 @@ class Song:
         return f"{track['name']} solo." if track["solo"] else f"{track['name']}: solo off."
 
     # ----- for the engine -----
-    def engine_clip(self, item, resolve):
+    def engine_clip(self, item, resolve, track=None):
         """One item of a track as the engine wants it; None for a recorded
-        loop whose sound file is missing."""
+        loop whose sound file is missing. With the track, its notes are
+        moved by the track's octave (octave.py)."""
         lp = item["loop"]
         clip = {"start": item["start"], "length": self.item_length(item), "name": lp["name"]}
         if is_audio(lp):
@@ -417,7 +420,7 @@ class Song:
                 return None
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
         else:
-            clip["notes"] = loops.realise(lp, self.root, self.mode)
+            clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
         return clip
 
     def engine_tracks(self, drums_dir, surge_patches, resolve=None):
@@ -430,7 +433,7 @@ class Song:
                 # Its own sound, or the instrument it was given (sounds.py).
                 sound = sounds.engine_sound(track.get("instrument"), track["sound"], drums_dir, surge_patches)
                 gain = sounds.gain_of(track.get("instrument"), track["sound"])
-            clips = [self.engine_clip(i, resolve) for i in track["items"]]
+            clips = [self.engine_clip(i, resolve, track) for i in track["items"]]
             out.append({
                 "id": track["id"],
                 "sound": sound,
@@ -439,6 +442,9 @@ class Song:
                 "audible": self.audible(track),
                 "clips": [c for c in clips if c is not None],
             })
+            if octave.of(track):
+                # The notes played live on the track are moved as well.
+                out[-1]["transpose"] = octave.semitones(track)
         return out
 
     def engine_effects(self):
@@ -461,6 +467,12 @@ class Song:
                 out["instrument"] = t["instrument"]
             if t.get("effects"):
                 out["effects"] = sounds.write_effects(t["effects"])
+            if octave.of(t):
+                out["octave"] = octave.of(t)
+            if t.get("controls"):
+                # MIDI knobs that turn the instrument's settings (controls.py);
+                # those of an effect are written with the effect.
+                out["controls"] = copy.deepcopy(t["controls"])
         if self.effects:
             data["effects"] = sounds.write_effects(self.effects)
         return data
@@ -495,6 +507,7 @@ class Song:
             song.follow_key = bool(data.get("follow_key", True))
             song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
             song.effects = sounds.read_effects(data.get("effects"), song)
+            controls.read_effects(song.effects, data.get("effects"))
             for t in data.get("tracks", []):
                 sound = t.get("sound")
                 if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
@@ -506,6 +519,11 @@ class Song:
                 if sounds.family(sound) != "audio":
                     track["instrument"] = sounds.read_instrument(t.get("instrument"))
                 track["effects"] = sounds.read_effects(t.get("effects"), song)
+                controls.read_effects(track["effects"], t.get("effects"))
+                if sounds.family(sound) != "audio" and controls.read_list(t.get("controls")):
+                    track["controls"] = controls.read_list(t.get("controls"))
+                if octave.read(t.get("octave"), sound):
+                    track["octave"] = octave.read(t.get("octave"), sound)
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):

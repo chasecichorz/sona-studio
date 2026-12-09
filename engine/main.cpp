@@ -21,10 +21,12 @@
         hello, scan, instruments, plugins, song, audition, audition_stop,
         play, stop, click, state, render, measure, programs, params,
         param, plugin_state, quit,
-        midi, live, note, notes_off, midi_echo, record, record_stop
+        midi, live, note, notes_off, midi_echo, record, record_stop,
+        controls, learn
 
     Instruments, effects and their settings are in plugins.h; MIDI
-    keyboards, playing live and recording in midi.h; what happens when a
+    keyboards, playing live and recording in midi.h; the knobs and
+    buttons of a MIDI controller in controls.h; what happens when a
     plugin crashes in guard.h.
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
@@ -287,6 +289,9 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 // Instruments, effects and their settings.
 #include "plugins.h"
 
+// The knobs and buttons of a MIDI controller that were given a job.
+#include "controls.h"
+
 //==============================================================================
 class Studio
 {
@@ -342,6 +347,31 @@ public:
         if (nullAudio != nullptr)
             nullAudio->tap = midi.get();
 
+        // controls.h: knobs and buttons with a job are dealt with before
+        // a message is played, and a knob's setting is looked for again
+        // when its plugin went away.
+        controls = std::make_unique<Controls> (*plugins, [this] (const juce::var& target) -> te::Plugin*
+        {
+            juce::String problem;
+            return pluginFor (target, problem);
+        });
+        midi->intercept = [this] (const juce::MidiMessage& m, double arrived, const juce::String& device)
+        {
+            return controls != nullptr && controls->incoming (m, arrived, device);
+        };
+        plugins->onForget = [this] (te::Plugin* plugin)
+        {
+            if (controls != nullptr)
+                controls->forget (plugin);
+        };
+
+        // A track's octave: live notes are moved as its loops and parts are.
+        midi->transposeFor = [this] (const juce::String& id)
+        {
+            auto found = slots.find (id);
+            return found != slots.end() ? found->second.transpose : 0;
+        };
+
         edit->getTransport().ensureContextAllocated();
     }
 
@@ -357,6 +387,7 @@ public:
         // and its instruments go away.
         nullAudio.reset();
         midi.reset();
+        controls.reset();
         slots.clear();
         plugins.reset();
         edit.reset();
@@ -400,6 +431,9 @@ public:
         if (cmd == "midi_test")      return midi->test (msg);
         if (cmd == "record")         return record (msg);
         if (cmd == "record_stop")    return recordStop();
+        // controls.h
+        if (cmd == "controls")       return controls->set (msg);
+        if (cmd == "learn")          return controls->learn (msg);
 
         return fail ("Unknown command: " + cmd);
     }
@@ -408,6 +442,7 @@ public:
     void tick()
     {
         plugins->tick();      // plugins.h: a scan in the background that has ended
+        controls->tick();     // controls.h: a knob that has stopped moving
     }
 
 private:
@@ -418,6 +453,7 @@ private:
     std::unique_ptr<Plugins> plugins;       // plugins.h
     EffectChain songEffects;                // plugins.h: the effects of the whole song
     std::unique_ptr<MidiRig> midi;      // MIDI keyboards, playing live, recording
+    std::unique_ptr<Controls> controls; // controls.h: knobs and buttons with a job
 
     /* One track of the song, or one used to hear a loop on its own ("audition"
        tracks, one for each sound, kept so moving through loops is quick). */
@@ -437,6 +473,7 @@ private:
         EffectChain chain;          // plugins.h: the track's effects
         bool audible = true;
         bool audition = false;
+        int transpose = 0;          // semitones live notes are moved by: the track's octave ("transpose")
         // The clips on the track, by what they were made from, so that a
         // clip that has not changed is left alone (see setClips).
         std::map<juce::String, Placed> placed;
@@ -1173,7 +1210,10 @@ private:
 
     //==============================================================================
     /* The whole song: {"bpm": 120, "master_db": -6, "effects": [...],
-       "tracks": [{"id", "sound", "gain_db", "audible", "effects", "clips"}]}.
+       "tracks": [{"id", "sound", "gain_db", "audible", "effects", "clips",
+       "transpose"}]}. "transpose" is how many semitones the notes played
+       live on the track are moved (its octave; the clips' notes come moved
+       already).
        "master_db" is the level of everything together (-6 if never given:
        room for a whole band). "effects" are the effects of the whole song
        or of a track (Plugins::setEffects); left out for the song, they stay
@@ -1228,6 +1268,7 @@ private:
                 plugins->setEffects (slot.track->pluginList, slot.instrument.get(), slot.chain, t["effects"], problems);
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
+                slot.transpose = juce::jlimit (-48, 48, static_cast<int> (t.getProperty ("transpose", 0)));
                 notes += setClips (slot, t["clips"], problems, inUse);
             }
         }

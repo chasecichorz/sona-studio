@@ -12,7 +12,7 @@ because its places are beats. An older Sona Studio plays a part as it is
 import copy
 import math
 
-from . import library, loops, notes as words
+from . import library, loops, notes as words, octave
 from .song import BEATS_PER_BAR, MAX_BARS, bars_words, is_audio
 
 GRID = words.SIXTEENTH      # what "tidy" and the Notes keys move by
@@ -107,6 +107,7 @@ def from_recording(song, track_index, from_beat, played, name=None):
     part = make(name or next_name(song), track["sound"],
                 [dict(n, beat=n["beat"] - start) for n in played if n["beat"] < end], end - start)
     count = len(part["notes"])
+    tracks_before = len(song.tracks)
     # A recording stays where it was played: if the track is taken there,
     # it goes on a new track with the same sound (pasting would carry the
     # track on after what is there instead).
@@ -118,6 +119,9 @@ def from_recording(song, track_index, from_beat, played, name=None):
         return None, said        # it would go past the last bar
     # paste() said "Pasted NAME on TRACK, ...": the same, as a recording.
     landed = song.tracks[index]
+    if landed is not track:
+        # On another track, it must still sound as it was played (octave.py).
+        octave.landed(track, landed, len(song.tracks) > tracks_before, song.item_at(landed, start)["loop"])
     rest = said[len(f"Pasted {part['name']} on {landed['name']}"):]
     what = f"{count} note{'s' if count != 1 else ''}"
     song.undo_stack[-1] = (f"record {part['name']} on {landed['name']}, {bars_words(start, end)}",
@@ -183,6 +187,7 @@ class Notes:
         self.item = item
         self.loop = item["loop"]
         self.drums = is_drums(self.track["sound"])
+        self.shift = octave.semitones(self.track)      # notes are named as they sound on this track
         self.flats = words.uses_flats(song.root, song.mode)
         self.start = item["start"]
         if is_part(self.loop):
@@ -198,8 +203,12 @@ class Notes:
         return self.loop["bars"] * BEATS_PER_BAR
 
     # ----- reading -----
+    def sounding(self, note):
+        """The note as it sounds: moved by the track's octave."""
+        return dict(note, pitch=octave.shifted(note["pitch"], self.shift)) if self.shift else note
+
     def line(self, note):
-        return words.describe(note, self.start, self.flats, self.drums)
+        return words.describe(self.sounding(note), self.start, self.flats, self.drums)
 
     def lines(self):
         return [self.line(n) for n in self.notes]
@@ -217,7 +226,7 @@ class Notes:
     def name(self, note):
         if self.drums:
             return words.drum_name(note["pitch"]) or words.note_name(note["pitch"], self.flats)
-        return words.note_name(note["pitch"], self.flats)
+        return words.note_name(self.sounding(note)["pitch"], self.flats)
 
     def _resort(self, note):
         self.notes.sort(key=lambda n: (n["beat"], n["pitch"]))

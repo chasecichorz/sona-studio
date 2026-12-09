@@ -334,12 +334,34 @@ public:
 
         if (auto* bytes = msg["message"].getArray())
         {
-            juce::uint8 data[3] = { 0, 0, 0 };
+            // Which keyboard it is said to come from ("from"), or the
+            // made-up one that is plugged in (controls.h names it).
+            const auto from = msg.hasProperty ("from") ? msg["from"].toString()
+                                                       : (fakeDevices.isEmpty() ? juce::String() : fakeDevices[0]);
 
-            for (int i = 0; i < juce::jmin (3, bytes->size()); ++i)
-                data[i] = (juce::uint8) juce::jlimit (0, 255, static_cast<int> ((*bytes)[i]));
+            if (bytes->size() > 3)
+            {
+                // A longer message (system exclusive: a controller's
+                // Play, Stop and Record buttons).
+                juce::MemoryBlock all;
 
-            incoming (juce::MidiMessage (data, juce::jmax (1, juce::jmin (3, bytes->size()))), wallNow());
+                for (auto& b : *bytes)
+                {
+                    const auto byte = (juce::uint8) juce::jlimit (0, 255, static_cast<int> (b));
+                    all.append (&byte, 1);
+                }
+
+                incoming (juce::MidiMessage (all.getData(), (int) all.getSize()), wallNow(), from);
+            }
+            else
+            {
+                juce::uint8 data[3] = { 0, 0, 0 };
+
+                for (int i = 0; i < juce::jmin (3, bytes->size()); ++i)
+                    data[i] = (juce::uint8) juce::jlimit (0, 255, static_cast<int> ((*bytes)[i]));
+
+                incoming (juce::MidiMessage (data, juce::jmax (1, juce::jmin (3, bytes->size()))), wallNow(), from);
+            }
         }
 
         if (msg.hasProperty ("play_on_clicks"))
@@ -434,6 +456,35 @@ public:
     }
 
     //==============================================================================
+    /* Two hooks, set by the Studio.
+       intercept (controls.h): every message from a keyboard is shown to it
+       first, on the main thread, with the name of the keyboard it came
+       from; when it answers true the message was a knob or a button that
+       has a job, and goes no further.
+       transposeFor: how many semitones a track is moved (its octave).
+       Live notes on that track are moved by as much, so they sound as the
+       track's loops and parts do; what is recorded stays the key that was
+       played, and the window moves it again when it plays the part. */
+    std::function<bool (const juce::MidiMessage&, double, const juce::String&)> intercept;
+    std::function<int (const juce::String&)> transposeFor;
+
+    /* The note that sounds for a key on a track moved by so many
+       semitones. One that would leave the range stays in the highest (or
+       lowest) octave there is; sonastudio/octave.py does the same. */
+    static int soundingNote (int pitch, int semitones)
+    {
+        int p = pitch + semitones;
+
+        while (p > 127)
+            p -= 12;
+
+        while (p < 0)
+            p += 12;
+
+        return p;
+    }
+
+    //==============================================================================
     /* Called after every block of sound, on the sound thread, with the
        moment the block began. */
     void blockDone (double wallAtStart, const juce::AudioBuffer<float>* sound, int numSamples, double sampleRate) override
@@ -501,7 +552,7 @@ private:
 
     juce::String target;                            // the id of the track that is played
     const te::MPESourceID sourceID = te::createUniqueMPESourceID();
-    std::map<int, int> held;                        // pitch -> how many times it is held
+    std::map<int, std::vector<int>> held;           // the key played -> the note it sounds, once for each time it is held
     bool sustained = false;                         // the pedal is down, on the instrument
     bool toldNoInstrument = false;
     bool echoNotes = false;
@@ -591,19 +642,19 @@ private:
 
     //==============================================================================
     // From the keyboards' own thread.
-    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m) override
+    void handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& m) override
     {
-        incoming (m, wallNow());
+        incoming (m, wallNow(), source != nullptr ? source->getName() : juce::String());
     }
 
     /* A message from a keyboard, from any thread: it is handled on the
-       main thread, with the moment it arrived. */
-    void incoming (const juce::MidiMessage& m, double arrived)
+       main thread, with the moment it arrived and the keyboard's name. */
+    void incoming (const juce::MidiMessage& m, double arrived, const juce::String& device = {})
     {
-        juce::MessageManager::callAsync ([this, m, arrived, ok = alive]
+        juce::MessageManager::callAsync ([this, m, arrived, device, ok = alive]
         {
             if (*ok)
-                deliver (m, arrived, true);
+                deliver (m, arrived, true, device);
         });
     }
 
@@ -632,8 +683,13 @@ private:
 
     /* On the main thread: plays the message on the track, and keeps it
        when recording. */
-    void deliver (juce::MidiMessage m, double arrived, bool fromKeyboard)
+    void deliver (juce::MidiMessage m, double arrived, bool fromKeyboard, const juce::String& device = {})
     {
+        // A knob or a button that was given a job (controls.h) does it,
+        // and is not passed on to the instrument.
+        if (fromKeyboard && intercept != nullptr && intercept (m, arrived, device))
+            return;
+
         if (! passesOn (m))
             return;
 
@@ -660,8 +716,16 @@ private:
             return;
         }
 
+        // The note that sounds: the key played, moved by the track's
+        // octave. A key is let go as the note it began as, even when the
+        // octave was changed while it was held.
+        int sounding = pitch;
+
         if (noteOn)
-            ++held[pitch];
+        {
+            sounding = soundingNote (pitch, transposeFor != nullptr ? transposeFor (target) : 0);
+            held[pitch].push_back (sounding);
+        }
         else if (noteOff)
         {
             auto found = held.find (pitch);
@@ -669,7 +733,10 @@ private:
             if (found == held.end())
                 return;         // let go already (the track changed meanwhile)
 
-            if (--found->second <= 0)
+            sounding = found->second.back();
+            found->second.pop_back();
+
+            if (found->second.empty())
                 held.erase (found);
         }
         else if (m.isSustainPedalOn())
@@ -677,8 +744,19 @@ private:
         else if (m.isSustainPedalOff())
             sustained = false;
 
+        // Kept as the key that was played (see transposeFor).
         if (recording)
             record (m, arrived);
+
+        if (sounding != pitch)
+        {
+            m.setNoteNumber (sounding);
+        }
+        else if (m.isAftertouch())
+        {
+            if (auto found = held.find (m.getNoteNumber()); found != held.end())
+                m = juce::MidiMessage::aftertouchChange (1, found->second.back(), m.getAfterTouchValue());
+        }
 
         track->injectLiveMidiMessage (m, sourceID);
     }
@@ -690,8 +768,9 @@ private:
 
         if (track != nullptr)
         {
-            for (auto& [pitch, count] : held)
-                track->injectLiveMidiMessage (juce::MidiMessage::noteOff (1, pitch), sourceID);
+            for (auto& [pitch, notes] : held)
+                for (int note : notes)
+                    track->injectLiveMidiMessage (juce::MidiMessage::noteOff (1, note), sourceID);
 
             if (sustained)
                 track->injectLiveMidiMessage (juce::MidiMessage::controllerEvent (1, 64, 0), sourceID);
