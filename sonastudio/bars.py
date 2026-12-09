@@ -208,7 +208,7 @@ def _cut(track, a, b, tempo):
             continue
         if start < a - EPS or end > b + EPS:
             partly += 1
-        found.append({"start": _whole(max(start, a) - a), "loop": part})
+        found.append(dict(item, start=_whole(max(start, a) - a), loop=part))
     return found, partly
 
 
@@ -231,9 +231,9 @@ def _make_room(song, at, beats):
                 first = piece(item["loop"], 0, at - start, song.tempo)
                 second = piece(item["loop"], at - start, end - start, song.tempo)
                 if first is not None:
-                    items.append({"start": start, "loop": first})
+                    items.append(dict(item, loop=first))
                 if second is not None:
-                    items.append({"start": _whole(at + beats), "loop": second})
+                    items.append(dict(item, start=_whole(at + beats), loop=second))
                 split.append((track["name"], item["loop"]["name"]))
                 moved = True
         track["items"] = sorted(items, key=lambda i: i["start"])
@@ -294,7 +294,7 @@ def _one_piece(first, second):
         loop["cut"] = cut
     if "bars" in loop:
         loop["bars"] = loop["beats"] / BEATS_PER_BAR
-    return {"start": first["start"], "loop": loop}
+    return dict(first, loop=loop)
 
 
 def _loops_words(count, partly, tracks):
@@ -383,9 +383,9 @@ def delete(song, beat, bars):
                 first = piece(item["loop"], 0, a - start, song.tempo) if start < a - EPS else None
                 rest = piece(item["loop"], b - start, end_ - start, song.tempo) if end_ > b + EPS else None
                 if first is not None:
-                    items.append({"start": start, "loop": first})
+                    items.append(dict(item, loop=first))
                 if rest is not None:
-                    items.append({"start": _whole(a), "loop": rest})
+                    items.append(dict(item, start=_whole(a), loop=rest))
                     after = True
                 partly += 1 if (first is not None or rest is not None) else 0
         track["items"] = _joined(sorted(items, key=lambda i: i["start"]))
@@ -507,7 +507,7 @@ def paste_bars(song, clip, beat):
             track["name"] = name
             made.append(name)
         for item in source["items"]:
-            track["items"].append({"start": _whole(at + item["start"]), "loop": copy.deepcopy(item["loop"])})
+            track["items"].append(dict(copy.deepcopy(item), start=_whole(at + item["start"])))
         track["items"].sort(key=lambda i: i["start"])
     for s in clip["sections"]:
         song.sections.append({"beat": at + s["beat"], "name": s["name"]})
