@@ -367,7 +367,7 @@ public:
     //==============================================================================
     // Looking for plugins
 
-    /* {"fresh": true} forgets what was found (and what failed) before.
+    /* {"fresh": true} also tries again the plugins that failed before.
        {"background": true} answers at once and sends an event
        {"event": "scanned", ...} when it is done; otherwise the answer
        waits for the end. */
@@ -1097,11 +1097,10 @@ private:
         for (auto& d : list.getTypes())
             job->knownBefore.add (pluginKey (d));
 
+        // Fresh: those that crashed or did not answer before are tried
+        // again. (What is known stays known: a song may be playing.)
         if (fresh)
-        {
-            list.clear();
             list.clearBlacklistedFiles();
-        }
 
         // LV2: all of them again each time (it is quick, and one that was
         // taken away goes from the list).

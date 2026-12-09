@@ -28,7 +28,8 @@ Up, Down      in Sounds: hear each sound, with this track's own notes
 Space         hear it again, or stop
 Enter         take the sound
 Escape        leave the track as it was
-F5            look for new plugins
+F5            look for new plugins (Shift+F5: also try again those that
+              could not be used before)
 Search        type words to find sounds in every kind; Down goes to them"""
 
 SETTINGS_KEYS = """Settings: every setting, as "Name: value".
@@ -53,7 +54,8 @@ B                    switch it off or on, without taking it away
 Alt+Up, Alt+Down     move it earlier or later
 Delete               take it away
 Space                play the song, or stop
-F5                   look for new plugins
+F5                   look for new plugins (Shift+F5: also try again those
+                     that could not be used before)
 Escape               close"""
 
 
@@ -481,13 +483,8 @@ class SoundsDialog(Window):
         self.taken = None
         self.response(Gtk.ResponseType.CANCEL)
 
-    def look(self):
-        win = self.win
-        if win.engine is None or not win.engine_ok:
-            self.say("The sound engine is not running.")
-            return
-        self.say("Looking for new plugins.")
-        win.engine.send("scan", background=True)
+    def look(self, again=False):
+        look_for_plugins(self, again)
 
     def scanned(self, msg):
         """The engine finished looking (the main window passes it on)."""
@@ -509,7 +506,7 @@ class SoundsDialog(Window):
             self.leave()
             return True
         if key == "F5":
-            self.look()
+            self.look(again=shift)
             return True
         if typing:
             if key in ("Down", "Return", "KP_Enter"):
@@ -530,6 +527,18 @@ class SoundsDialog(Window):
                     self.hear_now()
                 return True
         return False
+
+
+def look_for_plugins(dialog, again=False):
+    """F5 in the Sounds and Effects windows. The answer comes later, as
+    news from the engine (scanned)."""
+    win = dialog.win
+    if win.engine is None or not win.engine_ok:
+        dialog.say("The sound engine is not running.")
+        return
+    dialog.say("Looking for new plugins, and again at those that could not be used." if again
+               else "Looking for new plugins.")
+    win.engine.send("scan", background=True, fresh=bool(again))
 
 
 def scan_words(msg):
@@ -873,13 +882,8 @@ class EffectsDialog(Window):
         after = effects[i + 1]["uid"] if i + 1 < len(effects) else (effects[i - 1]["uid"] if i else None)
         self.did(sounds.remove_effect(self.win.song, self.track_index, e["uid"]), after)
 
-    def look(self):
-        win = self.win
-        if win.engine is None or not win.engine_ok:
-            self.say("The sound engine is not running.")
-            return
-        self.say("Looking for new plugins.")
-        win.engine.send("scan", background=True)
+    def look(self, again=False):
+        look_for_plugins(self, again)
 
     def scanned(self, msg):
         self.say(scan_words(msg))
@@ -887,7 +891,7 @@ class EffectsDialog(Window):
 
     def on_key(self, key, ctrl, shift, alt, typing):
         if key == "F5" and not ctrl and not alt:
-            self.look()
+            self.look(again=shift)
             return True
         if not self.inside(self.list):
             return False

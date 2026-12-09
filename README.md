@@ -158,7 +158,7 @@ of the engine, one plugin at a time. A plugin that crashes takes only that
 process with it; one that does not answer within 40 seconds
 (`SONA_STUDIO_SCAN_TIMEOUT`) has it stopped. Both are noted (JUCE's
 blacklist, kept with the list in `~/.config/SonaStudio`) and not tried
-again until `scan` is given `fresh`. VST3 plugins whose files are gone
+again until `scan` is given `fresh` (Shift+F5). VST3 plugins whose files are gone
 from every folder (after an update, on NixOS) leave the list. The window
 asks for a scan with F5 in the Sounds and Effects windows; the engine
 also looks once by itself when a song first needs a plugin and none is
@@ -279,7 +279,7 @@ answer has "ok": true, or "ok": false and an "error" in plain words.
 Places are beats from the start (beat 0 is bar 1; four beats a bar).
 
 - `hello`: the versions, and the sound device in use.
-- `scan` (`fresh`: true forgets what was found, and what failed, before):
+- `scan` (`fresh`: true also tries again those that failed before):
   looks for VST3 and LV2 plugins; answers with `instruments` and `effects`
   (each `{"key", "name", "maker", "format", "category", "instrument",
   "id"}`), `failed` (names of those that crashed or did not answer) and
