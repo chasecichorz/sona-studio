@@ -1,0 +1,1132 @@
+"""Sona Studio's windows for sounds, settings and effects.
+
+Three windows, opened from a track in Song (and from the track's menu):
+
+    Sounds      another sound for the track: Up and Down hear each one
+                with the track's own notes, Enter takes it.
+    Settings    every setting of an instrument or an effect as a line,
+                "Name: value" in the plugin's own words; Left and Right
+                change it.
+    Effects     the effects of a track or of the whole song, in order.
+
+The window (sona-studio) gives itself as "win": its song, its engine, its
+say(). What is chosen and what is said is worked out in sounds.py, which
+has no window, so the tests can try it; this file is only the lists and
+the keys.
+"""
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import GLib, Gdk, Gtk  # noqa: E402
+
+from . import loops, sounds  # noqa: E402
+
+SOUNDS_KEYS = """Sounds: another sound for this track.
+Tab moves between Kinds of sound, Search and Sounds.
+Up, Down      in Sounds: hear each sound, with this track's own notes
+Space         hear it again, or stop
+Enter         take the sound
+Escape        leave the track as it was
+F5            look for new plugins
+Search        type words to find sounds in every kind; Down goes to them"""
+
+SETTINGS_KEYS = """Settings: every setting, as "Name: value".
+Up, Down             choose a setting
+Left, Right          a little lower or higher
+Page Down, Page Up   much lower or higher
+Home, End            the lowest, the highest
+Enter                type a value
+Backspace, Delete    back to where the setting starts (or, when the plugin
+                     does not say where that is, to how it was when this
+                     window was opened)
+Control+Home, Control+End   the first and the last setting
+Space                play the song, or stop
+F5                   read the settings again
+Escape               close; the settings are kept with the song"""
+
+EFFECTS_KEYS = """Effects, one after another: each works on what the one before made of the sound.
+Up, Down             choose an effect
+A, Insert            add an effect
+Enter                its settings
+B                    switch it off or on, without taking it away
+Alt+Up, Alt+Down     move it earlier or later
+Delete               take it away
+Space                play the song, or stop
+F5                   look for new plugins
+Escape               close"""
+
+
+def key_name(event):
+    return Gdk.keyval_name(event.keyval) or ""
+
+
+def mods(event):
+    return (bool(event.state & Gdk.ModifierType.CONTROL_MASK), bool(event.state & Gdk.ModifierType.SHIFT_MASK),
+            bool(event.state & Gdk.ModifierType.MOD1_MASK))
+
+
+class Window(Gtk.Dialog):
+    """What the three windows share: named lists, Tab between them, and
+    saying things through the main window."""
+
+    def __init__(self, win, title, width=640, height=480):
+        super().__init__(title=title, transient_for=win, modal=True)
+        self.win = win
+        self.set_default_size(width, height)
+        self.stops = []
+        self.filling = False
+        self.box = self.get_content_area()
+        self.box.set_spacing(6)
+        self.box.set_border_width(8)
+        self.connect("key-press-event", self.on_dialog_key)
+
+    def say(self, text, log=True):
+        self.win.say(text, log=log)
+
+    def make_list(self, name, activated=None):
+        lb = Gtk.ListBox()
+        lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
+        lb.get_accessible().set_name(name)
+        if activated:
+            lb.connect("row-activated", lambda _lb, row: activated(row))
+        return lb
+
+    def titled(self, title, child, width=0):
+        frame = Gtk.Frame()
+        lab = Gtk.Label(label=title, use_underline=True)
+        lab.set_mnemonic_widget(child)
+        frame.set_label_widget(lab)
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sc.get_accessible().set_name(title.replace("_", ""))
+        if width:
+            sc.set_min_content_width(width)
+        sc.add(child)
+        frame.add(sc)
+        frame.title_label = lab
+        return frame
+
+    def fill(self, lb, items):
+        """items: [(what the row stands for, its words)]."""
+        self.filling = True
+        for child in lb.get_children():
+            lb.remove(child)
+        for item, text in items:
+            row = Gtk.ListBoxRow()
+            row.item = item
+            lab = Gtk.Label(label=text, xalign=0)
+            lab.set_margin_start(6)
+            lab.set_ellipsize(3)
+            row.add(lab)
+            row.get_accessible().set_name(text)
+            lb.add(row)
+            row.show_all()
+        self.filling = False
+
+    @staticmethod
+    def set_row_text(row, text):
+        if row.get_child().get_text() != text:
+            row.get_child().set_text(text)
+            row.get_accessible().set_name(text)
+
+    def select(self, lb, index, focus=False):
+        row = lb.get_row_at_index(max(0, index))
+        if row is None:
+            return None
+        self.filling = True
+        lb.select_row(row)
+        self.filling = False
+        if focus:
+            row.grab_focus()
+        return row
+
+    def inside(self, container):
+        widget = self.get_focus()
+        while widget is not None:
+            if widget is container:
+                return True
+            widget = widget.get_parent()
+        return False
+
+    def button(self, label, action, name=None):
+        b = Gtk.Button(label=label, use_underline=True)
+        b.connect("clicked", lambda _b: action())
+        if name:
+            b.get_accessible().set_name(name)
+        return b
+
+    def cycle(self, back):
+        """Tab and Shift+Tab move between the stops; a list is one stop."""
+        stops = [w for w in self.stops if w.get_visible() and w.get_sensitive() and w.get_mapped()
+                 and not (isinstance(w, Gtk.ListBox) and w.get_row_at_index(0) is None)]
+        if not stops:
+            return False
+        focus, here = self.get_focus(), None
+        while focus is not None and here is None:
+            if focus in stops:
+                here = stops.index(focus)
+            focus = focus.get_parent()
+        if here is None:
+            here = len(stops) - 1 if not back else 0
+        stop = stops[(here + (-1 if back else 1)) % len(stops)]
+        if isinstance(stop, Gtk.ListBox):
+            (stop.get_selected_row() or stop.get_row_at_index(0) or stop).grab_focus()
+        else:
+            stop.grab_focus()
+        return True
+
+    def on_dialog_key(self, _w, event):
+        key = key_name(event)
+        ctrl, shift, alt = mods(event)
+        if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
+            return self.cycle(key == "ISO_Left_Tab" or shift)
+        if key == "F1":
+            self.say(self.KEYS)
+            return True
+        return self.on_key(key, ctrl, shift, alt, isinstance(self.get_focus(), Gtk.Entry))
+
+    def on_key(self, key, ctrl, shift, alt, typing):
+        return False
+
+    def play_or_stop(self):
+        """Space in Settings and Effects: the song, so a change is heard."""
+        win = self.win
+        if win.playing:
+            win.say_too_loud()
+            win.stop()
+            self.say("Stopped.", log=False)
+        else:
+            win.loud_said = win.loud_told = False
+            win.loud_since = None
+            win.loud_skip = 0
+            win.play()
+
+    KEYS = ""
+
+
+# ----- Sounds -----
+
+class SoundsDialog(Window):
+    KEYS = SOUNDS_KEYS
+
+    def __init__(self, win, track_index, plugins):
+        super().__init__(win, f"Sounds for {win.song.tracks[track_index]['name']}", 760, 520)
+        self.track = win.song.tracks[track_index]
+        self.track_index = track_index
+        self.plugins = plugins
+        self.kinds = sounds.kinds(self.track["sound"], plugins, win.patches)
+        self.kind_index = 0
+        self.shown = []             # the sounds in the list now
+        self.serial = 0             # so an answer for a sound that was left is dropped
+        self.hear_timer = 0
+        self.search_timer = 0
+        self.hearing = False
+        self.taken = None
+
+        row = Gtk.Box(spacing=6)
+        self.kind_list = self.make_list("Kinds of sound", activated=lambda _r: self.focus_sounds())
+        self.kind_list.connect("row-selected", self.on_kind_selected)
+        row.pack_start(self.titled("_Kinds of sound", self.kind_list, width=260), False, True, 0)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        srow = Gtk.Box(spacing=6)
+        slabel = Gtk.Label(label="Sea_rch:", use_underline=True)
+        self.search = Gtk.SearchEntry()
+        self.search.get_accessible().set_name("Search sounds")
+        self.search.connect("search-changed", self.on_search_changed)
+        slabel.set_mnemonic_widget(self.search)
+        srow.pack_start(slabel, False, False, 0)
+        srow.pack_start(self.search, True, True, 0)
+        right.pack_start(srow, False, False, 0)
+        self.sound_list = self.make_list("Sounds", activated=lambda _r: self.take())
+        self.sound_list.connect("row-selected", self.on_sound_selected)
+        self.sound_frame = self.titled("_Sounds", self.sound_list)
+        right.pack_start(self.sound_frame, True, True, 0)
+        row.pack_start(right, True, True, 0)
+        self.box.pack_start(row, True, True, 0)
+
+        buttons = Gtk.Box(spacing=6)
+        self.use_button = self.button("_Use this sound", self.take)
+        self.look_button = self.button("_Look for new plugins", self.look)
+        self.cancel_button = self.button("_Cancel", self.leave)
+        for b in (self.use_button, self.look_button, self.cancel_button):
+            buttons.pack_start(b, False, False, 0)
+        self.box.pack_start(buttons, False, False, 0)
+        self.stops = [self.kind_list, self.search, self.sound_list, self.use_button, self.look_button,
+                      self.cancel_button]
+        self.connect("delete-event", lambda *_a: self.leave() or True)
+        self.show_kinds(at_current=True)
+
+    # ----- the lists -----
+    def show_kinds(self, at_current=False):
+        self.fill(self.kind_list, [(i, sounds.kind_label(k)) for i, k in enumerate(self.kinds)])
+        sound_index = 0
+        if at_current:
+            # Where the track's sound is now.
+            now = self.track.get("instrument")
+            for i, kind in enumerate(self.kinds):
+                for j, s in enumerate(kind["sounds"]):
+                    if sounds.same_instrument(s["instrument"], now):
+                        self.kind_index, sound_index = i, j
+        self.kind_index = max(0, min(self.kind_index, len(self.kinds) - 1))
+        self.select(self.kind_list, self.kind_index)
+        self.show_sounds(sound_index)
+
+    def current_kind(self):
+        return self.kinds[self.kind_index] if self.kinds else None
+
+    def show_sounds(self, at=0):
+        words = self.search.get_text().strip()
+        kind = self.current_kind()
+        if words:
+            self.shown = sounds.search(self.kinds, words)
+            rows = [(s, f"{s['label']}, {s['kind_label']}") for s in self.shown]
+            label = f"Sounds, {len(self.shown):,} found"
+        else:
+            self.shown = list(kind["sounds"]) if kind else []
+            rows = [(s, s["label"]) for s in self.shown]
+            label = "Sounds"
+            if kind and kind.get("plugin") and not kind.get("loaded") and not kind.get("asked"):
+                self.ask_programs(kind)
+        if not rows:
+            rows = [(None, "No sounds match. Change the search.")]
+        had_focus = self.inside(self.sound_list)
+        self.fill(self.sound_list, rows)
+        self.select(self.sound_list, min(at, len(rows) - 1), focus=had_focus)
+        self.sound_frame.title_label.set_text_with_mnemonic("_" + label)
+        self.sound_list.get_accessible().set_name(label)
+
+    def ask_programs(self, kind):
+        """A plugin's own programs are asked for when its kind is first
+        shown: the plugin is loaded for it."""
+        kind["asked"] = True
+        engine = self.win.engine
+        sound = sounds.engine_sound(kind["sounds"][0]["instrument"], self.track["sound"], self.win.drums,
+                                    self.win.patches)
+
+        def got(msg):
+            if self.taken is not None or not self.get_visible():
+                return
+            if msg.get("ok"):
+                sounds.with_programs(kind, msg.get("programs", []))
+                n = len(kind["sounds"]) - 1
+                if n:
+                    self.say(f"{kind['label']} has {n} sound{'s' if n != 1 else ''} of its own.", log=False)
+            else:
+                kind["loaded"] = True
+                self.say(msg.get("error", f"{kind['label']} did not load."))
+            index = self.kinds.index(kind)
+            row = self.kind_list.get_row_at_index(index)
+            if row is not None:
+                self.set_row_text(row, sounds.kind_label(kind))
+            if self.current_kind() is kind and not self.search.get_text().strip():
+                selected = self.sound_list.get_selected_row()
+                self.show_sounds(selected.get_index() if selected else 0)
+        engine.send("programs", got, sound=sound)
+
+    def on_kind_selected(self, _lb, row):
+        # (A list says a row was chosen again when it gets focus: only
+        # another kind is something new.)
+        if row is None or self.filling or row.item == self.kind_index:
+            return
+        self.kind_index = row.item
+        if not self.search.get_text().strip():
+            self.stop_hearing()
+            self.show_sounds()
+
+    def focus_sounds(self):
+        row = self.sound_list.get_selected_row() or self.sound_list.get_row_at_index(0)
+        if row:
+            row.grab_focus()
+
+    def on_search_changed(self, _entry):
+        if self.search_timer:
+            GLib.source_remove(self.search_timer)
+        self.search_timer = GLib.timeout_add(350, self.search_now)
+
+    def search_now(self):
+        self.search_timer = 0
+        self.stop_hearing()
+        self.show_sounds()
+        words = self.search.get_text().strip()
+        if words:
+            n = len(self.shown)
+            self.say(f"{n:,} sound{'s' if n != 1 else ''} found." if n else "No sounds match.", log=False)
+        return False
+
+    def current_sound(self):
+        row = self.sound_list.get_selected_row()
+        return row.item if row is not None and isinstance(row.item, dict) else None
+
+    # ----- hearing -----
+    def on_sound_selected(self, _lb, row):
+        if self.filling or row is None or not self.inside(self.sound_list):
+            return
+        if self.hear_timer:
+            GLib.source_remove(self.hear_timer)
+        # A moment's wait, so moving quickly through the list stays quiet.
+        self.hear_timer = GLib.timeout_add(250, self.hear_now)
+
+    def hear_now(self):
+        self.hear_timer = 0
+        sound = self.current_sound()
+        if sound is not None:
+            self.with_gain(sound, self.audition)
+        return False
+
+    def notes(self):
+        """What the sound is heard with: the track's loop at the playhead,
+        else its first loop, else a few notes of our own."""
+        win = self.win
+        item = win.song.item_at(self.track, win.playhead) or (self.track["items"][0] if self.track["items"] else None)
+        if item is not None:
+            clip = win.song.engine_clip(item, win.resolve)
+            if clip and clip.get("notes"):
+                return clip["notes"], clip["length"]
+        return sounds.phrase(self.track["sound"])
+
+    def engine_sound(self, instrument):
+        return sounds.engine_sound(instrument, self.track["sound"], self.win.drums, self.win.patches)
+
+    def with_gain(self, sound, then):
+        """Works out how much louder or softer the sound must be played to
+        be as loud as the track's own (measuring it once, which takes a
+        moment), then calls then(sound, instrument with its gain)."""
+        win = self.win
+        self.serial += 1
+        serial = self.serial
+        inst = sound["instrument"]
+        track_sound = self.track["sound"]
+        if not inst or inst.get("kind") == "sona" or win.engine is None or not win.engine_ok:
+            then(sound, inst)
+            return
+        own = None
+        own_key = sounds.measure_key(self.engine_sound(None), track_sound)
+        new_key = sounds.measure_key(self.engine_sound(inst), track_sound)
+        phrase_notes, beats = sounds.phrase(track_sound)
+
+        def measure(key, engine_sound, done):
+            known = win.loudness.get(key)
+            if known:
+                done(known)
+                return
+
+            def got(msg):
+                if serial != self.serial or self.taken is not None:
+                    return
+                if not msg.get("ok"):
+                    self.say(msg.get("error", "The sound could not be loaded."))
+                    return
+                win.loudness.put(key, msg["rms_db"], msg["peak_db"])
+                done((msg["rms_db"], msg["peak_db"]))
+            win.engine.send("measure", got, sound=engine_sound, notes=phrase_notes, length=beats)
+
+        def have_own(level):
+            nonlocal own
+            own = level
+            measure(new_key, self.engine_sound(inst), have_new)
+
+        def have_new(level):
+            target = own[0] + loops.SOUNDS.get(track_sound, {}).get("gain_db", 0.0)
+            then(sound, dict(inst, gain_db=sounds.balance(target, level[0], level[1])))
+
+        measure(own_key, self.engine_sound(None), have_own)
+
+    def audition(self, sound, instrument):
+        win = self.win
+        if win.engine is None or not win.engine_ok or self.taken is not None:
+            return
+        notes, length = self.notes()
+        serial = self.serial
+
+        def started(msg):
+            if serial != self.serial:
+                return
+            if not msg.get("ok"):
+                self.say(msg.get("error", "The sound could not be played."))
+        self.hearing = True
+        win.engine.send("audition", started, sound=self.engine_sound(instrument), notes=notes, length=length,
+                        gain_db=sounds.gain_of(instrument, self.track["sound"]))
+
+    def stop_hearing(self):
+        if self.hear_timer:
+            GLib.source_remove(self.hear_timer)
+            self.hear_timer = 0
+        self.serial += 1
+        if self.hearing and self.win.engine is not None:
+            self.win.engine.send("audition_stop")
+        self.hearing = False
+
+    # ----- taking, leaving -----
+    def take(self):
+        sound = self.current_sound()
+        if sound is None:
+            self.say("Choose a sound first.")
+            return
+        if sounds.same_instrument(sound["instrument"], self.track.get("instrument")):
+            self.leave()
+            return
+        if self.hear_timer:
+            GLib.source_remove(self.hear_timer)
+            self.hear_timer = 0
+
+        def finish(_sound, instrument):
+            self.taken = instrument
+            self.stop_hearing()
+            self.response(Gtk.ResponseType.OK)
+        self.with_gain(sound, finish)
+
+    def leave(self):
+        self.stop_hearing()
+        self.taken = None
+        self.response(Gtk.ResponseType.CANCEL)
+
+    def look(self):
+        win = self.win
+        if win.engine is None or not win.engine_ok:
+            self.say("The sound engine is not running.")
+            return
+        self.say("Looking for new plugins.")
+        win.engine.send("scan", background=True)
+
+    def scanned(self, msg):
+        """The engine finished looking (the main window passes it on)."""
+        self.say(scan_words(msg))
+        self.plugins = msg.get("instruments", [])
+        kind = self.current_kind()
+        label = kind["label"] if kind else ""
+        self.kinds = sounds.kinds(self.track["sound"], self.plugins, self.win.patches)
+        self.kind_index = next((i for i, k in enumerate(self.kinds) if k["label"] == label), 0)
+        had_focus = self.inside(self.kind_list)
+        self.fill(self.kind_list, [(i, sounds.kind_label(k)) for i, k in enumerate(self.kinds)])
+        self.select(self.kind_list, self.kind_index, focus=had_focus)
+        self.show_sounds()
+
+    def on_key(self, key, ctrl, shift, alt, typing):
+        if ctrl or alt:
+            return False
+        if key == "Escape":
+            self.leave()
+            return True
+        if key == "F5":
+            self.look()
+            return True
+        if typing:
+            if key in ("Down", "Return", "KP_Enter"):
+                if self.search_timer:
+                    GLib.source_remove(self.search_timer)
+                    self.search_now()
+                self.focus_sounds()
+                return True
+            return False
+        if self.inside(self.sound_list):
+            if key in ("Return", "KP_Enter"):
+                self.take()
+                return True
+            if key == "space":
+                if self.hearing or self.hear_timer:
+                    self.stop_hearing()
+                else:
+                    self.hear_now()
+                return True
+        return False
+
+
+def scan_words(msg):
+    new = msg.get("new", [])
+    failed = msg.get("failed", [])
+    words = "No new plugins were found." if not new else \
+        f"{len(new)} new plugin{'s' if len(new) != 1 else ''}: {', '.join(new[:12])}{', and more' if len(new) > 12 else ''}."
+    if failed:
+        words += (f" {len(failed)} could not be used: {', '.join(failed[:8])}"
+                  f"{', and more' if len(failed) > 8 else ''}.")
+    return words
+
+
+# ----- Settings -----
+
+class SettingsDialog(Window):
+    KEYS = SETTINGS_KEYS
+
+    def __init__(self, win, where, target, name, params):
+        super().__init__(win, f"Settings of {name}", 640, 520)
+        self.where = where
+        self.target = target
+        self.name = name
+        self.params = {p["n"]: dict(p) for p in params}
+        self.first = {p["n"]: p["value"] for p in params}      # as they were when the window was opened
+        self.order = [p["n"] for p in params]
+        self.changed_any = False
+        self.search_timer = 0
+
+        srow = Gtk.Box(spacing=6)
+        slabel = Gtk.Label(label="Sea_rch:", use_underline=True)
+        self.search = Gtk.SearchEntry()
+        self.search.get_accessible().set_name("Search settings")
+        self.search.connect("search-changed", self.on_search_changed)
+        slabel.set_mnemonic_widget(self.search)
+        srow.pack_start(slabel, False, False, 0)
+        srow.pack_start(self.search, True, True, 0)
+        self.box.pack_start(srow, False, False, 0)
+        self.list = self.make_list("Settings", activated=lambda _r: self.type_value())
+        self.frame = self.titled("Se_ttings", self.list)
+        self.box.pack_start(self.frame, True, True, 0)
+        buttons = Gtk.Box(spacing=6)
+        self.lower = self.button("_Lower", lambda: self.step(-1))
+        self.higher = self.button("_Higher", lambda: self.step(1))
+        self.type_button = self.button("T_ype a value", self.type_value)
+        self.reset_button = self.button("_Back to the start", self.reset)
+        self.close_button = self.button("_Close", lambda: self.response(Gtk.ResponseType.CLOSE))
+        for b in (self.lower, self.higher, self.type_button, self.reset_button, self.close_button):
+            buttons.pack_start(b, False, False, 0)
+        self.box.pack_start(buttons, False, False, 0)
+        self.stops = [self.search, self.list, self.lower, self.higher, self.type_button, self.reset_button,
+                      self.close_button]
+        self.show_params()
+
+    def words(self, p):
+        head = f"{p['group']}: {p['name']}" if p.get("group") else p["name"]
+        return f"{head}: {p['text']}"
+
+    def show_params(self, at_n=None):
+        wanted = [w for w in self.search.get_text().lower().split() if w]
+        rows = []
+        for n in self.order:
+            p = self.params[n]
+            text = self.words(p)
+            if all(w in text.lower() for w in wanted):
+                rows.append((n, text))
+        label = f"Settings, {len(rows):,}" + (" found" if wanted else "")
+        if not rows:
+            rows = [(None, "No settings match. Change the search.")]
+        had_focus = self.inside(self.list)
+        self.fill(self.list, rows)
+        index = next((i for i, (n, _t) in enumerate(rows) if n == at_n), 0)
+        self.select(self.list, index, focus=had_focus)
+        self.frame.title_label.set_text_with_mnemonic("Se_ttings" if not wanted else "Se_ttings found")
+        self.list.get_accessible().set_name(label)
+        return len(rows) if rows[0][0] is not None else 0
+
+    def on_search_changed(self, _entry):
+        if self.search_timer:
+            GLib.source_remove(self.search_timer)
+        self.search_timer = GLib.timeout_add(350, self.search_now)
+
+    def search_now(self):
+        self.search_timer = 0
+        n = self.show_params(self.current())
+        if self.search.get_text().strip():
+            self.say(f"{n:,} setting{'s' if n != 1 else ''} found." if n else "No settings match.", log=False)
+        return False
+
+    def current(self):
+        row = self.list.get_selected_row()
+        return row.item if row is not None else None
+
+    def row_of(self, n):
+        for row in self.list.get_children():
+            if row.item == n:
+                return row
+        return None
+
+    def send(self, done=None, **change):
+        """One change to the setting that is chosen."""
+        n = self.current()
+        win = self.win
+        if n is None:
+            self.say("Choose a setting first.")
+            return
+        if win.engine is None or not win.engine_ok:
+            self.say("The sound engine is not running.")
+            return
+
+        def got(msg):
+            if not msg.get("ok"):
+                self.say(msg.get("error", "The setting could not be changed."))
+                return
+            self.took(msg)
+            if done:
+                done(msg)
+            else:
+                # Just the value: the name is known.
+                self.say(msg.get("text", ""), log=False)
+        win.engine.send("param", got, n=n, **self.target, **change)
+
+    def took(self, msg):
+        """Puts an answer from the engine into the list."""
+        if msg.get("changed"):
+            self.changed_any = True
+        for q in [msg] + list(msg.get("others", [])):
+            p = self.params.get(q.get("n"))
+            if p is None:
+                continue
+            for key in ("name", "text", "value"):
+                if key in q:
+                    p[key] = q[key]
+            row = self.row_of(p["n"])
+            if row is not None:
+                self.set_row_text(row, self.words(p))
+
+    def step(self, by):
+        self.send(step=by)
+
+    def edge(self, which):
+        self.send(to=which)
+
+    def type_value(self):
+        n = self.current()
+        if n is None:
+            self.say("Choose a setting first.")
+            return
+        p = self.params[n]
+        typed = ask_text(self, p["name"], f"{p['name']}, now {p['text']}. New value:")
+        if typed is None:
+            return
+
+        def done(msg):
+            if msg.get("understood") is False:
+                self.say(f"{typed} was not understood. {p['name']} stays at {msg.get('text', p['text'])}.")
+            else:
+                self.say(f"{p['name']}: {msg.get('text', '')}.", log=False)
+        self.send(done, text=typed)
+
+    def reset(self):
+        n = self.current()
+        if n is None:
+            self.say("Choose a setting first.")
+            return
+        p = self.params[n]
+
+        def done(msg):
+            if msg.get("no_default"):
+                # The plugin does not say where it starts: as it was when
+                # this window was opened, then.
+                self.send(lambda m: self.say(f"As it was when this window was opened: {m.get('text', '')}.", log=False),
+                          value=self.first.get(n, p["value"]))
+            else:
+                self.say(f"Back to where it starts: {msg.get('text', '')}.", log=False)
+        self.send(done, to="default")
+
+    def refresh(self):
+        win = self.win
+
+        def got(msg):
+            if not msg.get("ok"):
+                self.say(msg.get("error", "The settings could not be read."))
+                return
+            at = self.current()
+            self.params = {p["n"]: dict(p) for p in msg.get("params", [])}
+            self.order = [p["n"] for p in msg.get("params", [])]
+            n = self.show_params(at)
+            self.say(f"{n:,} settings read again.", log=False)
+        win.engine.send("params", got, **self.target)
+
+    def on_key(self, key, ctrl, shift, alt, typing):
+        if alt:
+            return False
+        if typing:
+            if key in ("Down", "Return", "KP_Enter") and not ctrl:
+                if self.search_timer:
+                    GLib.source_remove(self.search_timer)
+                    self.search_now()
+                row = self.list.get_selected_row() or self.list.get_row_at_index(0)
+                if row:
+                    row.grab_focus()
+                return True
+            return False
+        if key == "F5":
+            self.refresh()
+            return True
+        if not self.inside(self.list):
+            return False
+        if ctrl:
+            if key in ("Home", "End"):
+                rows = self.list.get_children()
+                if rows:
+                    self.select(self.list, 0 if key == "Home" else len(rows) - 1, focus=True)
+                return True
+            return False
+        actions = {
+            "Left": lambda: self.step(-1), "Right": lambda: self.step(1),
+            "Page_Down": lambda: self.step(-10), "Page_Up": lambda: self.step(10),
+            "Next": lambda: self.step(-10), "Prior": lambda: self.step(10),
+            "Home": lambda: self.edge("lowest"), "End": lambda: self.edge("highest"),
+            "Return": self.type_value, "KP_Enter": self.type_value,
+            "BackSpace": self.reset, "Delete": self.reset, "KP_Delete": self.reset,
+            "space": self.play_or_stop,
+        }
+        if key in actions:
+            actions[key]()
+            return True
+        return False
+
+
+# ----- Effects -----
+
+class EffectsDialog(Window):
+    KEYS = EFFECTS_KEYS
+
+    def __init__(self, win, track_index, plugins):
+        whose = sounds.owner_words(win.song, track_index)
+        super().__init__(win, f"Effects of {whose}", 560, 420)
+        self.track_index = track_index
+        self.whose = whose
+        self.plugins = plugins
+        self.list = self.make_list("Effects", activated=lambda _r: self.settings())
+        self.list.connect("row-selected", lambda *_a: self.name_buttons())
+        self.box.pack_start(self.titled("_Effects", self.list), True, True, 0)
+        buttons = Gtk.Box(spacing=6)
+        self.add_button = self.button("_Add an effect", self.add)
+        self.settings_button = self.button("_Settings", self.settings)
+        self.switch_button = self.button("S_witch off", self.switch)
+        self.earlier_button = self.button("Ea_rlier", lambda: self.move(-1))
+        self.later_button = self.button("_Later", lambda: self.move(1))
+        self.remove_button = self.button("Re_move", self.remove)
+        self.close_button = self.button("_Close", lambda: self.response(Gtk.ResponseType.CLOSE))
+        self.stops = [self.list, self.add_button, self.settings_button, self.switch_button, self.earlier_button,
+                      self.later_button, self.remove_button, self.close_button]
+        for b in self.stops[1:]:
+            buttons.pack_start(b, False, False, 0)
+        self.box.pack_start(buttons, False, False, 0)
+        self.show_effects()
+
+    def effects(self):
+        return sounds.effects_of(self.win.song, self.track_index)
+
+    def show_effects(self, at_uid=None):
+        effects = self.effects()
+        if effects:
+            rows = [(e["uid"], f"{sounds.effect_words(e)}, {i + 1} of {len(effects)}") for i, e in enumerate(effects)]
+        else:
+            rows = [(None, "No effects yet. Press A to add one.")]
+        had_focus = self.inside(self.list)
+        self.fill(self.list, rows)
+        index = next((i for i, (uid, _t) in enumerate(rows) if uid == at_uid), 0)
+        self.select(self.list, index, focus=had_focus)
+        self.name_buttons()
+
+    def current(self):
+        row = self.list.get_selected_row()
+        uid = row.item if row is not None else None
+        return next((e for e in self.effects() if e["uid"] == uid), None)
+
+    def name_buttons(self):
+        e = self.current()
+        self.switch_button.set_label("S_witch on" if e is not None and not e.get("on", True) else "S_witch off")
+        for b in (self.settings_button, self.switch_button, self.earlier_button, self.later_button,
+                  self.remove_button):
+            b.set_sensitive(e is not None)
+
+    def did(self, words, at_uid=None):
+        """After the song's effects changed: the engine, the list, words."""
+        self.win.volume_changed()
+        self.win.changed(words)
+        self.show_effects(at_uid)
+
+    def add(self):
+        choices = [({"kind": "builtin", "type": t, "name": name}, name) for t, name in sounds.BUILTIN_EFFECTS]
+        for p in sorted(sounds.usable(self.plugins), key=lambda p: p["name"].lower()):
+            choices.append(({"kind": "plugin", "plugin": p["key"], "name": p["name"]},
+                            f"{p['name']} ({p.get('format', 'plugin')}, by {p.get('maker') or 'someone unknown'})"))
+        picked = choose(self.win, self, f"Add an effect to {self.whose}", "Effects to add", choices)
+        if picked is None:
+            return
+        uid, words = sounds.add_effect(self.win.song, self.track_index, picked)
+        self.did(words, uid)
+        row = self.list.get_selected_row()
+        if row:
+            row.grab_focus()
+
+    def settings(self):
+        e = self.current()
+        if e is None:
+            self.say("There is no effect here. Press A to add one.")
+            return
+        open_settings(self.win, ("effect", self.track_index, e["uid"]), parent=self)
+
+    def switch(self):
+        e = self.current()
+        if e is None:
+            self.say("There is no effect here.")
+            return
+        self.did(sounds.toggle_effect(self.win.song, self.track_index, e["uid"]), e["uid"])
+
+    def move(self, step):
+        e = self.current()
+        if e is None:
+            self.say("There is no effect here.")
+            return
+        before = [x["uid"] for x in self.effects()]
+        words = sounds.move_effect(self.win.song, self.track_index, e["uid"], step)
+        if [x["uid"] for x in self.effects()] == before:
+            self.say(words)
+        else:
+            self.did(words, e["uid"])
+
+    def remove(self):
+        e = self.current()
+        if e is None:
+            self.say("There is no effect here.")
+            return
+        effects = self.effects()
+        i = next(i for i, x in enumerate(effects) if x["uid"] == e["uid"])
+        after = effects[i + 1]["uid"] if i + 1 < len(effects) else (effects[i - 1]["uid"] if i else None)
+        self.did(sounds.remove_effect(self.win.song, self.track_index, e["uid"]), after)
+
+    def look(self):
+        win = self.win
+        if win.engine is None or not win.engine_ok:
+            self.say("The sound engine is not running.")
+            return
+        self.say("Looking for new plugins.")
+        win.engine.send("scan", background=True)
+
+    def scanned(self, msg):
+        self.say(scan_words(msg))
+        self.plugins = msg.get("effects", [])
+
+    def on_key(self, key, ctrl, shift, alt, typing):
+        if key == "F5" and not ctrl and not alt:
+            self.look()
+            return True
+        if not self.inside(self.list):
+            return False
+        if alt and key in ("Up", "Down", "KP_Up", "KP_Down"):
+            self.move(-1 if key.endswith("Up") else 1)
+            return True
+        if ctrl or alt:
+            return False
+        actions = {"a": self.add, "A": self.add, "Insert": self.add, "KP_Insert": self.add,
+                   "Return": self.settings, "KP_Enter": self.settings,
+                   "b": self.switch, "B": self.switch,
+                   "Delete": self.remove, "KP_Delete": self.remove,
+                   "space": self.play_or_stop}
+        if key in actions:
+            actions[key]()
+            return True
+        return False
+
+
+def ask_text(parent, title, question):
+    """A line of text, or None (Escape, or nothing typed)."""
+    dialog = Gtk.Dialog(title=title, transient_for=parent, modal=True)
+    dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.OK)
+    box = dialog.get_content_area()
+    box.set_spacing(6)
+    box.set_border_width(8)
+    label = Gtk.Label(label=question, xalign=0)
+    entry = Gtk.Entry(activates_default=True)
+    entry.get_accessible().set_name(question)
+    label.set_mnemonic_widget(entry)
+    box.pack_start(label, False, False, 0)
+    box.pack_start(entry, False, False, 0)
+    dialog.show_all()
+    answer = dialog.run()
+    text = entry.get_text().strip()
+    dialog.destroy()
+    return text if answer == Gtk.ResponseType.OK and text else None
+
+
+def choose(win, parent, title, list_name, choices):
+    """A list to pick one thing from: [(what, words)]. Enter takes it,
+    Escape gives None."""
+    dialog = Gtk.Dialog(title=title, transient_for=parent, modal=True)
+    dialog.set_default_size(520, 420)
+    dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.OK)
+    lb = Gtk.ListBox()
+    lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
+    lb.get_accessible().set_name(list_name)
+    for what, words in choices:
+        row = Gtk.ListBoxRow()
+        row.item = what
+        lab = Gtk.Label(label=words, xalign=0)
+        lab.set_margin_start(6)
+        lab.set_ellipsize(3)
+        row.add(lab)
+        row.get_accessible().set_name(words)
+        lb.add(row)
+    lb.connect("row-activated", lambda *_a: dialog.response(Gtk.ResponseType.OK))
+    sc = Gtk.ScrolledWindow()
+    sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    sc.get_accessible().set_name(list_name)
+    sc.add(lb)
+    dialog.get_content_area().pack_start(sc, True, True, 0)
+    dialog.show_all()
+    first = lb.get_row_at_index(0)
+    if first is not None:
+        lb.select_row(first)
+        first.grab_focus()
+    answer = dialog.run()
+    row = lb.get_selected_row()
+    dialog.destroy()
+    return row.item if answer == Gtk.ResponseType.OK and row is not None else None
+
+
+# ----- opening them -----
+
+def with_plugins(win, then):
+    """Asks the engine what plugins there are, then calls then(answer)."""
+    if win.engine is None or not win.engine_ok:
+        win.say("The sound engine is not running.")
+        return
+
+    def got(msg):
+        if not msg.get("ok"):
+            win.say(msg.get("error", "The plugins could not be listed."))
+            return
+        then(msg)
+    win.engine.send("plugins", got)
+
+
+def run(win, dialog):
+    """Shows one of the windows until it is closed; meanwhile the engine's
+    news about new plugins goes to it."""
+    before = win.plugin_window
+    win.plugin_window = dialog
+    dialog.show_all()
+    try:
+        return dialog.run()
+    finally:
+        win.plugin_window = before
+        dialog.destroy()
+
+
+def open_sounds(win):
+    track = win.current_track()
+    if track is None:
+        win.say("The song is empty. Copy a loop and paste it first.")
+        return
+    if sounds.family(track["sound"]) == "audio":
+        win.say(f"{track['name']} plays recorded loops, which have their own sound. It can have effects: press E.")
+        return
+    index = win.track_index
+    win.stop()
+    win.stop_audition()
+
+    def show(found):
+        dialog = SoundsDialog(win, index, found.get("instruments", []))
+        hint = "" if win.sounds_once else " Up and Down hear each sound with this track's notes. Enter takes one, Escape leaves the track as it was."
+        win.sounds_once = True
+        # Focus starts on the sound the track has now.
+        GLib.idle_add(lambda: (dialog.sound_list.get_selected_row() or dialog.kind_list).grab_focus() and False)
+        win.say(f"Sounds for {track['name']}.{hint}", log=False)
+        answer = run(win, dialog)
+        if win.engine is not None:
+            win.engine.send("audition_stop")
+        if answer == Gtk.ResponseType.OK and index < len(win.song.tracks) and win.song.tracks[index] is track:
+            win.volume_changed()
+            win.changed(sounds.set_instrument(win.song, index, dialog.taken))
+        else:
+            win.say(f"{track['name']} keeps its sound.", log=False)
+    with_plugins(win, show)
+
+
+def target_of(win, where):
+    """What the engine is told a plugin is, and its name."""
+    if where[0] == "track":
+        track = win.song.tracks[where[1]]
+        return {"track": track["id"]}, sounds.plugin_of(track)
+    effects = sounds.effects_of(win.song, where[1])
+    effect = next(e for e in effects if e["uid"] == where[2])
+    target = {"effect": effect["uid"]}
+    if where[1] is not None:
+        target["track"] = win.song.tracks[where[1]]["id"]
+    return target, f"{effect['name']} on {sounds.owner_words(win.song, where[1])}"
+
+
+def open_settings(win, where=None, parent=None):
+    if where is None:
+        track = win.current_track()
+        if track is None:
+            win.say("The song is empty. Copy a loop and paste it first.")
+            return
+        if sounds.family(track["sound"]) == "audio":
+            win.say(f"{track['name']} plays recorded loops, which have no settings. It can have effects: press E.")
+            return
+        where = ("track", win.track_index)
+    if win.engine is None or not win.engine_ok:
+        win.say("The sound engine is not running.")
+        return
+    target, name = target_of(win, where)
+
+    def got(msg):
+        if not msg.get("ok"):
+            win.say(msg.get("error", "The settings could not be read."))
+            return
+        params = msg.get("params", [])
+        if not params:
+            win.say(f"{name} has no settings.")
+            return
+        dialog = SettingsDialog(win, where, target, name, params)
+        if parent is not None:
+            dialog.set_transient_for(parent)
+        hint = "" if win.settings_once else " Up and Down choose a setting, Left and Right change it. F1 says the other keys."
+        win.settings_once = True
+        first = dialog.list.get_selected_row()
+        if first is not None:
+            GLib.idle_add(lambda: first.grab_focus() and False)
+        win.say(f"Settings of {name}: {len(params):,}.{hint}", log=False)
+        run(win, dialog)
+        if dialog.changed_any:
+            def keep(st):
+                if st.get("ok") and st.get("state"):
+                    words = sounds.keep_state(win.song, where, st["state"])
+                    if words:
+                        win.changed(words)
+            win.engine.send("plugin_state", keep, **target)
+    win.engine.send("params", got, **target)
+
+
+def open_effects(win, whole_song=False):
+    track = win.current_track()
+    if not whole_song and track is None:
+        win.say("The song is empty. Copy a loop and paste it first.")
+        return
+    index = None if whole_song else win.track_index
+
+    def show(found):
+        dialog = EffectsDialog(win, index, found.get("effects", []))
+        n = len(dialog.effects())
+        hint = "" if win.effects_once else " A adds one. F1 says the other keys."
+        win.effects_once = True
+        first = dialog.list.get_selected_row()
+        if first is not None:
+            GLib.idle_add(lambda: first.grab_focus() and False)
+        win.say(f"Effects of {dialog.whose}: {n if n else 'none yet'}.{hint}", log=False)
+        run(win, dialog)
+    with_plugins(win, show)
+
+
+def track_menu(win, widget):
+    """The menu of a track in Song: Menu key, Shift+F10, or Enter."""
+    track = win.current_track()
+    menu = Gtk.Menu()
+
+    def item(label, action, sensitive=True):
+        mi = Gtk.MenuItem(label=label)
+        mi.connect("activate", lambda _m: action())
+        mi.set_sensitive(sensitive)
+        menu.append(mi)
+
+    has = track is not None
+    notes = has and sounds.family(track["sound"]) != "audio"
+    item("Sound... (O)", lambda: open_sounds(win), notes)
+    item("Settings of the sound... (P)", lambda: open_settings(win), notes)
+    item("Effects of this track... (E)", lambda: open_effects(win), has)
+    item("Effects of the whole song... (Shift+E)", lambda: open_effects(win, True))
+    menu.append(Gtk.SeparatorMenuItem())
+    item("Plays again (M)" if has and track.get("mute") else "Mute (M)", lambda: win.toggle("mute"), has)
+    item("Solo off (S)" if has and track.get("solo") else "Solo (S)", lambda: win.toggle("solo"), has)
+    item("Louder (Control+Up)", lambda: win.step_volume(1), has)
+    item("Quieter (Control+Down)", lambda: win.step_volume(-1), has)
+    menu.append(Gtk.SeparatorMenuItem())
+    item("Delete this track (Control+Delete)", win.delete_track, has)
+    menu.show_all()
+    menu.attach_to_widget(widget, None)
+    menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+    # Opened with a key, a menu has nothing chosen and the screen reader
+    # says nothing: its first line is chosen.
+    menu.select_first(True)
+    return menu

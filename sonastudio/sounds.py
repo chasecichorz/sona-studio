@@ -340,9 +340,10 @@ def with_programs(kind, programs):
     what they are)."""
     p = kind["plugin"]
     first = kind["sounds"][:1]
-    more = [{"label": pr["name"], "kind_label": kind["label"],
-             "instrument": {"kind": "plugin", "plugin": p["key"], "name": pr["name"], "plugin_name": p["name"],
-                            "program": int(pr["n"])}}
+    # (Names end up in sentences: "Brassy is now Say Again.")
+    more = [{"label": str(pr["name"]).strip(), "kind_label": kind["label"],
+             "instrument": {"kind": "plugin", "plugin": p["key"], "name": str(pr["name"]).strip().rstrip("."),
+                            "plugin_name": p["name"], "program": int(pr["n"])}}
             for pr in programs]
     kind["sounds"] = first + more
     kind["loaded"] = True
@@ -529,7 +530,7 @@ def short_name(name):
 def add_effect(song, track_index, effect):
     """effect: {"kind": "builtin", "type": ...} or {"kind": "plugin",
     "plugin": KEY}, with "name". It goes last. Returns (uid, words)."""
-    effects = effects_of(song, track_index)
+    effects_of(song, track_index)       # so a track has its list before the song is kept for undo
     name = short_name(effect["name"])
     song.change(f"add {name} to {owner_words(song, track_index)}")
     uid = f"e{song.next_effect}"

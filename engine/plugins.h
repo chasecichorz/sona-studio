@@ -136,6 +136,8 @@ struct InstrumentState
     int program = -1;               // the plugin's own program
     juce::int64 stateHash = 0;      // the whole state last given or handed out
     te::Plugin::Ptr sender;         // the ProgramSender, if a MIDI program is wanted
+    juce::String failed;            // the instrument that could not be made (said once, not at every change)
+    int failedWhen = -1;            // ... and after which scan; after another one it is tried again
 };
 
 /* One effect of a track or of the whole song. */
@@ -144,6 +146,7 @@ struct Effect
     juce::String uid, what;         // what: "builtin|reverb" or "plugin|KEY"
     te::Plugin::Ptr plugin;         // nothing if it could not be made
     juce::int64 stateHash = 0;
+    int failedWhen = -1;            // after which scan it could not be made
 };
 
 struct EffectChain
@@ -375,8 +378,10 @@ public:
         if (job == nullptr)
             startScan (static_cast<bool> (msg.getProperty ("fresh", false)));
 
-        if (background && job != nullptr && ! job->done)
+        if (background && job != nullptr)
         {
+            // The event comes from tick(), also when there was nothing
+            // new to look at and it is over already.
             job->tellWhenDone = true;
             return Reply().set ("ok", true).set ("scanning", true).toVar();
         }
@@ -496,12 +501,22 @@ public:
 
         if (identity != soundKey)
         {
+            // One that could not be made is not tried at every change of
+            // the song (and said again each time): only when plugins were
+            // looked for anew.
+            if (given.failed == identity && given.failedWhen == scans)
+                return {};
+
             removeInstrument (instrument, given);
             soundKey = {};
             problem = createInstrument (track, instrument, sound);
 
             if (problem.isNotEmpty())
+            {
+                given.failed = identity;
+                given.failedWhen = scans;
                 return problem;
+            }
 
             soundKey = identity;
         }
@@ -657,15 +672,17 @@ public:
             Effect effect;
 
             if (auto* had = chain.entry (uid))
-            {
                 effect = *had;
-            }
-            else
+
+            // New, or one that could not be made before plugins were
+            // looked for again.
+            if (effect.uid.isEmpty() || (effect.plugin == nullptr && effect.failedWhen != scans))
             {
                 effect.uid = uid;
                 effect.what = whatOf (s);
                 juce::String problem;
                 effect.plugin = createEffect (list, s, problem);
+                effect.failedWhen = scans;
 
                 if (problem.isNotEmpty())
                     problems.add (problem);
@@ -989,6 +1006,7 @@ private:
     te::Engine& engine;
     te::Edit& edit;
     bool scanned = false;
+    int scans = 0;                  // how many times plugins were looked for
     int scanTimeoutMs = 40000;
     juce::Array<juce::var> lastSearched;
     juce::StringArray lastFailed, lastNew;
@@ -1212,6 +1230,7 @@ private:
                     lastNew.add (d.name + " (" + d.pluginFormatName + ")");
 
             scanned = true;
+            ++scans;
         }
 
         job.reset();
