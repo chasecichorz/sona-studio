@@ -96,6 +96,10 @@ track in Song. F1 in each of them says its keys.
 While Play notes is on, the letters play notes, E, O and P among them:
 open Sounds, Settings and Effects from the track's menu then (Enter or
 the Menu key), or turn Play notes off with N first.
+Windows plugins (instruments and effects made for Windows) are added and
+removed in a window of their own: the last line of the kinds in Sounds,
+and of the effects to add in Effects. They need an extra program from
+Sona Manager; the window says how to get it.
 
 A MIDI keyboard plays the track you are on in Song as soon as it is
 plugged in. While Play notes is on, the middle row of letters (A to K) is

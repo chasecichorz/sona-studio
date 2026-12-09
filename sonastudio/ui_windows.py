@@ -44,6 +44,7 @@ class WindowsDialog(ui_plugins.Window):
         self.program = program
         self.tools = windows.Tools(program) if program else None
         self.working = False
+        self.threads = 0            # work going on in the background
         self.wanted = []            # plugins just added: whether the engine finds them is said
         self.after_scan = None
         self.connect("delete-event", lambda *_a: self.close_window() or True)
@@ -142,13 +143,21 @@ class WindowsDialog(ui_plugins.Window):
         return self.working
 
     def in_background(self, work, done):
-        """work() runs on a thread; done(what it returned) in the window."""
+        """work() runs on a thread; done(what it returned) in the window.
+        (The window stays open meanwhile: see close_window.)"""
+        self.threads += 1
+
+        def finish(result):
+            self.threads -= 1
+            done(result)
+            return False
+
         def run():
             try:
                 result = work()
             except Exception as e:  # noqa: BLE001
                 result = e
-            GLib.idle_add(lambda: done(result) and False)
+            GLib.idle_add(finish, result)
         threading.Thread(target=run, daemon=True).start()
 
     def get_ready(self):
@@ -339,8 +348,12 @@ class WindowsDialog(ui_plugins.Window):
         self.in_background(lambda: windows.sync(self.tools), done)
 
     def close_window(self):
-        if self.working and self.tools is not None and self.tools.running is not None:
+        if self.threads and self.tools is not None and self.tools.running is not None \
+                and self.tools.running.args[1:2] == ["wine"]:
             self.say("The installer is still running. Close its window first, or wait for it to finish.")
+            return
+        if self.threads:
+            self.say("Still working on it. This window can be closed when that is done.", log=False)
             return
         self.response(Gtk.ResponseType.CLOSE)
 

@@ -574,7 +574,8 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
 - `scan` (`fresh`: true also tries again those that failed before):
   looks for VST3 and LV2 plugins; answers with `instruments` and `effects`
   (each `{"key", "name", "maker", "format", "category", "instrument",
-  "id"}`), `failed` (names of those that crashed or did not answer) and
+  "id"}`, and `"windows": true` for a plugin made for Windows that
+  yabridge bridges), `failed` (names of those that crashed or did not answer) and
   `new` (what was not known before). With `background`: true it answers at
   once (`scanning`: true) and sends `{"event": "scanned", ...}` with the
   same lists when it is done. Looks in the usual places, VST3_PATH,
