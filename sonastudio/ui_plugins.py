@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import loops, parts, sounds  # noqa: E402
+from . import a11y, loops, parts, sounds  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -87,7 +87,7 @@ class Window(Gtk.Dialog):
         self.win.say(text, log=log)
 
     def make_list(self, name, activated=None):
-        lb = Gtk.ListBox()
+        lb = a11y.own_letter_keys(Gtk.ListBox())
         lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
         lb.get_accessible().set_name(name)
         if activated:
@@ -939,7 +939,7 @@ def choose(win, parent, title, list_name, choices):
     dialog.set_default_size(520, 420)
     dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.OK)
-    lb = Gtk.ListBox()
+    lb = a11y.own_letter_keys(Gtk.ListBox())
     lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
     lb.get_accessible().set_name(list_name)
     for what, words in choices:

@@ -125,7 +125,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import drums, library, loops, parts, sounds  # noqa: E402
+from sonastudio import a11y, drums, library, loops, parts, sounds  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -370,7 +370,7 @@ def run_gui():
 
         # ----- building -----
         def make_list(self, name):
-            lb = Gtk.ListBox()
+            lb = a11y.own_letter_keys(Gtk.ListBox())
             lb.set_selection_mode(Gtk.SelectionMode.BROWSE)
             lb.get_accessible().set_name(name)
             return lb
