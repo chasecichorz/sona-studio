@@ -171,7 +171,8 @@ the MIDI side on the master's plugin list, where the whole song's effects
 are too: `setEffects` only ever touches the effects it made itself. The
 track's menu (`ui_plugins.track_menu`) has both sides' actions. While Play
 notes is on, its letters win (`MidiUI.key_press` sees every key first):
-E plays a note and does not open Effects; O and P are not notes.
+E, O and P play notes and open nothing; Enter and the Menu key still open
+the track's menu, which leads to the three windows.
 
 **Looking for plugins.** LV2 plugins are described by text files and are
 read in the engine, all of them each time. VST3 plugins must be loaded to

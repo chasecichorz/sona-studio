@@ -1127,7 +1127,8 @@ def track_menu(win, widget):
     item("Effects of the whole song... (Shift+E)", lambda: open_effects(win, True))
     menu.append(Gtk.SeparatorMenuItem())
     # Playing and recording notes (ui_midi.py). While Play notes is on its
-    # letters play notes, so this menu is the way to the things above.
+    # letters play notes (E, O and P too), so this menu is the way to the
+    # windows above.
     item("Stop playing notes (N)" if win.midi.mode else "Play notes (N)", win.midi.toggle_mode, notes)
     item("Record (R)", win.midi.start_recording, notes)
     item("Notes... (F2)", win.midi.open_notes, notes)

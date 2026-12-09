@@ -91,9 +91,9 @@ track in Song. F1 in each of them says its keys.
     E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
         settings, B switches it off or on, Alt+Up and Alt+Down move it
         earlier or later, Delete takes it away.
-While Play notes is on, the letters play notes, E among them: use the
-track's menu (Enter or the Menu key) for effects then, or turn Play notes
-off with N. O and P play no note and open their windows as always.
+While Play notes is on, the letters play notes, E, O and P among them:
+open Sounds, Settings and Effects from the track's menu then (Enter or
+the Menu key), or turn Play notes off with N first.
 
 A MIDI keyboard plays the track you are on in Song as soon as it is
 plugged in. While Play notes is on, the middle row of letters (A to K) is
