@@ -12,10 +12,18 @@
 # Sona Studio's own, worked out from numbers when this is built. ffmpeg makes
 # the loop library ready (FLAC, loudness) once it is downloaded, and measures
 # the person's own loops (sonastudio/library.py).
+#
+# More instruments and effects come with it, so that nobody has to go
+# looking for sounds before making music (the list "plugins" below, with
+# what each is and its licence). All of them were tried in the engine with
+# no display and no sound card: they are found, load, and make sound. They
+# add about 260 MB. (setBfree, the tonewheel organ, is not among them: JUCE's
+# LV2 host does not find its synth. The General MIDI Synth has organs.)
 { lib, stdenv, fetchFromGitHub, cmake, pkg-config, python3, gtk3
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
-, libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless }:
+, libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
+, x42-gmsynth, x42-avldrums, dexed, mda_lv2, dragonfly-reverb, master_me }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -67,6 +75,24 @@ let
   };
 
   python = python3.withPackages (ps: [ ps.pygobject3 ]);
+
+  # The instruments and effects that come with Sona Studio. The engine looks
+  # in lib/vst3 and lib/lv2 of each (SONA_STUDIO_PLUGIN_PATH).
+  plugins = [
+    surge-xt          # synthesizer, GPL 3: the sounds of Sona Studio's own loops
+    x42-gmsynth       # "General MIDI Synth" (LV2, GPL 2 or later): 128 real
+                      # instruments (piano, guitars, strings, brass ...) from the
+                      # GeneralUser GS soundfont inside it, whose licence allows
+                      # any use in music, private or commercial
+    x42-avldrums      # drum kits of real recorded drums (LV2, GPL 2 or later).
+                      # The recordings are Glen MacArthur's AVL Drumkits, CC BY-SA
+                      # 3.0 with his word that music made with them may be shared
+                      # or sold freely; share-alike is for changed sample sets
+    dexed             # the DX7 FM synthesizer (VST3, GPL 3)
+    mda_lv2           # MDA Piano, ePiano, JX10, DX10 and small effects (LV2, GPL 2 or later)
+    dragonfly-reverb  # hall, room and plate reverbs (GPL 3 or later)
+    master_me         # makes a whole song even and loud enough, by itself (GPL 3 or later)
+  ];
 in
 stdenv.mkDerivation {
   pname = "sona-studio";
@@ -100,13 +126,13 @@ stdenv.mkDerivation {
   postFixup = ''
     wrapProgram $out/bin/sona-studio "''${gappsWrapperArgs[@]}" \
       --set-default SONA_STUDIO_ENGINE ${engine}/bin/sona-studio-engine \
-      --prefix SONA_STUDIO_PLUGIN_PATH : ${surge-xt} \
+      --prefix SONA_STUDIO_PLUGIN_PATH : ${lib.concatStringsSep ":" plugins} \
       --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
       --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless ]}
   '';
 
-  passthru = { inherit engine tracktion juce surge-xt ffmpeg-headless; };
+  passthru = { inherit engine tracktion juce surge-xt ffmpeg-headless plugins; };
 
   meta = {
     description = "Make songs from loops by ear and with the keyboard (an early first version)";
