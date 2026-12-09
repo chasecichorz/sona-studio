@@ -5,10 +5,12 @@
 
     What is here:
 
-    - Looking for plugins (VST3 and LV2, instruments and effects). VST3
-      plugins are looked at in a second process (this same program,
-      started again by Tracktion's scanner), so one that crashes or never
-      answers is skipped and named, and the engine goes on.
+    - Looking for plugins (VST3, VST2 and LV2, instruments and effects).
+      VST3 and VST2 plugins are looked at in a second process (this same
+      program, started again by Tracktion's scanner), so one that crashes
+      or never answers is skipped and named, and the engine goes on.
+      (VST2 is called "VST" here, as JUCE calls it; its header is FST, a
+      free one: package.nix.)
     - A track's instrument: which plugin, and what it was last given (a
       Surge XT patch, one of the plugin's own programs, a whole state, a
       MIDI program for instruments that are chosen that way).
@@ -27,7 +29,8 @@
 /* The name a song keeps for a plugin. JUCE's own identifier has the file's
    path in it, and on NixOS that path changes with every update, so a song
    would lose its instruments. An LV2 plugin's URI never changes; a VST3
-   plugin is known by its name and the number made from its class id. */
+   plugin is known by its name and the number made from its class id, a
+   VST2 plugin by its name and its own four-letter number. */
 inline bool isWindowsPlugin (const juce::PluginDescription& d);
 
 inline juce::String pluginKey (const juce::PluginDescription& d)
@@ -43,17 +46,37 @@ inline juce::String pluginKey (const juce::PluginDescription& d)
 
 /* A plugin made for Windows that yabridge makes look like a Linux one
    (the optional program "Windows plugins for Sona Studio";
-   sonastudio/windows.py). yabridgectl puts them all in ~/.vst3/yabridge. */
+   sonastudio/windows.py). yabridgectl puts the VST3 ones in
+   ~/.vst3/yabridge and the VST2 ones in ~/.vst/yabridge. */
 inline bool isWindowsPlugin (const juce::PluginDescription& d)
 {
-    return d.pluginFormatName == "VST3" && d.fileOrIdentifier.contains ("/.vst3/yabridge/");
+    return (d.pluginFormatName == "VST3" && d.fileOrIdentifier.contains ("/.vst3/yabridge/"))
+        || (d.pluginFormatName == "VST" && d.fileOrIdentifier.contains ("/.vst/yabridge/"));
+}
+
+/* The formats whose plugins are programs, looked at in a second process
+   (LV2 plugins are described by text files, read at once). */
+inline bool scannedApart (const juce::String& format)
+{
+    return format == "VST3" || format == "VST";
+}
+
+/* The name a plugin is called by. JUCE names a VST2 plugin on Linux after
+   its file ("master_me-vst"); the plugin's own name ("master_me") is what
+   it says it is, and is the same as its VST3 or LV2 one. */
+inline juce::String plainName (const juce::PluginDescription& d)
+{
+    if (d.pluginFormatName == "VST" && d.descriptiveName.trim().isNotEmpty())
+        return d.descriptiveName.trim();
+
+    return d.name;
 }
 
 inline juce::var describePlugin (const juce::PluginDescription& d)
 {
     auto reply = Reply().set ("id", d.createIdentifierString())
                         .set ("key", pluginKey (d))
-                        .set ("name", d.name)
+                        .set ("name", plainName (d))
                         .set ("maker", d.manufacturerName)
                         .set ("format", d.pluginFormatName)
                         .set ("category", d.category)
@@ -61,6 +84,9 @@ inline juce::var describePlugin (const juce::PluginDescription& d)
 
     if (isWindowsPlugin (d))
         reply.set ("windows", true);
+
+    if (d.pluginFormatName == "VST")
+        reply.set ("file", d.name);         // the file's name: a Windows VST2 plugin is known by it (windows.py)
 
     return reply.toVar();
 }
@@ -72,10 +98,10 @@ inline juce::int64 hashOf (const juce::String& s)
 
 //==============================================================================
 /* The second process of a scan (this same program, started by Tracktion's
-   scanner to look at VST3 plugins) must never outlive what it was started
-   for. JUCE only asks it to end, over the pipe between the two, and a
-   process that is stuck inside a plugin never reads that: it stayed for
-   ever, one more each time. So:
+   scanner to look at VST3 and VST2 plugins) must never outlive what it was
+   started for. JUCE only asks it to end, over the pipe between the two,
+   and a process that is stuck inside a plugin never reads that: it stayed
+   for ever, one more each time. So:
 
    - endScanProcesses() ends, by its process number, every scan process
      this engine started: its own children whose command line names a
@@ -475,7 +501,7 @@ public:
         auto& pm = engine.getPluginManager();
         pm.createBuiltInType<te::ExternalPlugin>();
         pm.createBuiltInType<ProgramSender>();
-        pm.createBuiltInType<GuardedPlugin>();      // guard.h: every VST3 and LV2 plugin is one
+        pm.createBuiltInType<GuardedPlugin>();      // guard.h: every VST3, VST2 and LV2 plugin is one
         pm.setUsesSeparateProcessForScanning (true);
         pm.setNumberOfThreadsForScanning (1);
 
@@ -532,9 +558,10 @@ public:
     /* Whether the lists of plugins mean nothing yet, because nothing was
        looked for in this run and either no plugin is known at all (a new
        account: the list that is kept between runs is empty), or a VST3
-       that was known is no longer where it was (after an update every
-       plugin has moved, on NixOS). Whoever wants the lists then asks for
-       a look first ("scan"). True too while that first look is going on. */
+       or VST2 plugin that was known is no longer where it was (after an
+       update every plugin has moved, on NixOS). Whoever wants the lists
+       then asks for a look first ("scan"). True too while that first look
+       is going on. */
     bool unlooked() const
     {
         if (scanned)
@@ -546,7 +573,7 @@ public:
         const auto known = engine.getPluginManager().knownPluginList.getTypes();
 
         for (auto& d : known)
-            if (d.pluginFormatName == "VST3" && ! juce::File (d.fileOrIdentifier).exists())
+            if (scannedApart (d.pluginFormatName) && ! juce::File (d.fileOrIdentifier).exists())
                 return true;
 
         return known.isEmpty();
@@ -581,8 +608,8 @@ public:
     }
 
     /* The plugin a song means: by its key, by JUCE's identifier, or by
-       name (VST3 before LV2, and one made for Linux before the same one
-       made for Windows). Looks for plugins once if none is known. */
+       name (VST3 before LV2 before VST2, and one made for Linux before the
+       same one made for Windows). Looks for plugins once if none is known. */
     std::unique_ptr<juce::PluginDescription> find (const juce::String& name)
     {
         for (int attempt = 0; attempt < 2; ++attempt)
@@ -596,10 +623,13 @@ public:
 
                 const auto rank = [] (const juce::PluginDescription& p)
                 {
-                    return isWindowsPlugin (p) ? 0 : (p.pluginFormatName == "VST3" ? 2 : 1);
+                    if (isWindowsPlugin (p))
+                        return p.pluginFormatName == "VST3" ? 1 : 0;
+
+                    return p.pluginFormatName == "VST3" ? 4 : (p.pluginFormatName == "LV2" ? 3 : 2);
                 };
 
-                if (d.name == name)
+                if (d.name == name || plainName (d) == name)
                     if (found == nullptr || rank (d) > rank (*found))
                         found = std::make_unique<juce::PluginDescription> (d);
             }
@@ -1232,40 +1262,52 @@ private:
     }
 
     /* Where plugins are looked for. On NixOS they are not in /usr/lib, so
-       besides the usual places and VST3_PATH and LV2_PATH, every folder in
-       SONA_STUDIO_PLUGIN_PATH and the usual Nix profiles is looked in for
-       lib/vst3 and lib/lv2. */
+       besides the usual places and VST3_PATH, LV2_PATH, VST_PATH and
+       LXVST_PATH, every folder in SONA_STUDIO_PLUGIN_PATH and the usual Nix
+       profiles is looked in for lib/vst3, lib/lv2, or lib/vst and
+       lib/lxvst (VST2: both names are used for Linux VST2 plugins). */
     static juce::FileSearchPath searchPathFor (juce::AudioPluginFormat& format)
     {
-        const bool vst3 = format.getName() == "VST3";
-        const juce::String sub = vst3 ? "lib/vst3" : "lib/lv2";
+        const auto name = format.getName();
+        const bool vst2 = name == "VST";
+        const juce::StringArray subs = name == "VST3" ? juce::StringArray ("lib/vst3")
+                                     : vst2 ? juce::StringArray ("lib/vst", "lib/lxvst")
+                                            : juce::StringArray ("lib/lv2");
+        const juce::StringArray vars = name == "VST3" ? juce::StringArray ("VST3_PATH")
+                                     : vst2 ? juce::StringArray ("VST_PATH", "LXVST_PATH")
+                                            : juce::StringArray ("LV2_PATH");
         auto path = format.getDefaultLocationsToSearch();
+        const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
 
-        for (auto& p : splitPaths (juce::SystemStats::getEnvironmentVariable (vst3 ? "VST3_PATH" : "LV2_PATH", {})))
-            path.addIfNotAlreadyThere (juce::File (p));
+        if (vst2)
+            path.addIfNotAlreadyThere (home.getChildFile (".lxvst"));
+
+        for (auto& var : vars)
+            for (auto& p : splitPaths (juce::SystemStats::getEnvironmentVariable (var, {})))
+                path.addIfNotAlreadyThere (juce::File (p));
 
         juce::StringArray prefixes = splitPaths (juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_PLUGIN_PATH", {}));
-        const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
         const auto user = juce::SystemStats::getLogonName();
         prefixes.add (home.getChildFile (".nix-profile").getFullPathName());
         prefixes.add ("/etc/profiles/per-user/" + user);
         prefixes.add ("/run/current-system/sw");
 
         for (auto& prefix : prefixes)
-        {
-            auto dir = juce::File (prefix).getChildFile (sub);
+            for (auto& sub : subs)
+            {
+                auto dir = juce::File (prefix).getChildFile (sub);
 
-            if (dir.isDirectory())
-                path.addIfNotAlreadyThere (dir);
-        }
+                if (dir.isDirectory())
+                    path.addIfNotAlreadyThere (dir);
+            }
 
         path.removeNonExistentPaths();
         return path;
     }
 
     /* A scan that is going on. LV2 plugins are described by text files,
-       which are read here and now; VST3 plugins are programs that must be
-       loaded to be asked what they are, which Tracktion's scanner does in
+       which are read here and now; VST3 and VST2 plugins are programs that
+       must be loaded to be asked what they are, which Tracktion's scanner does in
        a second process, from a thread of ours, one plugin at a time. A
        watchdog gives each plugin so many seconds: then the second process
        is stopped, the plugin is noted as failed, and the rest goes on. */
@@ -1275,7 +1317,8 @@ private:
         std::atomic<bool> done { false }, hung { false };
         std::atomic<juce::int64> began { 0 };       // when the plugin being looked at was begun (ms), 0: none
         bool tellWhenDone = false;
-        juce::StringArray files;                    // VST3 files to look at
+        juce::StringArray files;                    // VST3 and VST2 files to look at
+        juce::Array<juce::AudioPluginFormat*> formats;  // ... and the format of each
         juce::StringArray failed;                   // names; the worker's until done
         juce::StringArray knownBefore;
     };
@@ -1332,78 +1375,92 @@ private:
             }
         }
 
-        // VST3: those that are new. One that is no longer in any folder
-        // goes from the list.
-        if (auto* vst3 = formatNamed ("VST3"))
+        // VST3 and VST2: those that are new. One that is no longer in any
+        // folder goes from the list.
+        juce::StringArray blacklistKept;
+
+        for (auto* name : { "VST3", "VST" })
         {
-            auto path = searchPathFor (*vst3);
-            lastSearched.add ("VST3: " + path.toString());
-            const auto files = vst3->searchPathsForPlugins (path, true, false);
+            auto* format = formatNamed (name);
+
+            if (format == nullptr)
+                continue;
+
+            auto path = searchPathFor (*format);
+            lastSearched.add ((juce::String (name) == "VST" ? juce::String ("VST2") : juce::String (name)) + ": " + path.toString());
+            const auto files = format->searchPathsForPlugins (path, true, false);
+            blacklistKept.addArray (files);
 
             for (auto& d : list.getTypes())
-                if (d.pluginFormatName == "VST3" && ! files.contains (d.fileOrIdentifier))
+                if (d.pluginFormatName == format->getName() && ! files.contains (d.fileOrIdentifier))
                     list.removeType (d);
-
-            for (auto& gone : juce::StringArray (list.getBlacklistedFiles()))
-                if (! files.contains (gone))
-                    list.removeFromBlacklist (gone);
 
             for (auto& file : files)
             {
                 if (list.getBlacklistedFiles().contains (file))
+                {
                     job->failed.add (nameOfFile (file));
-                else if (! list.isListingUpToDate (file, *vst3))
+                }
+                else if (! list.isListingUpToDate (file, *format))
+                {
                     job->files.add (file);
+                    job->formats.add (format);
+                }
             }
+        }
 
-            if (! job->files.isEmpty())
+        for (auto& gone : juce::StringArray (list.getBlacklistedFiles()))
+            if (! blacklistKept.contains (gone))
+                list.removeFromBlacklist (gone);
+
+        if (! job->files.isEmpty())
+        {
+            auto* j = job.get();
+            const int timeout = scanTimeoutMs;
+
+            j->worker = std::thread ([j, &list]
             {
-                auto* j = job.get();
-                const int timeout = scanTimeoutMs;
-
-                j->worker = std::thread ([j, vst3, &list]
+                for (int i = 0; i < j->files.size(); ++i)
                 {
-                    for (auto& file : j->files)
+                    const auto& file = j->files[i];
+                    juce::OwnedArray<juce::PluginDescription> found;
+                    j->began = juce::Time::currentTimeMillis();
+                    list.scanAndAddFile (file, true, found, *j->formats[i]);
+                    j->began = 0;
+
+                    if (j->hung.exchange (false))
                     {
-                        juce::OwnedArray<juce::PluginDescription> found;
-                        j->began = juce::Time::currentTimeMillis();
-                        list.scanAndAddFile (file, true, found, *vst3);
-                        j->began = 0;
-
-                        if (j->hung.exchange (false))
-                        {
-                            // The scanner was told to give up: it is put
-                            // right for the next plugin, and the second
-                            // process, still stuck in this one, is ended.
-                            list.scanFinished();
-                            endScanProcesses();
-                            j->failed.add (nameOfFile (file) + " (it did not answer)");
-                        }
-                        else if (found.isEmpty())
-                        {
-                            j->failed.add (nameOfFile (file));
-                        }
+                        // The scanner was told to give up: it is put
+                        // right for the next plugin, and the second
+                        // process, still stuck in this one, is ended.
+                        list.scanFinished();
+                        endScanProcesses();
+                        j->failed.add (nameOfFile (file) + " (it did not answer)");
                     }
+                    else if (found.isEmpty())
+                    {
+                        j->failed.add (nameOfFile (file));
+                    }
+                }
 
-                    list.scanFinished();
-                    j->done = true;
-                });
+                list.scanFinished();
+                j->done = true;
+            });
 
-                j->watchdog = std::thread ([j, timeout, &pm]
+            j->watchdog = std::thread ([j, timeout, &pm]
+            {
+                while (! j->done)
                 {
-                    while (! j->done)
-                    {
-                        std::this_thread::sleep_for (std::chrono::milliseconds (100));
-                        const auto began = j->began.load();
+                    std::this_thread::sleep_for (std::chrono::milliseconds (100));
+                    const auto began = j->began.load();
 
-                        if (began != 0 && juce::Time::currentTimeMillis() - began > timeout && ! j->hung.exchange (true))
-                            if (pm.abortCurrentPluginScan)
-                                pm.abortCurrentPluginScan();
-                    }
-                });
+                    if (began != 0 && juce::Time::currentTimeMillis() - began > timeout && ! j->hung.exchange (true))
+                        if (pm.abortCurrentPluginScan)
+                            pm.abortCurrentPluginScan();
+                }
+            });
 
-                return;
-            }
+            return;
         }
 
         job->done = true;
@@ -1442,7 +1499,7 @@ private:
 
             for (auto& d : list.getTypes())
                 if (! job->knownBefore.contains (pluginKey (d)))
-                    lastNew.add (d.name + " (" + d.pluginFormatName + ")");
+                    lastNew.add (plainName (d) + " (" + (d.pluginFormatName == "VST" ? juce::String ("VST2") : d.pluginFormatName) + ")");
 
             scanned = true;
             ++scans;
@@ -1468,7 +1525,7 @@ private:
             plugin = loadExternal (track.pluginList, 0, *desc, problem, {});
 
             if (plugin == nullptr)
-                return "The instrument " + desc->name + " did not load. " + problem;
+                return "The instrument " + plainName (*desc) + " did not load. " + problem;
         }
         else if (kind == "sampler")
         {
@@ -1537,13 +1594,14 @@ private:
         // A key is "FORMAT:Name:number" or "LV2:uri": the name is enough.
         const auto plugin = spec["plugin"].toString();
 
-        if (plugin.startsWith ("VST3:") || plugin.startsWith ("VST3 Windows:"))
+        if (plugin.startsWith ("VST3:") || plugin.startsWith ("VST3 Windows:")
+             || plugin.startsWith ("VST:") || plugin.startsWith ("VST Windows:"))
             return plugin.fromFirstOccurrenceOf (":", false, false).upToLastOccurrenceOf (":", false, false);
 
         return plugin;
     }
 
-    /* Makes a VST3 or LV2 plugin and puts it in the list. Plugins can
+    /* Makes a VST3, VST2 or LV2 plugin and puts it in the list. Plugins can
        finish loading a moment later, on this thread: that is waited for. */
     te::Plugin::Ptr loadExternal (te::PluginList& list, int index, const juce::PluginDescription& desc, juce::String& problem,
                                   const juce::String& effectUid)
@@ -1564,7 +1622,7 @@ private:
         // guard.h: from here on, should the engine crash, it was this
         // plugin being loaded; and the plugin keeps the note of who it is.
         CrashNote who;
-        who.set (desc.name, list.getOwnerTrack() != nullptr ? list.getOwnerTrack()->getName() : juce::String(), effectUid);
+        who.set (plainName (desc), list.getOwnerTrack() != nullptr ? list.getOwnerTrack()->getName() : juce::String(), effectUid);
         const guard::Loading scope (who);
         auto plugin = GuardedPlugin::create (edit, desc, who);
 
@@ -1755,7 +1813,7 @@ private:
             auto plugin = loadExternal (list, 0, *desc, why, spec["uid"].toString());
 
             if (plugin == nullptr)
-                problem = "The effect " + desc->name + " did not load, so it is left out. " + why;
+                problem = "The effect " + plainName (*desc) + " did not load, so it is left out. " + why;
 
             return plugin;
         }

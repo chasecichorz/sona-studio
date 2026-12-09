@@ -279,11 +279,22 @@ def surge_categories(patches):
 # ----- the plugins that were found -----
 
 def usable(plugins):
-    """The plugins as they are offered: when a plugin is there as VST3 and
-    as LV2, only the VST3 one. (A plugin made for Windows, windows.py, is
-    always offered, and said to be one: it may be there for Linux too.)"""
-    vst3 = {p["name"] for p in plugins if p.get("format") == "VST3" and not p.get("windows")}
-    return [p for p in plugins if not (p.get("format") == "LV2" and p["name"] in vst3)]
+    """The plugins as they are offered: when a plugin is there in more than
+    one format, only one of them: VST3, else LV2, else VST2 (which JUCE
+    calls "VST"). (A plugin made for Windows, windows.py, is always
+    offered, and said to be one: it may be there for Linux too.)"""
+    linux = [p for p in plugins if not p.get("windows")]
+    vst3 = {p["name"] for p in linux if p.get("format") == "VST3"}
+    lv2 = {p["name"] for p in linux if p.get("format") == "LV2"}
+    return [p for p in plugins
+            if not (p.get("format") == "LV2" and p["name"] in vst3)
+            and not (p.get("format") == "VST" and not p.get("windows") and (p["name"] in vst3 or p["name"] in lv2))]
+
+
+def format_words(plugin):
+    """A plugin's format as it is said: "VST2" for what JUCE calls "VST"."""
+    fmt = plugin.get("format") or "plugin"
+    return "VST2" if fmt == "VST" else fmt
 
 
 def offered_name(plugin):
@@ -301,7 +312,7 @@ def effect_offer(plugin):
         return plain[0], f"{plain[0]} ({plain[1]}; the plugin {plugin['name']}, by {maker})"
     if plugin.get("windows"):
         return plugin["name"], f"{plugin['name']} (a Windows plugin, by {maker})"
-    return plugin["name"], f"{plugin['name']} ({plugin.get('format', 'plugin')}, by {maker})"
+    return plugin["name"], f"{plugin['name']} ({format_words(plugin)}, by {maker})"
 
 
 def has_plugin(plugins, key):

@@ -635,10 +635,23 @@ off with <kbd>N</kbd> first.</p>
 <h2 id="plugins">9. Plugins, and Windows plugins</h2>
 
 <h3 id="plugins-linux">Plugins</h3>
-<p>Sona Studio uses instruments and effects in the VST3 and LV2 formats.
-It finds those installed with Sona Manager, and those you put in the
-folders .vst3 and .lv2 in your home folder.</p>
+<p>Sona Studio uses instruments and effects in the VST3, LV2 and VST2
+formats. It finds those installed with Sona Manager, and those you put in
+these folders in your home folder:</p>
 <ul>
+  <li>.vst3 for VST3 plugins,</li>
+  <li>.lv2 for LV2 plugins,</li>
+  <li>.vst or .lxvst for VST2 plugins made for Linux (files whose names
+  end in .so).</li>
+</ul>
+<ul>
+  <li>A plugin that is there in more than one format is offered once:
+  VST3 first, then LV2, then VST2.</li>
+  <li>A plugin's own programs (its presets) are sounds in Sounds, VST2
+  plugins' too.</li>
+  <li>CLAP plugins can't be used yet: the sound engine Sona Studio is
+  built on can't load them. Many come as VST3 or LV2 too; Surge XT
+  does.</li>
   <li>The first time you open Sounds or Effects, Sona Studio looks for
   plugins by itself, and says "Looking for plugins." if it takes a
   moment.</li>
@@ -674,8 +687,8 @@ own window, which a screen reader often cannot read.</p>
 </ul>
 
 <h3 id="plugins-windows">Windows plugins</h3>
-<p>Instruments and effects made for Windows, in the VST3 format, can be
-used too. They run in Wine, through a program called yabridge. It is an
+<p>Instruments and effects made for Windows, in the VST3 or the VST2
+format, can be used too. They run in Wine, through a program called yabridge. It is an
 extra program, about 1.9 GB:</p>
 <ol>
   <li>In Sona Manager, go to Popular Software, and under Making audio and
@@ -684,24 +697,30 @@ extra program, about 1.9 GB:</p>
   effects to add in Effects, is "Windows plugins...". <kbd>Enter</kbd>
   opens its window.</li>
   <li><kbd>A</kbd> adds a plugin. It asks where it comes from: an
-  installer (.exe or .msi) or a zip file; an installer, going through its
-  own window; or a folder.</li>
+  installer (.exe or .msi), a zip file, or a VST2 plugin's .dll file; an
+  installer, going through its own window; or a folder. From a zip file or
+  a folder it takes the .vst3 plugins and the .dll files that are VST2
+  plugins.</li>
   <li>Sona Studio then says whether the plugin can be used, for example
   "Glass Pad is ready: an instrument." It is then in Sounds or Effects,
-  with "(Windows)" after its name.</li>
+  with "(Windows)" after its name. In the Windows plugins window, a VST2
+  plugin has "(VST2)" after its name.</li>
 </ol>
 <ul>
   <li>If an installer added nothing, add it again the second way. The
   installer's own window then opens; the screen reader reads it. Choose
-  the VST3 version if it asks, and leave the folder as it suggests. The
+  the 64-bit VST3 version if it asks (VST2 works too), and leave the folder
+  as it suggests. The
   first time, Wine needs a minute to get ready.</li>
   <li><kbd>Delete</kbd> removes the chosen plugin, after asking.
   <kbd>F5</kbd> makes the plugins ready again.</li>
-  <li>Only 64-bit VST3 plugins work. Not every Windows plugin works, and
+  <li>Only 64-bit plugins work. Not every Windows plugin works, and
   plugins with strong copy protection often do not.</li>
   <li>They live in a Wine folder of Sona Studio's own,
   .local/share/sona-studio/wine in your home folder, apart from your
-  games and other Windows programs.</li>
+  games and other Windows programs. VST2 plugins go in its folder
+  Program Files, VstPlugins, which installers are told about; the other
+  usual VST2 folders there are looked in too.</li>
 </ul>
 
 <!-- ================================================================ -->
@@ -1209,7 +1228,8 @@ In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
   <li><strong>Mastering</strong>: the last touch on a finished song, to
   make it even and loud enough.</li>
   <li><strong>Plugin</strong>: an instrument or effect made as a separate
-  program, which music programs can load. VST3 and LV2 are two kinds.</li>
+  program, which music programs can load. VST3, LV2 and VST2 are three
+  kinds; CLAP is a newer one.</li>
   <li><strong>MIDI</strong>: the language keyboards and music programs
   use to pass notes, not sound, to one another.</li>
   <li><strong>Distortion</strong>: the harsh, broken sound when music is

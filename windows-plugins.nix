@@ -1,7 +1,8 @@
 # Windows plugins for Sona Studio: yabridge, which lets Sona Studio (and
 # any other music program) use instruments and effects made for Windows
-# (VST3). Each Windows plugin runs in Wine, beside the music program, and
-# shows up as an ordinary plugin in the folder .vst3/yabridge.
+# (VST3 and VST2). Each Windows plugin runs in Wine, beside the music
+# program, and shows up as an ordinary plugin in the folder .vst3/yabridge
+# or .vst/yabridge.
 #
 # Not installed by default and not on the install disc: with the Wine it
 # needs it is about 1.9 GB (its own Wine, wine-wow64-yabridge; Sona's own
@@ -62,7 +63,7 @@ symlinkJoin {
   paths = [ helper yabridge yabridgectl ];
 
   meta = {
-    description = "Windows instruments and effects (VST3) in Sona Studio, through yabridge and Wine";
+    description = "Windows instruments and effects (VST3 and VST2) in Sona Studio, through yabridge and Wine";
     homepage = "https://github.com/robbert-vdh/yabridge";
     license = lib.licenses.gpl3Plus;
     mainProgram = "sona-studio-windows-plugins";

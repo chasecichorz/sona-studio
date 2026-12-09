@@ -1,6 +1,6 @@
 """Windows plugins, through yabridge: what the window and the tests share.
 
-yabridge runs an instrument or effect made for Windows (VST3) in Wine,
+yabridge runs an instrument or effect made for Windows (VST3 or VST2) in Wine,
 beside the sound engine, and makes it look like an ordinary plugin. It
 comes with the optional program "Windows plugins for Sona Studio"
 (sona-studio/windows-plugins.nix), which brings one command,
@@ -21,14 +21,20 @@ Where things are:
                                              where Windows VST3 plugins go
                                              (the usual place: installers
                                              put them there too)
-    ~/.vst3/yabridge                         what yabridgectl makes of them:
+    .../drive_c/Program Files/VstPlugins     where Windows VST2 plugins (.dll)
+                                             go; Wine is told so (the
+                                             registry's VSTPluginsPath), and
+                                             a few other usual VST2 folders
+                                             are looked in too (VST2_FOLDERS)
+    ~/.vst3/yabridge, ~/.vst/yabridge        what yabridgectl makes of them:
                                              the plugins the engine finds
 
-Adding a plugin: from a folder or a .zip that holds a .vst3 (it is copied
-into the VST3 folder), or with its installer (.exe or .msi, run in the
-Wine folder: quietly when the installer is of a kind that can be). Then
-"yabridgectl add" for the VST3 folder (once), "yabridgectl sync", and the
-engine looks for new plugins. No window here.
+Adding a plugin: from a folder or a .zip that holds a .vst3 or a VST2
+.dll (it is copied into the VST3 or the VST2 folder), or with its
+installer (.exe or .msi, run in the Wine folder: quietly when the
+installer is of a kind that can be). Then "yabridgectl add" for the
+folders, "yabridgectl sync", and the engine looks for new plugins. No
+window here.
 """
 
 import json
@@ -42,14 +48,14 @@ TITLE = "Windows plugins for Sona Studio"
 SIZE = "about 1.9 GB"
 
 NOT_INSTALLED = (
-    "Windows plugins are instruments and effects made for Windows, in the VST3 format. Sona Studio can use "
+    "Windows plugins are instruments and effects made for Windows, in the VST3 or the VST2 format. Sona Studio can use "
     "many of them with an extra program, Windows plugins for Sona Studio: yabridge, and the Wine it needs. "
     f"It is not installed on this computer. It takes {SIZE}. To install it, open Sona Manager, go to "
     "Popular Software, and choose Windows plugins for Sona Studio, under Making audio and video. Then come "
     "back here. Not every Windows plugin works this way, and plugins with strong copy protection often do not.")
 
 INSTALLER_WINDOW = ("The installer of {name} opens a window of its own now. It is a Windows window; the screen "
-                    "reader reads it. Choose the VST3 version if it asks, and leave the folder as it suggests. "
+                    "reader reads it. Choose the 64-bit VST3 version if it asks (VST2 works too), and leave the folder as it suggests. "
                     "Sona Studio goes on when the installer has closed.")
 
 
@@ -88,6 +94,32 @@ def prefix(environ=None):
 
 def vst3_folder(wine_prefix=None):
     return os.path.join(wine_prefix or prefix(), "drive_c", "Program Files", "Common Files", "VST3")
+
+
+# Where Windows VST2 plugins are put: there is no one place. The first is
+# Sona Studio's own (plugins it copies go there, and Wine's registry names
+# it to installers that ask); the others are where installers often put
+# them on their own.
+VST2_FOLDERS = (
+    ("Program Files", "VstPlugins"),
+    ("Program Files", "Steinberg", "VstPlugins"),
+    ("Program Files", "Common Files", "VST2"),
+    ("Program Files", "Common Files", "Steinberg", "VST2"),
+)
+VST2_WINDOWS_PATH = r"C:\Program Files\VstPlugins"
+
+
+def vst2_folder(wine_prefix=None):
+    """Sona Studio's own folder for Windows VST2 plugins."""
+    return os.path.join(wine_prefix or prefix(), "drive_c", *VST2_FOLDERS[0])
+
+
+def vst2_folders(wine_prefix=None):
+    """The VST2 folders that are there (Sona Studio's own always)."""
+    drive = os.path.join(wine_prefix or prefix(), "drive_c")
+    out = [os.path.join(drive, *VST2_FOLDERS[0])]
+    out += [os.path.join(drive, *f) for f in VST2_FOLDERS[1:] if os.path.isdir(os.path.join(drive, *f))]
+    return out
 
 
 def state_file(environ=None):
@@ -160,6 +192,106 @@ def is_32_bit_only(path):
     return int.from_bytes(head[at + 4:at + 6], "little") == 0x14c
 
 
+def _pe_exports(head):
+    """The names a Windows program file (its first bytes) exports, or None
+    if it is not one, or they are not in those bytes."""
+    if len(head) < 0x40 or head[:2] != b"MZ":
+        return None
+    at = int.from_bytes(head[0x3c:0x40], "little")
+    if at + 24 > len(head) or head[at:at + 4] != b"PE\0\0":
+        return None
+    sections = int.from_bytes(head[at + 6:at + 8], "little")
+    optional = int.from_bytes(head[at + 20:at + 22], "little")
+    opt = at + 24
+    magic = int.from_bytes(head[opt:opt + 2], "little")
+    dirs = opt + (112 if magic == 0x20b else 96)
+    if dirs + 8 > len(head):
+        return None
+    rva = int.from_bytes(head[dirs:dirs + 4], "little")
+    if not rva:
+        return []
+    table = opt + optional
+
+    def offset(r):
+        for i in range(sections):
+            sec = table + 40 * i
+            if sec + 40 > len(head):
+                return None
+            vaddr = int.from_bytes(head[sec + 12:sec + 16], "little")
+            vsize = max(int.from_bytes(head[sec + 8:sec + 12], "little"), int.from_bytes(head[sec + 16:sec + 20], "little"))
+            raw = int.from_bytes(head[sec + 20:sec + 24], "little")
+            if vaddr <= r < vaddr + vsize:
+                return raw + r - vaddr
+        return None
+
+    exp = offset(rva)
+    if exp is None or exp + 40 > len(head):
+        return None
+    count = int.from_bytes(head[exp + 24:exp + 28], "little")
+    names_at = offset(int.from_bytes(head[exp + 32:exp + 36], "little"))
+    if names_at is None:
+        return None
+    out = []
+    for i in range(min(count, 4096)):
+        if names_at + 4 * i + 4 > len(head):
+            return None
+        name_at = offset(int.from_bytes(head[names_at + 4 * i:names_at + 4 * i + 4], "little"))
+        if name_at is None or name_at >= len(head):
+            return None
+        end = head.find(b"\0", name_at, name_at + 256)
+        out.append(head[name_at:end if end >= 0 else name_at + 256].decode("latin-1"))
+    return out
+
+
+def is_windows_vst2(path):
+    """Whether a file is a Windows VST2 plugin: a .dll that offers what a
+    VST2 plugin offers (VSTPluginMain, or main in older ones)."""
+    if not path.lower().endswith(".dll") or not os.path.isfile(path):
+        return False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64 * 1024 * 1024)
+    except OSError:
+        return False
+    exports = _pe_exports(head)
+    if exports is None:
+        # A file too odd to read the names from: the name is looked for.
+        return head[:2] == b"MZ" and b"VSTPluginMain\0" in head
+    return "VSTPluginMain" in exports or "main" in exports or "MAIN" in exports
+
+
+def is_linux_vst2(path):
+    if not path.lower().endswith(".so"):
+        return False
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def find_vst2(folder, depth=4):
+    """Every Windows VST2 plugin (.dll) in a folder, by name."""
+    found = []
+
+    def look(path, left):
+        try:
+            names = sorted(os.listdir(path), key=str.lower)
+        except OSError:
+            return
+        for name in names:
+            full = os.path.join(path, name)
+            if name.lower().endswith(".dll"):
+                if is_windows_vst2(full):
+                    found.append(full)
+            elif (left > 0 and os.path.isdir(full) and not os.path.islink(full) and name != REPARSE
+                  and not name.lower().endswith(".vst3")):
+                look(full, left - 1)
+    if os.path.isdir(folder):
+        look(folder, depth)
+    return found
+
+
 def is_linux_vst3(path):
     return os.path.isdir(path) and any(
         os.path.isdir(os.path.join(path, "Contents", arch)) for arch in ("x86_64-linux", "aarch64-linux", "i386-linux"))
@@ -217,10 +349,17 @@ def ways_out(folder, depth=4):
 
 
 def plugins(wine_prefix=None):
-    """The Windows plugins in Sona Studio's Wine folder: [{"name", "path"}]."""
-    out = [{"name": os.path.splitext(os.path.basename(p))[0], "path": p}
+    """The Windows plugins in Sona Studio's Wine folder: [{"name", "path",
+    "format" ("VST3" or "VST2")}], VST3 before VST2 of the same name."""
+    out = [{"name": os.path.splitext(os.path.basename(p))[0], "path": p, "format": "VST3"}
            for p in find_vst3(vst3_folder(wine_prefix)) if is_windows_vst3(p)]
-    return sorted(out, key=lambda p: p["name"].lower())
+    seen = set()
+    for folder in vst2_folders(wine_prefix):
+        for p in find_vst2(folder):
+            if os.path.realpath(p) not in seen:
+                seen.add(os.path.realpath(p))
+                out.append({"name": os.path.splitext(os.path.basename(p))[0], "path": p, "format": "VST2"})
+    return sorted(out, key=lambda p: (p["name"].lower(), p["format"] != "VST3"))
 
 
 def names(wine_prefix=None):
@@ -231,7 +370,8 @@ def list_words(found):
     """What the list in the Windows plugins window shows."""
     if not found:
         return [(None, "No Windows plugins yet. Press A to add one.")]
-    return [(p["name"], f"{p['name']}, {i + 1} of {len(found)}") for i, p in enumerate(found)]
+    return [(p["name"], f"{p['name']}{' (VST2)' if p.get('format') == 'VST2' else ''}, {i + 1} of {len(found)}")
+            for i, p in enumerate(found)]
 
 
 # ----- running the optional program -----
@@ -295,6 +435,7 @@ def ensure_prefix(tools):
     """Makes Sona Studio's Wine folder ready, the first time. Returns a
     problem in plain words, or None."""
     if os.path.isfile(os.path.join(tools.prefix, "system.reg")):
+        tell_vst2_folder(tools)
         return None
     os.makedirs(tools.prefix, exist_ok=True)
     code, out = tools.run("wineboot", "--init", timeout=600)
@@ -302,20 +443,39 @@ def ensure_prefix(tools):
     if not os.path.isfile(os.path.join(tools.prefix, "system.reg")):
         last = out.strip().splitlines()[-1] if out.strip() else ""
         return f"Wine could not make its folder ready. {last}".strip()
+    tell_vst2_folder(tools)
     return None
 
 
+def tell_vst2_folder(tools):
+    """Names Sona Studio's VST2 folder in Wine's registry, where installers
+    of VST2 plugins look for where to put them (once: it is in system.reg
+    after that)."""
+    os.makedirs(vst2_folder(tools.prefix), exist_ok=True)
+    try:
+        with open(os.path.join(tools.prefix, "system.reg"), encoding="utf-8", errors="replace") as f:
+            if "VSTPluginsPath" in f.read():
+                return
+    except OSError:
+        return
+    tools.run("wine", "reg", "add", r"HKLM\Software\VST", "/v", "VSTPluginsPath", "/t", "REG_SZ",
+              "/d", VST2_WINDOWS_PATH, "/f", timeout=120)
+    tools.run("wineserver", "-w", timeout=120)
+
+
 def sync(tools, prune=False):
-    """Has yabridge make the bridged plugins: the VST3 folder is named to
-    yabridgectl (it remembers), then "sync". Returns a problem, or None."""
-    folder = vst3_folder(tools.prefix)
-    os.makedirs(folder, exist_ok=True)
-    code, out = tools.run("ctl", "add", folder, timeout=60)
-    if code != 0:
-        return f"yabridge could not take the folder of Windows plugins. {_last(out)}".strip()
-    # What leads out of the folder is passed over (see ways_out).
-    for path in ways_out(folder):
-        tools.run("ctl", "blacklist", "add", path, timeout=60)
+    """Has yabridge make the bridged plugins: the VST3 folder and the VST2
+    folders are named to yabridgectl (it remembers), then "sync". Returns a
+    problem, or None."""
+    os.makedirs(vst3_folder(tools.prefix), exist_ok=True)
+    os.makedirs(vst2_folder(tools.prefix), exist_ok=True)
+    for folder in [vst3_folder(tools.prefix)] + vst2_folders(tools.prefix):
+        code, out = tools.run("ctl", "add", folder, timeout=60)
+        if code != 0:
+            return f"yabridge could not take the folder of Windows plugins. {_last(out)}".strip()
+        # What leads out of the folder is passed over (see ways_out).
+        for path in ways_out(folder):
+            tools.run("ctl", "blacklist", "add", path, timeout=60)
     args = ["ctl", "sync"] + (["--prune"] if prune else [])
     code, out = tools.run(*args, timeout=300)
     if code != 0:
@@ -358,6 +518,38 @@ def _unique(folder, name):
     return not os.path.lexists(os.path.join(folder, name))
 
 
+def copy_vst2(source, tools):
+    """Copies one Windows VST2 plugin (.dll) into Sona Studio's VST2
+    folder. Returns (name, problem)."""
+    name = os.path.basename(source)
+    short = os.path.splitext(name)[0]
+    folder = vst2_folder(tools.prefix)
+    if not is_windows_vst2(source):
+        return short, f"{short} is not a Windows VST2 plugin."
+    if is_32_bit_only(source):
+        return short, (f"{short} is a 32-bit plugin. Only 64-bit Windows plugins can be used; its maker may "
+                       f"have a 64-bit version.")
+    if any(p["name"] == short and p["format"] == "VST2" for p in plugins(tools.prefix)):
+        return short, f"{short} is already among the Windows plugins. Remove it first to put another version in."
+    try:
+        os.makedirs(folder, exist_ok=True)
+        shutil.copy2(source, os.path.join(folder, name))
+    except OSError as e:
+        return short, f"{short} could not be copied: {e.strerror or e}."
+    return short, None
+
+
+def copy_plugin(source, tools):
+    """A .dll goes to the VST2 folder, anything else to the VST3 folder."""
+    if source.lower().endswith(".dll"):
+        return copy_vst2(source, tools)
+    if is_linux_vst2(source):
+        short = os.path.splitext(os.path.basename(source))[0]
+        return short, (f"{short} is a VST2 plugin for Linux, not for Windows. Put it in the folder .vst in your "
+                       f"home folder, and press F5 in the Sounds window.")
+    return copy_vst3(source, tools)
+
+
 def copy_vst3(source, tools):
     """Copies one Windows .vst3 (folder or file) into the VST3 folder.
     Returns (name, problem)."""
@@ -387,16 +579,26 @@ def copy_vst3(source, tools):
     return short, None
 
 
+NO_PLUGIN = ("There is no plugin in that {where}. A VST3 plugin is a file or a folder whose name ends in "
+             ".vst3; a VST2 plugin for Windows is a file whose name ends in .dll.")
+
+
 def add_from_folder(folder, tools):
-    """Copies every Windows .vst3 found in a folder (or the folder itself,
-    if it is one). Returns (names added, problems)."""
-    sources = [folder] if folder.rstrip("/").lower().endswith(".vst3") else find_vst3(folder)
+    """Copies every Windows .vst3 and VST2 .dll found in a folder (or the
+    folder itself, if it is a .vst3; or the file itself, if it is a .dll).
+    Returns (names added, problems)."""
+    lower = folder.rstrip("/").lower()
+    if lower.endswith(".vst3"):
+        sources = [folder]
+    elif lower.endswith(".dll") and os.path.isfile(folder):
+        sources = [folder]
+    else:
+        sources = find_vst3(folder) + find_vst2(folder)
     if not sources:
-        return [], ["There is no VST3 plugin in that folder. A VST3 plugin is a file or a folder whose name "
-                    "ends in .vst3."]
+        return [], [NO_PLUGIN.format(where="folder")]
     added, problems = [], []
     for source in sources:
-        name, problem = copy_vst3(source, tools)
+        name, problem = copy_plugin(source, tools)
         (problems if problem else added).append(problem or name)
     return added, problems
 
@@ -412,7 +614,8 @@ def add_from_zip(path, tools):
         return [], [f"{os.path.basename(path)} could not be read as a zip file."]
     with archive:
         # Each .vst3 in the zip: the part of a name up to and with the
-        # first piece that ends in .vst3.
+        # first piece that ends in .vst3. Each .dll outside one: maybe a
+        # VST2 plugin (looked at once it is unpacked).
         roots = {}
         for item in archive.infolist():
             parts = [p for p in item.filename.replace("\\", "/").split("/") if p]
@@ -420,11 +623,12 @@ def add_from_zip(path, tools):
                 continue
             at = next((i for i, p in enumerate(parts) if p.lower().endswith(".vst3")), None)
             if at is None:
+                if parts and parts[-1].lower().endswith(".dll") and not item.is_dir():
+                    roots.setdefault(parts[-1], []).append((item, parts[-1:]))
                 continue
             roots.setdefault(parts[at], []).append((item, parts[at:]))
         if not roots:
-            return [], ["There is no VST3 plugin in that zip file. A VST3 plugin is a file or a folder whose "
-                        "name ends in .vst3."]
+            return [], [NO_PLUGIN.format(where="zip file")]
         added, problems = [], []
         work = os.path.join(tools.prefix, ".sona-unpack")
         shutil.rmtree(work, ignore_errors=True)
@@ -443,11 +647,16 @@ def add_from_zip(path, tools):
                 except (OSError, zipfile.BadZipFile, RuntimeError) as e:
                     problems.append(f"{short} could not be unpacked: {getattr(e, 'strerror', None) or e}.")
                     continue
-                got, problem = copy_vst3(os.path.join(work, name), tools)
+                source = os.path.join(work, name)
+                if name.lower().endswith(".dll") and not is_windows_vst2(source):
+                    continue        # (a library beside the plugin, not a plugin)
+                got, problem = copy_plugin(source, tools)
                 (problems if problem else added).append(problem or got)
         finally:
             shutil.rmtree(work, ignore_errors=True)
     os.makedirs(folder, exist_ok=True)
+    if not added and not problems:
+        problems = [NO_PLUGIN.format(where="zip file")]
     return added, problems
 
 
@@ -533,12 +742,14 @@ def installed_words(new, problem, quiet, kind):
         return problem
     if new:
         return f"The installer put {_and(new)} among the Windows plugins. Looking for {'it' if len(new) == 1 else 'them'} now."
-    said = "The installer finished, but no new VST3 plugin is among the Windows plugins."
+    said = "The installer finished, but no new VST3 or VST2 plugin is among the Windows plugins."
     if quiet:
         said += (" It ran without showing its window. Add it again and choose \"With its window\" to go through "
-                 "the installer yourself; choose the VST3 version there, and leave the folder as it suggests.")
+                 "the installer yourself; choose the 64-bit VST3 or VST2 version there, and leave the folder as "
+                 "it suggests.")
     else:
-        said += " If it asked what to install, choose the VST3 version, and leave the folder as it suggests."
+        said += (" If it asked what to install, choose the 64-bit VST3 or VST2 version, and leave the folder as "
+                 "it suggests.")
     return said
 
 
@@ -553,14 +764,20 @@ def found_words(msg, wanted):
     """After the engine looked: which of the Windows plugins that were
     just added it found. msg: the engine's "scanned" news; wanted: their
     names."""
-    known = {p["name"] for p in msg.get("instruments", []) + msg.get("effects", []) if p.get("windows")}
+    # (A VST2 plugin is also known by its file's name, which is the name it
+    # has in the list of Windows plugins.)
+    windows_found = [p for p in msg.get("instruments", []) + msg.get("effects", []) if p.get("windows")]
+    known = {p["name"] for p in windows_found} | {p["file"] for p in windows_found if p.get("file")}
     failed = " ".join(msg.get("failed", []))
     found = [n for n in wanted if n in known]
     missing = [n for n in wanted if n not in known]
     said = []
     if found:
-        kinds = {p["name"]: ("an instrument" if p.get("instrument") else "an effect")
-                 for p in msg.get("instruments", []) + msg.get("effects", []) if p.get("windows")}
+        kinds = {}
+        for p in windows_found:
+            for name in (p["name"], p.get("file")):
+                if name:
+                    kinds[name] = "an instrument" if p.get("instrument") else "an effect"
         said.append(" ".join(f"{n} is ready: {kinds[n]}." for n in found))
     for n in missing:
         if n in failed:
