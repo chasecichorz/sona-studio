@@ -185,9 +185,7 @@ public:
           trackFor (std::move (trackForId)), hasInstrument (std::move (hasInstrumentForId))
     {
         engine.getPluginManager().createBuiltInType<SongClockPlugin>();
-
-        if (auto plugin = edit.getPluginCache().createNewPlugin (SongClockPlugin::xmlTypeName, {}))
-            edit.getMasterPluginList().insertPlugin (plugin, -1, nullptr);
+        ensureClock();
 
         // A count-in starts a bar before the place, which for bar 1 is
         // before the start of the song: Tracktion allows that much when a
@@ -410,12 +408,29 @@ public:
     /* The engine made the song anew: a track that is gone is not played. */
     void songChanged()
     {
+        ensureClock();
+
         if (target.isNotEmpty() && trackFor (target) == nullptr)
         {
             held.clear();
             sustained = false;
             target = {};
         }
+    }
+
+    /* The clock's plugin sits with whatever else is on the whole song
+       (effects, say). Should those ever be made anew and it be gone with
+       them, it is put back: without it nothing can be recorded. */
+    void ensureClock()
+    {
+        auto& master = edit.getMasterPluginList();
+
+        for (auto* p : master.getPlugins())
+            if (dynamic_cast<SongClockPlugin*> (p) != nullptr)
+                return;
+
+        if (auto plugin = edit.getPluginCache().createNewPlugin (SongClockPlugin::xmlTypeName, {}))
+            master.insertPlugin (plugin, -1, nullptr);
     }
 
     //==============================================================================
