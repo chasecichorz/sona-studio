@@ -25,8 +25,9 @@ Build and try it with:
     drums, steps of the song's scale (so they keep its key). Loops that
     share a chord pattern ("Pop", "Ballad", ...) fit together.
   - `song.py`: tracks with loops at places in beats, paste (and paste a
-    number of times), delete, undo and redo with words, mute and solo, the
-    song file. No window, so the tests try it all.
+    number of times), delete, undo and redo with words, mute and solo,
+    the volume of each track and of the whole song, the song file. No
+    window, so the tests try it all.
   - `drums.py`: Sona Studio's own drum kit, worked out from numbers when
     the package is built (no samples of anyone else's).
   - `engine.py`: talks to the engine.
@@ -49,6 +50,32 @@ the patch file (`.fxp`) as its state. Drums are Tracktion's sampler with
 the drum kit from `drums.py`, on the General MIDI drum notes. Each sound has
 a gain in `loops.py` so they are about as loud as each other, and the
 master is 6 dB down so a whole band does not clip.
+
+## Volume, the click, too loud
+
+A track's volume and the whole song's are whole decibels away from
+"normal" (0): for a track, the gain its sound comes with (-30 to +12); for
+the song, the master at -6 dB (-30 to +6). The window never says a level,
+only the distance: "3 decibels quieter". Presses on the same thing, one
+after another, are one thing to undo (`Song._volume_step`). The engine is
+given the sums: `gain_db` of each track, and `master_db`.
+
+The click is Tracktion's own click track (a higher sound on the first beat
+of a bar). Tracktion adds it where the sound leaves for the sound card,
+after the master, so it is never in a rendered file and is not counted as
+the song's loudness. The engine turns it off while a loop is heard on its
+own. It is a choice for the session, not part of the song.
+
+Too loud: Tracktion measures the level after the master
+(`EditPlaybackContext::masterLevels`); the engine keeps the loudest since
+it was last asked and gives it as `peak_db` in `state`. Above 0 the sound
+card or a 16-bit file cuts the sound off. The window asks four times a
+second while the song plays (`check_loudness`). From the first time it is
+over, it listens on for two seconds and then says the bar where it began
+and the most it was over, once; it may say it again only after a volume,
+mute or solo changed. The first two answers after such a change are passed
+over: they still hold sound from before it. `render` reads the file it
+made and says how loud it got.
 
 ## The loop library
 
@@ -101,8 +128,10 @@ is in it.
 ## Song files
 
 `NAME.sona-song` in Music, Sona Studio: JSON with `"format":
-"sona-studio-song"`, version 2, the name, tempo, key, `follow_key`, and the
-tracks, each with its sound and its loops (where each starts, in beats, and
+"sona-studio-song"`, version 2, the name, tempo, key, `follow_key`,
+`volume` (the whole song's, 0 when left out, as in songs made before it
+was there), and the tracks, each with its sound, its `volume` and its
+loops (where each starts, in beats, and
 a copy of the loop's notes, so a song sounds the same when the loops that
 come with Sona Studio change).
 
@@ -130,7 +159,8 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   VST3_PATH, LV2_PATH, and lib/vst3 and lib/lv2 under every folder in
   SONA_STUDIO_PLUGIN_PATH, ~/.nix-profile, /etc/profiles/per-user/USER and
   /run/current-system/sw. `instruments`: what the last scan found.
-- `song`: `bpm`, and `tracks`, each `{"id", "sound", "gain_db", "audible",
+- `song`: `bpm`, `master_db` (the level of everything together; -6 when
+  never given), and `tracks`, each `{"id", "sound", "gain_db", "audible",
   "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
   clip's start), "length", "velocity"}]}]}`. A sound is
   `{"kind": "plugin", "plugin": "Surge XT", "patch": "/path.fxp"}`,
@@ -149,17 +179,28 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   real-time stretching at this version put stretched beats 10 to 100 ms
   out.) A missing file is a `problem`, and the clip is left out. Tracks
   are matched by id and an instrument is only made again when its sound
-  changed, so the whole song is sent after every change, even while it
-  plays.
+  changed, and a clip that is the same as last time (and at the same
+  tempo) is left alone (`setClips`), so the whole song is sent after
+  every change, even while it plays. (Making every clip again each time
+  struck the notes that were sounding a second time.)
 - `audition` `sound` `notes` `length` `gain_db`: plays one loop on its own,
   round and round, at the song's tempo. For a recorded loop, `sound` is
   `{"kind": "audio"}` and `audio` and `name` are as in a clip; a missing
   file is an error. `audition_stop`.
 - `play` `from` (a beat) `loop` ([start, end] or null); `stop`; `state`
-  (playing, beat, bar, seconds, the sound device's state).
+  (playing, beat, bar, seconds, `click`, `peak_db`: the loudest the song
+  got since `state` was last asked, -100 for nothing, above 0 too loud;
+  the sound device's state).
+- `click` `on` (true or false; left out: the other way round): a click on
+  each beat while the song plays.
 - `render` `path` (absolute) `start` `end` `tail` (seconds kept for notes
   ringing on, 2) `wrap` (fold that tail onto the start, for loops): a 44.1
-  kHz 16-bit WAV of the tracks that can be heard.
+  kHz 16-bit WAV of the tracks that can be heard. The answer has `peak`
+  (the loudest sample; 1 is full level) and `too_loud` (it reached full
+  level, so the sound is cut off there). Tracktion does not write over a
+  file that is already there (the old one stays, and it reports nothing),
+  so the song is rendered to `.NAME.PID-N.part.wav` beside it, which then
+  takes its place.
 - `quit`.
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
@@ -178,7 +219,11 @@ yet, so the engine turns that looking off.
 programs check) and the full test with the engine (the `studio` flake
 check): a loop pasted at bar 3 must start at bar 3 to the millisecond,
 every sound must be heard and not be too loud, hearing a loop, playing,
-looping, muting and stopping. `--demo FOLDER` leaves a 16-bar example song
+looping, muting and stopping; a track and the whole song 6 decibels down
+and up, measured in the sound file, one of them exported a second time
+under the same name; the click (heard when on, not when off, not with a
+loop heard on its own, not in a sound file); and a song that is too loud,
+told apart while it plays and in its sound file. `--demo FOLDER` leaves a 16-bar example song
 made by pasting loops.
 
 The loop library is tried on a tiny made-up dataset the test makes (with a

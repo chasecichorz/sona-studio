@@ -33,6 +33,7 @@ Keys:
     Delete              remove the loop at the playhead on this track
     Control+Delete      remove this track
     M, S                mute this track, solo this track
+    Control+Up, Control+Down  this track louder, quieter (a decibel a press)
     [ and ]             the loop starts at this bar, the loop ends after this bar
     L                   loop on or off
 
@@ -44,6 +45,8 @@ Keys:
     W                   what is at the playhead, on every track
     T                   tempo, key and where the playhead is
     K                   recorded loops follow the song's key, or keep their own
+    C                   a click on each beat while the song plays, on or off
+    Control+Shift+Up, Control+Shift+Down  the whole song louder, quieter
     I                   about the loop at the playhead (in Song)
     Minus, Plus         tempo 5 slower or faster
     Control+Z, Control+Y  undo, redo; each says what it undid
@@ -59,11 +62,18 @@ makes a loop follow the song's tempo.
 
 Exporting a song that uses recorded loops also writes NAME credits.txt:
 loops under CC BY must be credited when the song is shared.
+
+When the song gets too loud while it plays, so that the sound distorts,
+Sona Studio says so once, a moment later, with the bar and by how much.
+Turn the whole song or a track down; it speaks again only if it is still
+too loud.
 """
 
+import math
 import os
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
@@ -74,7 +84,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
 from sonastudio import drums, library, loops  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
-                             bars_words, place_words)
+                             bars_words, place_words, volume_words)
 
 NAME = "Sona Studio"
 DEBUG = bool(os.environ.get("SONA_STUDIO_DEBUG"))  # keys and state on standard error
@@ -105,6 +115,7 @@ def cache_folder():
 
 
 PAGE = 200   # recorded loops put in the list at a time
+LOUD_LISTEN = 2.0   # seconds listened on after the song first gets too loud, to say by how much
 
 
 def drums_folder():
@@ -142,6 +153,7 @@ def key_choices():
 def run_gui():
     import gi
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     from gi.repository import GLib, Gdk, Gtk
 
     def cycle_focus(win, stops, event):
@@ -182,6 +194,15 @@ def run_gui():
             self.playing = False
             self.play_from = 0.0
             self.play_beat = 0.0
+            self.click = False           # a click on each beat while the song plays
+            self.click_once = False
+            self.loud_said = False       # "too loud" was said; quiet until a volume changes
+            self.loud_told = False       # it was said since playing was started
+            self.loud_once = False       # it was ever said, so the keys need not be named again
+            self.loud_since = None       # when the song got too loud, while listening on
+            self.loud_max = 0.0          # the loudest since then, decibels over
+            self.loud_bar = 1            # the bar where it began
+            self.loud_skip = 0           # looks to pass over: they hold sound from before a change
             self.auditioning = False
             self.audition_timer = 0
             self.poll_timer = 0
@@ -425,6 +446,10 @@ def run_gui():
             words += f"{song.tempo} beats a minute, {song.key_words()}."
             if self.loop_on and self.loop_range:
                 words += f" Loop on, {bars_words(*self.loop_range)}."
+            if song.volume:
+                words += f" The whole song is {volume_words(song.volume)}."
+            if self.click:
+                words += " Click on."
             self.status.set_text(words)
             self.set_title(f"{song.name}{' *' if song.changed else ''} - {NAME}")
             return words
@@ -448,7 +473,8 @@ def run_gui():
             if self.engine is None or not self.engine_ok:
                 return
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
-            self.engine.send("song", self.on_synced, bpm=self.song.tempo, tracks=tracks)
+            self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
+                             tracks=tracks)
 
         def on_synced(self, msg):
             if not msg.get("ok"):
@@ -803,7 +829,7 @@ def run_gui():
         # ----- the song -----
         def track_row_text(self, track):
             item = self.song.item_at(track, self.playhead)
-            return f"{self.song.track_words(track)}: {item['loop']['name'] if item else 'nothing here'}"
+            return f"{self.song.row_words(track)}: {item['loop']['name'] if item else 'nothing here'}"
 
         def refresh_tracks(self):
             """Makes the Song list match the song, keeping the place."""
@@ -927,11 +953,89 @@ def run_gui():
             if not self.song.tracks:
                 self.say("The song is empty.")
                 return
+            self.volume_changed()
             self.changed(self.song.toggle(self.track_index, what))
 
         def undo(self, redo=False):
             words = self.song.redo() if redo else self.song.undo()
+            self.volume_changed()
             self.changed(words)
+
+        # ----- volume, the click, and too loud -----
+        def volume_changed(self):
+            """After a volume, mute or solo changed: Sona Studio listens
+            anew, and says "still too loud" if the song still is."""
+            self.loud_said = False
+            self.loud_since = None
+            # The next look still holds sound from before the change (and
+            # the one after may, by a moment): they are passed over.
+            self.loud_skip = 2
+
+        def step_volume(self, step):
+            if not self.song.tracks:
+                self.say("The song is empty.")
+                return
+            self.volume_changed()
+            self.changed(self.song.step_volume(self.track_index, step))
+
+        def step_song_volume(self, step):
+            self.volume_changed()
+            self.changed(self.song.step_song_volume(step))
+
+        def toggle_click(self):
+            self.click = not self.click
+            if self.engine is not None and self.engine_ok:
+                self.engine.send("click", on=self.click)
+            self.update_status()
+            if not self.click:
+                self.say("Click off.")
+            elif self.click_once:
+                self.say("Click on.")
+            else:
+                self.click_once = True
+                self.say("Click on: a click on each beat while the song plays. It is not in the exported "
+                         "sound file.")
+
+        def check_loudness(self, peak_db):
+            """peak_db: the loudest the song got since the last look, four
+            times a second while it plays; above 0 the sound distorts.
+            From the first time it does, Sona Studio listens on for two
+            seconds and then says where it began and the most it was over,
+            so that turning down by that much is likely to be enough. It
+            is said once, then only after a volume changed."""
+            if self.loud_skip > 0:
+                self.loud_skip -= 1
+                return
+            if self.loud_said or not isinstance(peak_db, (int, float)):
+                return
+            now = time.monotonic()
+            if peak_db > 0.0:
+                if self.loud_since is None:
+                    self.loud_since, self.loud_max = now, peak_db
+                    self.loud_bar = int(self.play_beat // BEATS_PER_BAR) + 1
+                else:
+                    self.loud_max = max(self.loud_max, peak_db)
+            if self.loud_since is not None and now - self.loud_since >= LOUD_LISTEN:
+                self.say_too_loud()
+
+        def say_too_loud(self):
+            """Says what check_loudness heard, if anything (also when the
+            song is stopped before the two seconds are over)."""
+            if self.loud_since is None or self.loud_said:
+                return
+            self.loud_said = True
+            self.loud_since = None
+            over = max(1, math.ceil(self.loud_max - 0.05))
+            where = f"bar {self.loud_bar}"
+            by = f"about {over} decibel{'s' if over != 1 else ''}"
+            if self.loud_told:
+                self.say(f"Still too loud at {where}, by {by}.")
+            elif self.loud_once:
+                self.say(f"Too loud at {where}, by {by}.")
+            else:
+                self.say(f"Too loud at {where}, by {by}: the sound distorts. Control+Shift+Down turns the "
+                         f"whole song down; Control+Down in Song, one track.")
+            self.loud_told = self.loud_once = True
 
         def set_loop_edge(self, start):
             bar_start = (self.playhead // BEATS_PER_BAR) * BEATS_PER_BAR
@@ -981,8 +1085,12 @@ def run_gui():
             elif self.auditioning:
                 self.stop_audition()
             elif self.playing:
+                self.say_too_loud()
                 self.stop()
             else:
+                self.loud_said = self.loud_told = False
+                self.loud_since = None
+                self.loud_skip = 0
                 self.play()
 
         def play(self):
@@ -1020,6 +1128,7 @@ def run_gui():
             if self.engine is not None:
                 self.engine.send("stop")
             self.playing = False
+            self.loud_since = None
             self.stop_polling()
             self.update_status()
 
@@ -1047,7 +1156,9 @@ def run_gui():
                 self.say("Playing stopped.")
                 return
             self.update_status()
+            self.check_loudness(msg.get("peak_db"))
             if not (self.loop_on and self.loop_range) and self.play_beat >= self.song.end() + BEATS_PER_BAR / 2:
+                self.say_too_loud()
                 self.stop()
                 self.say("End of the song.")
 
@@ -1242,6 +1353,9 @@ def run_gui():
                             words += " These loops need no credit, but it is kind to give it."
                     except OSError as e:
                         words += f" The credits file could not be written: {e.strerror}."
+                if msg.get("too_loud"):
+                    words += (" Careful: the song is too loud in places, and the sound file distorts there. "
+                              "Turn the whole song down with Control+Shift+Down, then export it again.")
                 self.say(words)
             else:
                 self.say("The song could not be exported. " + msg.get("error", ""))
@@ -1313,6 +1427,9 @@ def run_gui():
                 else:
                     self.delete()
                 return True
+            if key in ("Up", "Down", "KP_Up", "KP_Down") and ctrl:
+                self.step_volume(1 if key.endswith("Up") else -1)
+                return True
             if ctrl:
                 return False
             if key in ("m", "M"):
@@ -1354,7 +1471,11 @@ def run_gui():
                     "o": self.open_song, "n": self.new_song,
                     "y": lambda: self.undo(redo=True),
                 }
-                if lower == "c":
+                if key in ("Up", "Down", "KP_Up", "KP_Down"):
+                    if not shift or typing:
+                        return False     # in Song, without Shift: this track's volume
+                    self.step_song_volume(1 if key.endswith("Up") else -1)
+                elif lower == "c":
                     self.copy_loop()
                 elif lower == "v":
                     self.paste_many() if shift else self.paste()
@@ -1391,6 +1512,9 @@ def run_gui():
                 return True
             if lower == "k":
                 self.changed(self.song.toggle_follow_key())
+                return True
+            if lower == "c":
+                self.toggle_click()
                 return True
             if lower == "i" and self.focus_in(self.track_list):
                 track = self.current_track()

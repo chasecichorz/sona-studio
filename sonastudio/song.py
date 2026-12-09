@@ -18,6 +18,13 @@ MAX_BARS = 999
 FORMAT = "sona-studio-song"
 EXTENSION = ".sona-song"
 
+# Volumes are whole decibels away from "normal": for a track, the level its
+# sound comes at (every sound is balanced to be about as loud as the
+# others); for the whole song, the level that leaves room for a band.
+TRACK_VOLUME = (-30, 12)
+SONG_VOLUME = (-30, 6)
+MASTER_DB = -6.0     # the whole song at normal volume, in the engine
+
 
 def loop_beats(loop):
     """How many beats a loop lasts in the song: its "beats" for a recorded
@@ -37,6 +44,22 @@ def is_audio(loop):
 
 def sound_name(sound):
     return (loops.SOUNDS.get(sound) or library.AUDIO_SOUNDS.get(sound) or {}).get("name", "Track")
+
+
+def volume_words(db):
+    """'normal volume', '3 decibels quieter', '1 decibel louder'."""
+    db = int(db)
+    if db == 0:
+        return "normal volume"
+    return f"{abs(db)} decibel{'s' if abs(db) != 1 else ''} {'louder' if db > 0 else 'quieter'}"
+
+
+def as_volume(value, limits):
+    """A volume read from a song file, kept inside its limits."""
+    try:
+        return max(limits[0], min(limits[1], int(round(float(value)))))
+    except (TypeError, ValueError):
+        return 0
 
 
 def bar_of(beat):
@@ -64,6 +87,8 @@ class Song:
         self.root = 0
         self.mode = "major"
         self.follow_key = True      # recorded loops are moved to the song's key
+        self.volume = 0             # the whole song, decibels from normal
+        self.volume_run = None      # (whose, from): volume steps that undo as one
         self.tracks = []
         self.next_track = 1
         self.undo_stack = []
@@ -112,6 +137,14 @@ class Song:
             return f"{where}: nothing." if self.tracks else f"{where}: nothing. The song is empty."
         return f"{where}: " + "; ".join(here) + "."
 
+    def row_words(self, track):
+        """A track as its line in Song says it: with its volume, when that
+        is not the normal one."""
+        words = self.track_words(track)
+        if track.get("volume"):
+            words += f", {volume_words(track['volume'])}"
+        return words
+
     def audible(self, track):
         if any(t.get("solo") for t in self.tracks):
             return bool(track.get("solo"))
@@ -122,12 +155,14 @@ class Song:
 
     # ----- changes that can be undone -----
     def _snapshot(self):
-        return {"tempo": self.tempo, "root": self.root, "mode": self.mode,
+        return {"tempo": self.tempo, "root": self.root, "mode": self.mode, "volume": self.volume,
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
 
     def _restore(self, snap):
         self.tempo, self.root, self.mode = snap["tempo"], snap["root"], snap["mode"]
+        self.volume = snap.get("volume", 0)
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
+        self.volume_run = None
 
     def change(self, words):
         """Call before changing the song; words say what the change is."""
@@ -135,6 +170,7 @@ class Song:
         del self.undo_stack[:-200]
         self.redo_stack.clear()
         self.changed = True
+        self.volume_run = None
 
     def undo(self):
         if not self.undo_stack:
@@ -163,7 +199,7 @@ class Song:
                 n += 1
             name = f"{name} {n}"
         track = {"id": f"t{self.next_track}", "name": name, "sound": sound,
-                 "mute": False, "solo": False, "items": []}
+                 "mute": False, "solo": False, "volume": 0, "items": []}
         self.next_track += 1
         self.tracks.append(track)
         return track
@@ -241,6 +277,55 @@ class Song:
             self.change(f"key {self.key_words()} to {loops.key_name(root, mode)}")
             self.root, self.mode = root % 12, mode
 
+    # ----- volume -----
+    def _volume_step(self, whose, name, old, new):
+        """Notes a change of volume for undo. Steps on the same thing, one
+        after another, are undone as one: "volume of Drum kit, normal
+        volume to 3 decibels quieter"."""
+        run = self.volume_run
+        if run and run[0] == whose and self.undo_stack:
+            first = run[1]
+            if new == first:
+                # Back where it began: there is nothing to undo.
+                self.undo_stack.pop()
+                self.volume_run = None
+            else:
+                self.undo_stack[-1] = (f"volume of {name}, {volume_words(first)} to {volume_words(new)}",
+                                       self.undo_stack[-1][1])
+            self.changed = True
+            return
+        self.change(f"volume of {name}, {volume_words(old)} to {volume_words(new)}")
+        self.volume_run = (whose, old)
+
+    def step_volume(self, track_index, step):
+        """This track louder (step 1) or quieter (step -1)."""
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        old = int(track.get("volume", 0))
+        new = max(TRACK_VOLUME[0], min(TRACK_VOLUME[1], old + step))
+        if new == old:
+            if step > 0:
+                return f"{track['name']} is as loud as it goes: {volume_words(old)}."
+            return f"{track['name']} is as quiet as it goes: {volume_words(old)}. M mutes it."
+        self._volume_step(track["id"], track["name"], old, new)
+        track["volume"] = new
+        return f"{track['name']}: {volume_words(new)}."
+
+    def step_song_volume(self, step):
+        """The whole song louder or quieter."""
+        old = self.volume
+        new = max(SONG_VOLUME[0], min(SONG_VOLUME[1], old + step))
+        if new == old:
+            return f"The whole song is as {'loud' if step > 0 else 'quiet'} as it goes: {volume_words(old)}."
+        self._volume_step("song", "the whole song", old, new)
+        self.volume = new
+        return f"The whole song: {volume_words(new)}."
+
+    def master_db(self):
+        """The whole song's level, for the engine."""
+        return MASTER_DB + self.volume
+
     def toggle_follow_key(self):
         """Recorded loops moved to the song's key, or left in their own."""
         self.follow_key = not self.follow_key
@@ -304,7 +389,7 @@ class Song:
             out.append({
                 "id": track["id"],
                 "sound": sound,
-                "gain_db": gain,
+                "gain_db": gain + int(track.get("volume", 0)),
                 "audible": self.audible(track),
                 "clips": [c for c in clips if c is not None],
             })
@@ -314,7 +399,9 @@ class Song:
     def to_json(self):
         return {"format": FORMAT, "version": 2, "name": self.name, "tempo": self.tempo,
                 "key": {"root": self.root, "mode": self.mode}, "follow_key": self.follow_key,
+                "volume": self.volume,
                 "tracks": [{"name": t["name"], "sound": t["sound"], "mute": t["mute"], "solo": t["solo"],
+                            "volume": int(t.get("volume", 0)),
                             "items": [{"start": i["start"], "loop": i["loop"]} for i in t["items"]]}
                            for t in self.tracks]}
 
@@ -346,6 +433,7 @@ class Song:
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"
             song.follow_key = bool(data.get("follow_key", True))
+            song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
             for t in data.get("tracks", []):
                 sound = t.get("sound")
                 if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
@@ -353,6 +441,7 @@ class Song:
                 track = song.new_track(sound)
                 track["name"] = str(t.get("name") or track["name"])
                 track["mute"], track["solo"] = bool(t.get("mute")), bool(t.get("solo"))
+                track["volume"] = as_volume(t.get("volume", 0), TRACK_VOLUME)
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):

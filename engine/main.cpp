@@ -19,7 +19,7 @@
 
     Commands (see the README for the full list and answers):
         hello, scan, instruments, song, audition, audition_stop, play,
-        stop, state, render, quit
+        stop, click, state, render, quit
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
@@ -301,6 +301,15 @@ public:
         // the others, and six of them together must still not clip.
         edit->getMasterVolumePlugin()->setVolumeDb (-6.0f);
         edit->tempoSequence.getTempo (0)->setBpm (110.0);
+
+        // The click on each beat (Tracktion's own, a higher one on the
+        // first beat of a bar): off until asked for. It is added after the
+        // song's own sound, so it is never in an exported file and is not
+        // counted when the song's loudness is measured.
+        edit->clickTrackEnabled = false;
+        edit->clickTrackRecordingOnly = false;
+        edit->clickTrackEmphasiseBars = true;
+        edit->clickTrackGain = clickGain;
         edit->getTransport().ensureContextAllocated();
     }
 
@@ -308,6 +317,9 @@ public:
     {
         if (edit != nullptr)
             edit->getTransport().stop (false, false);
+
+        if (auto* m = metered.get())
+            m->removeClient (meterClient);
 
         // The stand-in sound device stops asking for sound before the song
         // and its instruments go away.
@@ -336,6 +348,7 @@ public:
         if (cmd == "audition_stop")  return auditionStop();
         if (cmd == "play")           return play (msg);
         if (cmd == "stop")           return stop();
+        if (cmd == "click")          return click (msg);
         if (cmd == "state")          return state();
         if (cmd == "render")         return render (msg);
 
@@ -350,6 +363,13 @@ private:
 
     /* One track of the song, or one used to hear a loop on its own ("audition"
        tracks, one for each sound, kept so moving through loops is quick). */
+    struct Placed
+    {
+        te::Clip::Ptr clip;
+        int count = 0;            // its notes (1 for a recorded loop)
+        juce::String stretch;     // the stretched file it plays, if any
+    };
+
     struct Slot
     {
         te::AudioTrack::Ptr track;
@@ -357,11 +377,54 @@ private:
         te::Plugin::Ptr instrument;
         bool audible = true;
         bool audition = false;
+        // The clips on the track, by what they were made from, so that a
+        // clip that has not changed is left alone (see setClips).
+        std::map<juce::String, Placed> placed;
     };
 
     std::map<juce::String, Slot> slots;
     juce::String auditioning;     // the audition slot playing now, if any
     juce::var songLoop;           // [start, end] in beats, or nothing
+    bool clickWanted = false;     // a click on each beat while the song plays
+    int renders = 0;              // sound files made, for their names while they are made
+    static constexpr float clickGain = 0.4f;     // of the click sound's full level
+
+    /* How loud the whole song is, after its own volume and before the
+       click: Tracktion measures it where the sound leaves for the sound
+       card. The loudest level since it was last asked for is kept. */
+    te::LevelMeasurer::Client meterClient;
+    juce::WeakReference<te::LevelMeasurer> metered;
+
+    void attachMeter()
+    {
+        auto* context = edit->getTransport().getCurrentPlaybackContext();
+        auto* now = context != nullptr ? &context->masterLevels : nullptr;
+
+        if (now == metered.get())
+            return;
+
+        if (auto* m = metered.get())
+            m->removeClient (meterClient);
+
+        metered = now;
+
+        if (now != nullptr)
+            now->addClient (meterClient);
+    }
+
+    /* The loudest level since the last time, in decibels; 0 is the most a
+       sound file or a sound card can hold, and above it the sound distorts.
+       -100 when there was nothing. */
+    float takePeakDb()
+    {
+        attachMeter();
+        float peak = -100.0f;
+
+        for (int i = 0; i < meterClient.getNumChannelsUsed(); ++i)
+            peak = std::max (peak, meterClient.getAndClearAudioLevel (i).dB);
+
+        return peak;
+    }
 
     te::TimePosition beatToTime (double beat)
     {
@@ -912,10 +975,11 @@ private:
        tempo), "semitones" (up or down to the song's key), "gain_db",
        "stretch"}. With stretch on, the loop follows the song's tempo and
        goes round to fill the clip; with it off, the sound plays once, as
-       it is. Returns false, with a problem in plain words, if it could
-       not be made. */
-    bool addAudioClip (te::AudioTrack& track, const juce::var& c, double start, double length,
-                       juce::StringArray& problems, std::set<juce::String>& inUse)
+       it is. Returns the clip, or nothing, with a problem in plain
+       words, if it could not be made. "stretchUsed" gets the stretched
+       file's key when it plays one. */
+    te::Clip::Ptr addAudioClip (te::AudioTrack& track, const juce::var& c, double start, double length,
+                                juce::StringArray& problems, juce::String& stretchUsed)
     {
         const auto& a = c["audio"];
         const auto name = c.getProperty ("name", "Loop").toString();
@@ -924,7 +988,7 @@ private:
         if (! juce::File::isAbsolutePath (a["file"].toString()) || ! file.existsAsFile())
         {
             problems.add ("The loop " + name + " is missing, so it is silent.");
-            return false;
+            return {};
         }
 
         const double songBpm = edit->tempoSequence.getTempo (0)->getBpm();
@@ -947,11 +1011,11 @@ private:
             if (stretched.count (key) == 0)
             {
                 problems.add ("The loop " + name + " could not be made to fit the song.");
-                return false;
+                return {};
             }
 
             play = stretched[key];
-            inUse.insert (key);
+            stretchUsed = key;
         }
 
         const auto clipStart = beatToTime (start);
@@ -962,7 +1026,7 @@ private:
         if (clip == nullptr)
         {
             problems.add ("The loop " + name + " could not be read.");
-            return false;
+            return {};
         }
 
         auto info = clip->getWaveInfo();
@@ -971,7 +1035,7 @@ private:
         {
             clip->removeFromParent();
             problems.add ("The loop " + name + " could not be read.");
-            return false;
+            return {};
         }
 
         clip->setUsesProxy (false);
@@ -993,40 +1057,94 @@ private:
             clip->setPosition (te::ClipPosition { { clipStart, std::min (clipEnd, clipStart + fileLength) } });
         }
 
-        return true;
+        return clip;
     }
 
     /* The notes of a track, as one MIDI clip for each item of the song.
        Each clip is {"start": beat, "length": beats, "notes": [{"pitch",
        "beat" (from the clip's start), "length", "velocity"}]}, or, for a
        recorded loop, {"start", "length", "name", "audio": {...}} (see
-       addAudioClip). */
+       addAudioClip).
+
+       Only what changed is touched: a clip that is the same as last time
+       (and at the same tempo) stays as it is, so the song can be sent
+       again while it plays, after a volume changed or a loop was pasted
+       somewhere else, without the notes that are sounding being struck
+       again. Clips that are no longer wanted go first, then new ones are
+       made. */
     int setClips (Slot& slot, const juce::var& clips, juce::StringArray& problems, std::set<juce::String>& inUse)
     {
         auto& track = *slot.track;
-
-        clearClips (track);
-
-        int added = 0;
+        const auto tempo = juce::String (edit->tempoSequence.getTempo (0)->getBpm(), 4) + "|";
+        juce::StringArray keys;
+        juce::Array<juce::var> wanted;
 
         if (auto* list = clips.getArray())
         {
             for (auto& c : *list)
             {
-                const double start = static_cast<double> (c["start"]);
-                const double length = static_cast<double> (c["length"]);
-
-                if (start < 0 || length <= 0)
+                if (static_cast<double> (c["start"]) < 0 || static_cast<double> (c["length"]) <= 0)
                     continue;
 
-                if (c["audio"].isObject())
-                {
-                    if (addAudioClip (track, c, start, length, problems, inUse))
-                        ++added;
+                const auto key = tempo + juce::JSON::toString (c, true);
 
+                if (keys.contains (key))
                     continue;
-                }
 
+                keys.add (key);
+                wanted.add (c);
+            }
+        }
+
+        for (auto it = slot.placed.begin(); it != slot.placed.end();)
+        {
+            if (keys.contains (it->first))
+            {
+                ++it;
+                continue;
+            }
+
+            if (it->second.clip != nullptr)
+                it->second.clip->removeFromParent();
+
+            it = slot.placed.erase (it);
+        }
+
+        int added = 0;
+
+        for (int i = 0; i < wanted.size(); ++i)
+        {
+            const auto& c = wanted.getReference (i);
+            const auto& key = keys[i];
+            auto had = slot.placed.find (key);
+
+            if (had != slot.placed.end())
+            {
+                if (had->second.stretch.isNotEmpty())
+                    inUse.insert (had->second.stretch);
+
+                added += had->second.count;
+                continue;
+            }
+
+            const double start = static_cast<double> (c["start"]);
+            const double length = static_cast<double> (c["length"]);
+            Placed placed;
+
+            if (c["audio"].isObject())
+            {
+                placed.clip = addAudioClip (track, c, start, length, problems, placed.stretch);
+
+                if (placed.clip == nullptr)
+                    continue;       // tried again the next time the song is sent
+
+                placed.count = 1;
+
+                if (placed.stretch.isNotEmpty())
+                    inUse.insert (placed.stretch);
+            }
+            else
+            {
                 auto clip = track.insertMIDIClip (c.getProperty ("name", "Loop").toString(),
                                                   { beatToTime (start), beatToTime (start + length) }, nullptr);
 
@@ -1050,10 +1168,15 @@ private:
                                      te::BeatDuration::fromBeats (std::min (len, length - beat)),
                                      juce::jlimit (1, 127, static_cast<int> (n.getProperty ("velocity", 100))),
                                      0, nullptr);
-                        ++added;
+                        ++placed.count;
                     }
                 }
+
+                placed.clip = clip;
             }
+
+            added += placed.count;
+            slot.placed[key] = placed;
         }
 
         return added;
@@ -1072,10 +1195,16 @@ private:
             c->removeFromParent();
     }
 
+    static void clearSlot (Slot& slot)
+    {
+        clearClips (*slot.track);
+        slot.placed.clear();
+    }
+
     void setGain (Slot& slot, double db)
     {
         if (auto* vp = slot.track->getVolumePlugin())
-            vp->setVolumeDb (static_cast<float> (juce::jlimit (-60.0, 12.0, db)));
+            vp->setVolumeDb (static_cast<float> (juce::jlimit (-60.0, 18.0, db)));
     }
 
     /* Who is heard: while a loop is being heard on its own, only its
@@ -1092,14 +1221,20 @@ private:
     }
 
     //==============================================================================
-    /* The whole song: {"bpm": 120, "tracks": [{"id", "sound", "gain_db",
-       "audible", "clips"}]}. Tracks are matched by id: an instrument is only
+    /* The whole song: {"bpm": 120, "master_db": -6, "tracks": [{"id",
+       "sound", "gain_db", "audible", "clips"}]}. "master_db" is the level
+       of everything together (-6 if never given: room for a whole band).
+       Tracks are matched by id: an instrument is only
        made again when the track's sound changed, so this can be sent after
        every change, even while the song plays. */
     juce::var song (const juce::var& msg)
     {
         if (msg.hasProperty ("bpm"))
             edit->tempoSequence.getTempo (0)->setBpm (juce::jlimit (30.0, 300.0, static_cast<double> (msg["bpm"])));
+
+        if (msg.hasProperty ("master_db"))
+            edit->getMasterVolumePlugin()->setVolumeDb (static_cast<float> (
+                juce::jlimit (-60.0, 6.0, static_cast<double> (msg["master_db"]))));
 
         std::set<juce::String> wanted;
         juce::StringArray problems;
@@ -1196,7 +1331,7 @@ private:
         // Only one audition track holds notes at a time.
         for (auto& [otherId, other] : slots)
             if (other.audition && otherId != id)
-                clearClips (*other.track);
+                clearSlot (other);
 
         const double length = juce::jlimit (1.0, 256.0, static_cast<double> (msg.getProperty ("length", 4.0)));
         juce::DynamicObject::Ptr clip (new juce::DynamicObject());
@@ -1226,6 +1361,7 @@ private:
 
         auditioning = id;
         applyMutes();
+        edit->clickTrackEnabled = false;     // the click is for the song
         transport.setLoopRange ({ beatToTime (0), beatToTime (length) });
         transport.looping = true;
         transport.ensureContextAllocated();
@@ -1243,7 +1379,7 @@ private:
 
         for (auto& [id, slot] : slots)
             if (slot.audition)
-                clearClips (*slot.track);
+                clearSlot (slot);
 
         auditioning = {};
         applyMutes();
@@ -1261,7 +1397,7 @@ private:
 
         for (auto& [id, slot] : slots)
             if (slot.audition)
-                clearClips (*slot.track);
+                clearSlot (slot);
 
         applyMutes();
         double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
@@ -1284,6 +1420,8 @@ private:
 
         transport.ensureContextAllocated();
         transport.setPosition (beatToTime (from));
+        edit->clickTrackEnabled = clickWanted;
+        takePeakDb();     // what was loud before does not count
         transport.play (false);
         return state();
     }
@@ -1292,6 +1430,19 @@ private:
     {
         edit->getTransport().stop (false, false);
         return state();
+    }
+
+    /* {"on": true}: a click on each beat while the song plays, a higher
+       one on the first beat of each bar. Not while a loop is heard on its
+       own, and never in an exported file. */
+    juce::var click (const juce::var& msg)
+    {
+        clickWanted = static_cast<bool> (msg.getProperty ("on", ! clickWanted));
+
+        if (auditioning.isEmpty())
+            edit->clickTrackEnabled = clickWanted;
+
+        return Reply().set ("ok", true).set ("click", clickWanted).toVar();
     }
 
     juce::var state()
@@ -1306,7 +1457,9 @@ private:
                             .set ("bpm", edit->tempoSequence.getTempo (0)->getBpm())
                             .set ("beat", beats)
                             .set ("bar", int (beats / 4.0) + 1)
-                            .set ("seconds", pos.inSeconds());
+                            .set ("seconds", pos.inSeconds())
+                            .set ("click", clickWanted)
+                            .set ("peak_db", takePeakDb());
 
         if (auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
         {
@@ -1326,7 +1479,9 @@ private:
 
     //==============================================================================
     /* Renders the song's audible tracks from "start" to "end" (beats) to a
-       WAV file at "path", 44.1 kHz, 16 bits. "tail" seconds more are kept
+       WAV file at "path", 44.1 kHz, 16 bits. The answer has "peak" (the
+       loudest sample, 1 is full level) and "too_loud" (the file reached
+       full level, so it is cut off there). "tail" seconds more are kept
        for notes that ring on (2 if left out); with "wrap": true that tail
        is folded onto the start instead, so a loop repeats without a click. */
     juce::var render (const juce::var& msg)
@@ -1359,8 +1514,17 @@ private:
 
         dest.getParentDirectory().createDirectory();
 
+        // Tracktion does not write over a sound file that is already there:
+        // the old one stays, and nothing says so. So the song is rendered
+        // to a new file beside it, which then takes its place (and if it
+        // can't be made, the old one is still there).
+        const auto fresh = dest.getSiblingFile ("." + dest.getFileNameWithoutExtension() + "."
+                                                + juce::String ((int) getpid()) + "-" + juce::String (++renders)
+                                                + ".part.wav");
+        fresh.deleteFile();
+
         te::Renderer::Parameters p (*edit);
-        p.destFile = dest;
+        p.destFile = fresh;
         p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
         p.bitDepth = 16;
         p.sampleRateForAudio = 44100.0;
@@ -1379,10 +1543,35 @@ private:
         const auto took = (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0;
 
         if (! result.existsAsFile())
+        {
+            fresh.deleteFile();
             return fail ("The sound file could not be made.");
+        }
+
+        // How loud the file got. A 16-bit file holds nothing above full
+        // level: a song that is too loud is cut off there, and distorts.
+        float filePeak = 0.0f;
+
+        if (auto reader = std::unique_ptr<juce::AudioFormatReader> (
+                engine.getAudioFileFormatManager().readFormatManager.createReaderFor (result)))
+        {
+            float lowL = 0, highL = 0, lowR = 0, highR = 0;
+            reader->readMaxLevels (0, reader->lengthInSamples, lowL, highL, lowR, highR);
+            filePeak = std::max (std::max (std::abs (lowL), std::abs (highL)),
+                                 std::max (std::abs (lowR), std::abs (highR)));
+        }
+
+        if (! result.moveFileTo (dest))
+        {
+            result.deleteFile();
+            return fail ("The sound file was made, but could not be put in its place: "
+                         + dest.getFileName() + " can't be written.");
+        }
 
         return Reply().set ("ok", true)
-                      .set ("path", result.getFullPathName())
+                      .set ("path", dest.getFullPathName())
+                      .set ("peak", filePeak)
+                      .set ("too_loud", filePeak >= 0.9995f)
                       .set ("expected_seconds", (beatToTime (end) - beatToTime (start)).inSeconds())
                       .set ("render_seconds", took)
                       .toVar();
