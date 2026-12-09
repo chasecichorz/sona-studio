@@ -295,7 +295,8 @@ goes to the nearest place), on the main thread, as the Settings window
 does. Where the setting is (the plugin and its parameter) is looked for
 once and remembered until that plugin goes away (`Plugins::forget` tells
 it), since instruments are made anew when they are given another state.
-When a knob has not moved for 350 ms the engine sends one `control` event
+When a knob has not moved for 350 ms (`SONA_STUDIO_CONTROL_SETTLE_MS`)
+the engine sends one `control` event
 with what the setting is now, so speech is not flooded; the window says
 it, changes the line if that Settings window is open, and otherwise asks
 for the plugin's state and keeps it with the song
@@ -313,6 +314,13 @@ learning: play, stop, record and rewind come as `control_action` with
 
 Not there: knobs that send relative steps instead of a position, and
 recording a knob's moves over time.
+
+For the tests of the window, with `SONA_STUDIO_TEST_MIDI` set, F6 to F8
+stand in for a controller that is not there (`ControlsUI.test_key`): F7
+turns its knob 74 up and Shift+F7 down, Shift+F8 turns knob 75, F8
+presses and lets go its button 41, F6 and Shift+F6 are its Play and Stop
+buttons, which send MIDI Machine Control. They work in the main window,
+in Settings and in MIDI controls, next to F9 to F12 of the MIDI keyboard.
 
 ## MIDI files
 
