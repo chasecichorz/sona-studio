@@ -12,7 +12,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib  # noqa: E402
 
-from . import guard  # noqa: E402
+from . import guard, windows  # noqa: E402
 from .engine import Engine  # noqa: E402
 
 
@@ -28,8 +28,10 @@ def start(win):
     try:
         # (gone_error: answers that never came are not each said; one
         # sentence says what happened, from here.)
+        # (windows.engine_env: what the engine needs to load Windows
+        # plugins, when the optional program for them is installed.)
         win.engine = Engine(on_main=lambda f, m: GLib.idle_add(lambda: f(m) and False), on_event=news,
-                            gone_error="")
+                            gone_error="", env=windows.engine_env())
     except OSError as e:
         win.engine = None
         win.say(f"The sound engine could not start: {e.strerror}. Loops can't be heard.")

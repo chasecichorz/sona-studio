@@ -28,7 +28,11 @@
     one of the song's own effects, or "a sound being heard" (the Sounds
     window); "effect" is only there for an effect; "doing" is "loading",
     "playing", "starting", "settings" or "state". If the thread that
-    crashed was not running a plugin, "plugin" is empty.
+    crashed was not running a plugin, "plugin" is empty; unless a plugin is
+    being loaded just then: plugins start threads of their own while they
+    load (yabridge ends the engine from one, when the Wine side of a
+    Windows plugin does not start), and only one plugin is loaded at a
+    time, so that one is named.
 
     The line is put together ahead of time (CrashNote), because after a
     crash nothing may be used that could itself be broken: no memory is
@@ -76,6 +80,8 @@ namespace guard
     // What this thread is running now, if it is a plugin.
     inline thread_local const CrashNote* running = nullptr;
     inline thread_local const char* doing = "";
+    // The plugin that is being loaded now, on whichever thread it crashes.
+    inline std::atomic<const CrashNote*> loading { nullptr };
     inline int answerTo = 1;
     inline std::atomic_flag reporting = ATOMIC_FLAG_INIT;
     inline const int signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
@@ -105,6 +111,11 @@ namespace guard
         };
 
         const CrashNote* note = running;
+        const char* what = note != nullptr ? doing : "";
+
+        if (note == nullptr)
+            if ((note = loading.load()) != nullptr)
+                what = "loading";
 
         if (note != nullptr && note->length > 0 && note->length < sizeof (note->text))
         {
@@ -117,7 +128,7 @@ namespace guard
         }
 
         add (", \"doing\": \"");
-        add (note != nullptr ? doing : "");
+        add (what);
         add ("\", \"signal\": ");
         char digits[4] = { char ('0' + (sig / 100) % 10), char ('0' + (sig / 10) % 10), char ('0' + sig % 10), 0 };
         add (sig >= 100 ? digits : (sig >= 10 ? digits + 1 : digits + 2));
@@ -195,6 +206,19 @@ namespace guard
         const char* beforeDoing;
 
         JUCE_DECLARE_NON_COPYABLE (Scope)
+    };
+
+    /* While a plugin is being made (Plugins::loadExternal): it is named
+       whichever thread crashes. */
+    struct Loading
+    {
+        Loading (const CrashNote& note) noexcept  : scope (note, "loading"), before (loading.exchange (&note)) {}
+        ~Loading() noexcept     { loading = before; }
+
+        const Scope scope;
+        const CrashNote* before;
+
+        JUCE_DECLARE_NON_COPYABLE (Loading)
     };
 
     /* Runs something of a plugin's. An exception that comes out of the

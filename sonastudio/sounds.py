@@ -266,9 +266,16 @@ def surge_categories(patches):
 
 def usable(plugins):
     """The plugins as they are offered: when a plugin is there as VST3 and
-    as LV2, only the VST3 one."""
-    vst3 = {p["name"] for p in plugins if p.get("format") == "VST3"}
+    as LV2, only the VST3 one. (A plugin made for Windows, windows.py, is
+    always offered, and said to be one: it may be there for Linux too.)"""
+    vst3 = {p["name"] for p in plugins if p.get("format") == "VST3" and not p.get("windows")}
     return [p for p in plugins if not (p.get("format") == "LV2" and p["name"] in vst3)]
+
+
+def offered_name(plugin):
+    """A plugin's name as lists show it: "Surge XT (Windows)" for one made
+    for Windows."""
+    return plugin["name"] + (" (Windows)" if plugin.get("windows") else "")
 
 
 def effect_offer(plugin):
@@ -278,6 +285,8 @@ def effect_offer(plugin):
     plain = PLAIN_EFFECTS.get(plugin["name"])
     if plain:
         return plain[0], f"{plain[0]} ({plain[1]}; the plugin {plugin['name']}, by {maker})"
+    if plugin.get("windows"):
+        return plugin["name"], f"{plugin['name']} (a Windows plugin, by {maker})"
     return plugin["name"], f"{plugin['name']} ({plugin.get('format', 'plugin')}, by {maker})"
 
 
@@ -296,7 +305,7 @@ def other_instruments(plugins, track_family):
     out = []
     for p in usable(plugins):
         key = p.get("key", "")
-        if p["name"] == SURGE or key == GM_SYNTH:
+        if (p["name"] == SURGE and not p.get("windows")) or key == GM_SYNTH:
             continue
         if key.startswith(AVL_KITS):
             continue    # under "Drum kits" on drum tracks; not for notes
@@ -345,7 +354,7 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None):
                       "instrument": {"kind": "plugin", "plugin": GM_SYNTH, "name": GM_NAMES[n],
                                      "plugin_name": "General MIDI Synth", "midi_program": n}}
                      for n in range(i * 8, i * 8 + 8)])
-        if any(p["name"] == SURGE for p in plugins) or not plugins:
+        if any(p["name"] == SURGE and not p.get("windows") for p in plugins) or not plugins:
             patches = surge_library(surge_patches, user_folder)
             for category in surge_categories(patches):
                 add(f"{SURGE}: {category}",
@@ -353,8 +362,8 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None):
                       "instrument": {"kind": "surge", "patch": p["patch"], "name": p["name"]}}
                      for p in patches if p["category"] == category])
     for p in other_instruments(plugins, fam):
-        add(p["name"],
-            [{"label": f"{p['name']}, as it comes",
+        add(offered_name(p),
+            [{"label": f"{offered_name(p)}, as it comes",
               "instrument": {"kind": "plugin", "plugin": p["key"], "name": p["name"], "plugin_name": p["name"]}}],
             plugin=p)
     return [k for k in out if k["sounds"]]

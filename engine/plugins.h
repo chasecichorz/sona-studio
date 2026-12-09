@@ -28,24 +28,41 @@
    path in it, and on NixOS that path changes with every update, so a song
    would lose its instruments. An LV2 plugin's URI never changes; a VST3
    plugin is known by its name and the number made from its class id. */
+inline bool isWindowsPlugin (const juce::PluginDescription& d);
+
 inline juce::String pluginKey (const juce::PluginDescription& d)
 {
     if (d.pluginFormatName == "LV2")
         return "LV2:" + d.fileOrIdentifier;
 
-    return d.pluginFormatName + ":" + d.name + ":" + juce::String::toHexString (d.uniqueId);
+    // (A Windows plugin has a key of its own: the same plugin may be
+    // there for Linux too, with the same name and class id.)
+    return d.pluginFormatName + (isWindowsPlugin (d) ? " Windows:" : ":") + d.name + ":"
+         + juce::String::toHexString (d.uniqueId);
+}
+
+/* A plugin made for Windows that yabridge makes look like a Linux one
+   (the optional program "Windows plugins for Sona Studio";
+   sonastudio/windows.py). yabridgectl puts them all in ~/.vst3/yabridge. */
+inline bool isWindowsPlugin (const juce::PluginDescription& d)
+{
+    return d.pluginFormatName == "VST3" && d.fileOrIdentifier.contains ("/.vst3/yabridge/");
 }
 
 inline juce::var describePlugin (const juce::PluginDescription& d)
 {
-    return Reply().set ("id", d.createIdentifierString())
-                  .set ("key", pluginKey (d))
-                  .set ("name", d.name)
-                  .set ("maker", d.manufacturerName)
-                  .set ("format", d.pluginFormatName)
-                  .set ("category", d.category)
-                  .set ("instrument", d.isInstrument)
-                  .toVar();
+    auto reply = Reply().set ("id", d.createIdentifierString())
+                        .set ("key", pluginKey (d))
+                        .set ("name", d.name)
+                        .set ("maker", d.manufacturerName)
+                        .set ("format", d.pluginFormatName)
+                        .set ("category", d.category)
+                        .set ("instrument", d.isInstrument);
+
+    if (isWindowsPlugin (d))
+        reply.set ("windows", true);
+
+    return reply.toVar();
 }
 
 inline juce::int64 hashOf (const juce::String& s)
@@ -526,7 +543,8 @@ public:
     }
 
     /* The plugin a song means: by its key, by JUCE's identifier, or by
-       name (VST3 before LV2). Looks for plugins once if none is known. */
+       name (VST3 before LV2, and one made for Linux before the same one
+       made for Windows). Looks for plugins once if none is known. */
     std::unique_ptr<juce::PluginDescription> find (const juce::String& name)
     {
         for (int attempt = 0; attempt < 2; ++attempt)
@@ -538,8 +556,13 @@ public:
                 if (pluginKey (d) == name || d.createIdentifierString() == name)
                     return std::make_unique<juce::PluginDescription> (d);
 
+                const auto rank = [] (const juce::PluginDescription& p)
+                {
+                    return isWindowsPlugin (p) ? 0 : (p.pluginFormatName == "VST3" ? 2 : 1);
+                };
+
                 if (d.name == name)
-                    if (found == nullptr || (d.pluginFormatName == "VST3" && found->pluginFormatName != "VST3"))
+                    if (found == nullptr || rank (d) > rank (*found))
                         found = std::make_unique<juce::PluginDescription> (d);
             }
 
@@ -1431,7 +1454,7 @@ private:
         // A key is "FORMAT:Name:number" or "LV2:uri": the name is enough.
         const auto plugin = spec["plugin"].toString();
 
-        if (plugin.startsWith ("VST3:"))
+        if (plugin.startsWith ("VST3:") || plugin.startsWith ("VST3 Windows:"))
             return plugin.fromFirstOccurrenceOf (":", false, false).upToLastOccurrenceOf (":", false, false);
 
         return plugin;
@@ -1459,7 +1482,7 @@ private:
         // plugin being loaded; and the plugin keeps the note of who it is.
         CrashNote who;
         who.set (desc.name, list.getOwnerTrack() != nullptr ? list.getOwnerTrack()->getName() : juce::String(), effectUid);
-        const guard::Scope scope (who, "loading");
+        const guard::Loading scope (who);
         auto plugin = GuardedPlugin::create (edit, desc, who);
 
         if (plugin == nullptr)

@@ -221,7 +221,7 @@ class SoundsDialog(Window):
         self.track = win.song.tracks[track_index]
         self.track_index = track_index
         self.plugins = plugins
-        self.kinds = sounds.kinds(self.track["sound"], plugins, win.patches)
+        self.kinds = sounds.kinds(self.track["sound"], plugins, win.patches) + [windows_kind()]
         self.kind_index = 0
         self.shown = []             # the sounds in the list now
         self.serial = 0             # so an answer for a sound that was left is dropped
@@ -231,7 +231,7 @@ class SoundsDialog(Window):
         self.taken = None
 
         row = Gtk.Box(spacing=6)
-        self.kind_list = self.make_list("Kinds of sound", activated=lambda _r: self.focus_sounds())
+        self.kind_list = self.make_list("Kinds of sound", activated=lambda _r: self.kind_activated())
         self.kind_list.connect("row-selected", self.on_kind_selected)
         row.pack_start(self.titled("_Kinds of sound", self.kind_list, width=260), False, True, 0)
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -265,14 +265,14 @@ class SoundsDialog(Window):
 
     # ----- the lists -----
     def show_kinds(self, at_current=False):
-        self.fill(self.kind_list, [(i, sounds.kind_label(k)) for i, k in enumerate(self.kinds)])
+        self.fill(self.kind_list, [(i, kind_text(k)) for i, k in enumerate(self.kinds)])
         sound_index = 0
         if at_current:
             # Where the track's sound is now.
             now = self.track.get("instrument")
             for i, kind in enumerate(self.kinds):
                 for j, s in enumerate(kind["sounds"]):
-                    if sounds.same_instrument(s["instrument"], now):
+                    if not s.get("action") and sounds.same_instrument(s["instrument"], now):
                         self.kind_index, sound_index = i, j
         self.kind_index = max(0, min(self.kind_index, len(self.kinds) - 1))
         self.select(self.kind_list, self.kind_index)
@@ -346,7 +346,7 @@ class SoundsDialog(Window):
             index = self.kinds.index(kind)
             row = self.kind_list.get_row_at_index(index)
             if row is not None:
-                self.set_row_text(row, sounds.kind_label(kind))
+                self.set_row_text(row, kind_text(kind))
             if self.current_kind() is kind and not self.search.get_text().strip():
                 selected = self.sound_list.get_selected_row()
                 self.show_sounds(selected.get_index() if selected else 0)
@@ -366,6 +366,20 @@ class SoundsDialog(Window):
         row = self.sound_list.get_selected_row() or self.sound_list.get_row_at_index(0)
         if row:
             row.grab_focus()
+
+    def kind_activated(self):
+        """Enter on a kind goes to its sounds; on the last line, to the
+        Windows plugins window."""
+        kind = self.current_kind()
+        if kind and kind.get("action") == "windows":
+            self.windows_plugins()
+        else:
+            self.focus_sounds()
+
+    def windows_plugins(self):
+        from . import ui_windows
+        self.stop_hearing()
+        ui_windows.open_windows(self.win, parent=self)
 
     def on_search_changed(self, _entry):
         if self.search_timer:
@@ -398,7 +412,7 @@ class SoundsDialog(Window):
     def hear_now(self):
         self.hear_timer = 0
         sound = self.current_sound()
-        if sound is not None and not self.left_alone(sound["instrument"]):
+        if sound is not None and not sound.get("action") and not self.left_alone(sound["instrument"]):
             self.with_gain(sound, self.audition)
         return False
 
@@ -491,6 +505,9 @@ class SoundsDialog(Window):
         if sound is None:
             self.say("Choose a sound first.")
             return
+        if sound.get("action") == "windows":
+            self.windows_plugins()
+            return
         if self.left_alone(sound["instrument"]):
             return
         if sounds.same_instrument(sound["instrument"], self.track.get("instrument")):
@@ -521,16 +538,18 @@ class SoundsDialog(Window):
     def look(self, again=False):
         look_for_plugins(self, again)
 
-    def scanned(self, msg):
-        """The engine finished looking (the main window passes it on)."""
-        self.say(scan_words(msg))
+    def scanned(self, msg, say=True):
+        """The engine finished looking (the main window passes it on; the
+        Windows plugins window too, which says what was found itself)."""
+        if say:
+            self.say(scan_words(msg))
         self.plugins = msg.get("instruments", [])
         kind = self.current_kind()
         label = kind["label"] if kind else ""
-        self.kinds = sounds.kinds(self.track["sound"], self.plugins, self.win.patches)
+        self.kinds = sounds.kinds(self.track["sound"], self.plugins, self.win.patches) + [windows_kind()]
         self.kind_index = next((i for i, k in enumerate(self.kinds) if k["label"] == label), 0)
         had_focus = self.inside(self.kind_list)
-        self.fill(self.kind_list, [(i, sounds.kind_label(k)) for i, k in enumerate(self.kinds)])
+        self.fill(self.kind_list, [(i, kind_text(k)) for i, k in enumerate(self.kinds)])
         self.select(self.kind_list, self.kind_index, focus=had_focus)
         self.show_sounds()
 
@@ -562,6 +581,22 @@ class SoundsDialog(Window):
                     self.hear_now()
                 return True
         return False
+
+
+WINDOWS_LINE = "Windows plugins..."
+
+
+def windows_kind():
+    """The last line of the kinds of sound: it opens the Windows plugins
+    window (ui_windows.py)."""
+    return {"label": WINDOWS_LINE, "plugin": None, "action": "windows",
+            "sounds": [{"label": "Instruments made for Windows are added and removed in a window of their own. "
+                                 "Enter opens it.",
+                        "instrument": None, "action": "windows", "kind_label": WINDOWS_LINE}]}
+
+
+def kind_text(kind):
+    return kind["label"] if kind.get("action") else sounds.kind_label(kind)
 
 
 def look_for_plugins(dialog, again=False):
@@ -881,8 +916,14 @@ class EffectsDialog(Window):
         for p in sorted(sounds.usable(self.plugins), key=lambda p: p["name"].lower()):
             name, line = sounds.effect_offer(p)
             choices.append(({"kind": "plugin", "plugin": p["key"], "name": name}, line))
+        choices.append(({"action": "windows"}, WINDOWS_LINE))
         picked = choose(self.win, self, f"Add an effect to {self.whose}", "Effects to add", choices)
         if picked is None:
+            return
+        if picked.get("action") == "windows":
+            # Effects made for Windows are added in a window of their own.
+            from . import ui_windows
+            ui_windows.open_windows(self.win, parent=self)
             return
         uid, words = sounds.add_effect(self.win.song, self.track_index, picked)
         self.did(words, uid)
@@ -932,8 +973,9 @@ class EffectsDialog(Window):
     def look(self, again=False):
         look_for_plugins(self, again)
 
-    def scanned(self, msg):
-        self.say(scan_words(msg))
+    def scanned(self, msg, say=True):
+        if say:
+            self.say(scan_words(msg))
         self.plugins = msg.get("effects", [])
 
     def on_key(self, key, ctrl, shift, alt, typing):
