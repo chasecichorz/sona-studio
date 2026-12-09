@@ -86,6 +86,12 @@ BUILTIN_EFFECTS = [
 ]
 BUILTIN_NAMES = dict(BUILTIN_EFFECTS)
 
+# Effect plugins that come with Sona Studio and whose own names say
+# little: the name they are offered and kept under, and what they do.
+PLAIN_EFFECTS = {
+    "master_me": ("Automatic mastering", "makes the whole song even and loud enough, by itself"),
+}
+
 # Surge XT folders that hold no sounds to play from loops.
 SURGE_SKIP = {"Templates", "Tutorials", "MPE", "Audio In"}
 SURGE_SKIP_AUTHORS = {"LinnStrument MPE"}
@@ -254,6 +260,16 @@ def usable(plugins):
     as LV2, only the VST3 one."""
     vst3 = {p["name"] for p in plugins if p.get("format") == "VST3"}
     return [p for p in plugins if not (p.get("format") == "LV2" and p["name"] in vst3)]
+
+
+def effect_offer(plugin):
+    """An effect plugin as the list of effects to add has it: (the name it
+    is kept under in the song, its line in the list)."""
+    maker = plugin.get("maker") or "someone unknown"
+    plain = PLAIN_EFFECTS.get(plugin["name"])
+    if plain:
+        return plain[0], f"{plain[0]} ({plain[1]}; the plugin {plugin['name']}, by {maker})"
+    return plugin["name"], f"{plugin['name']} ({plugin.get('format', 'plugin')}, by {maker})"
 
 
 def has_plugin(plugins, key):

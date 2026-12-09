@@ -16,14 +16,17 @@
 # More instruments and effects come with it, so that nobody has to go
 # looking for sounds before making music (the list "plugins" below, with
 # what each is and its licence). All of them were tried in the engine with
-# no display and no sound card: they are found, load, and make sound. They
-# add about 260 MB. (setBfree, the tonewheel organ, is not among them: JUCE's
-# LV2 host does not find its synth. The General MIDI Synth has organs.)
+# no display and no sound card: they are found, load, and change the sound.
+# They add about 255 MB. Left out on purpose: setBfree (the tonewheel
+# organ: JUCE's LV2 host does not find its synth, and the General MIDI
+# Synth has organs) and the MDA set (seven more instruments and thirty
+# small effects with names that say little: too much to wade through; the
+# studio check still uses it, to try an LV2 effect).
 { lib, stdenv, fetchFromGitHub, cmake, pkg-config, python3, gtk3
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
-, x42-gmsynth, x42-avldrums, dexed, mda_lv2, dragonfly-reverb, master_me }:
+, x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -89,7 +92,6 @@ let
                       # 3.0 with his word that music made with them may be shared
                       # or sold freely; share-alike is for changed sample sets
     dexed             # the DX7 FM synthesizer (VST3, GPL 3)
-    mda_lv2           # MDA Piano, ePiano, JX10, DX10 and small effects (LV2, GPL 2 or later)
     dragonfly-reverb  # hall, room and plate reverbs (GPL 3 or later)
     master_me         # makes a whole song even and loud enough, by itself (GPL 3 or later)
   ];

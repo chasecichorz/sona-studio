@@ -835,8 +835,8 @@ class EffectsDialog(Window):
     def add(self):
         choices = [({"kind": "builtin", "type": t, "name": name}, name) for t, name in sounds.BUILTIN_EFFECTS]
         for p in sorted(sounds.usable(self.plugins), key=lambda p: p["name"].lower()):
-            choices.append(({"kind": "plugin", "plugin": p["key"], "name": p["name"]},
-                            f"{p['name']} ({p.get('format', 'plugin')}, by {p.get('maker') or 'someone unknown'})"))
+            name, line = sounds.effect_offer(p)
+            choices.append(({"kind": "plugin", "plugin": p["key"], "name": name}, line))
         picked = choose(self.win, self, f"Add an effect to {self.whose}", "Effects to add", choices)
         if picked is None:
             return

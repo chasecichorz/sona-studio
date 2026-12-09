@@ -71,6 +71,13 @@ the drum kit from `drums.py`, on the General MIDI drum notes. Each sound has
 a gain in `loops.py` so they are about as loud as each other, and the
 master is 6 dB down so a whole band does not clip.
 
+More instruments and effects come with the package (`plugins` in
+`package.nix`, on `SONA_STUDIO_PLUGIN_PATH`), for the Sounds and Effects
+windows: x42-gmsynth (the General MIDI Synth, "Real instruments"),
+x42-avldrums (five kits of real recorded drums), Dexed, the Dragonfly
+reverbs and master_me (offered as "Automatic mastering",
+`sounds.PLAIN_EFFECTS`). Their licences are under "Licences" below.
+
 ## Another sound for a track, settings, effects
 
 **A track's sound.** `track["sound"]` stays what it was (it says which
@@ -91,8 +98,9 @@ its class id. (JUCE's own identifier has the path in it.)
 
 The Sounds window's kinds (`sounds.kinds`): Sona Studio's own sounds; the
 General MIDI Synth's 128 instruments in their 16 families, as "Real
-instruments", when that plugin (x42-gmsynth) is there: it has no presets,
-its instrument is chosen with a MIDI program change; Surge XT's patches by
+instruments", when that plugin (x42-gmsynth, which comes with the
+package) is there: it has no presets, its instrument is chosen with a MIDI
+program change; Surge XT's patches by
 category, the factory's and other people's together (2,900 or so; folders
 that hold no playable sounds are left out), and the person's own from
 Documents, Surge XT, Patches; then each other instrument plugin, whose own
@@ -535,8 +543,8 @@ mix at the lowest, and comes back from a saved song; a low-pass filter on
 the whole song dulls the exported file; an instrument and an effect that
 are not on the computer are said once and the rest plays. With `--plugins
 A:B:C` (packages with `lib/vst3` or `lib/lv2`; the flake check gives
-x42-gmsynth, x42-avldrums, mda_lv2 and dexed, which are there for the test
-only): the General MIDI Synth's piano dies away and its church organ does
+x42-gmsynth, x42-avldrums and dexed, which come with the package, and
+mda_lv2, which is there for the test only): the General MIDI Synth's piano dies away and its church organ does
 not, also after the instrument was made anew; a drum track with an AVL
 kit; two of Dexed's own programs are two sounds; an LV2 effect. With `cc`
 on the PATH two made-up VST3 plugins are built, one that aborts when it is
@@ -580,5 +588,13 @@ sounding in C in a C minor song, and loudness.
 Tracktion Engine is GPL 3 or later (or commercial); JUCE is AGPL 3 (or
 commercial). Together the engine is under AGPL 3 terms, and so is the
 package. Surge XT, which comes with it, is GPL 3. The loops and the drum
-kit are Sona's own. The recorded loops are not part of the package: each
+kit are Sona's own.
+
+The other plugins that come with it: x42-gmsynth is GPL 2 or later, and
+the GeneralUser GS soundfont inside it has its own licence, which allows
+any use in music, private or commercial. x42-avldrums is GPL 2 or later;
+the recordings in it are Glen MacArthur's AVL Drumkits, CC BY-SA 3.0, with
+his statement that music made with them may be shared or sold freely and
+without credit (share-alike is for changed or new sample sets). Dexed is
+GPL 3; the Dragonfly reverbs and master_me are GPL 3 or later. The recorded loops are not part of the package: each
 person downloads them, and each keeps its own licence (CC0 or CC BY 3.0).
