@@ -326,10 +326,12 @@ def place(song, track_index, start, loop):
     from .song import bars_words
     length = loop["beats"]
     here = song.tracks[track_index] if 0 <= track_index < len(song.tracks) else None
-    index = None
+    index, why = None, ""
     if here is not None and here["sound"] == SOUND:
         if song.is_free(here, start, length):
             index = track_index
+        else:
+            why = f", because {here['name']} is taken there"
     else:
         index = next((n for n, t in enumerate(song.tracks)
                       if t["sound"] == SOUND and song.is_free(t, start, length)), None)
@@ -339,9 +341,12 @@ def place(song, track_index, start, loop):
     if index is not None:
         track, note = song.tracks[index], ""
     else:
+        # A track of recorded sound has no octave and no instrument to
+        # take over from the track it was recorded on (octave.py): the new
+        # track is a plain one of the same kind.
         track = song.new_track(SOUND)
         track["name"] = name
-        index, note = len(song.tracks) - 1, ", a new track"
+        index, note = len(song.tracks) - 1, ", a new track" + why
     track["items"].append({"start": float(start), "loop": dict(loop)})
     track["items"].sort(key=lambda i: i["start"])
     return index, f"Recorded {seconds_words(loop['seconds'])} on {name}{note}, {where}."
