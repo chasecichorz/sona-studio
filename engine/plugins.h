@@ -54,6 +54,97 @@ inline juce::int64 hashOf (const juce::String& s)
 }
 
 //==============================================================================
+/* The second process of a scan (this same program, started by Tracktion's
+   scanner to look at VST3 plugins) must never outlive what it was started
+   for. JUCE only asks it to end, over the pipe between the two, and a
+   process that is stuck inside a plugin never reads that: it stayed for
+   ever, one more each time. So:
+
+   - endScanProcesses() ends, by its process number, every scan process
+     this engine started: its own children whose command line names a
+     scan. The engine calls it when it gives up on a plugin that does not
+     answer, when a scan is over, and when it quits.
+   - endWithEngine() runs in the scan process itself: should the engine go
+     without ending it (it crashed, or was stopped from outside), the scan
+     process ends itself, even while its main thread is stuck. */
+inline void endScanProcesses()
+{
+    const int me = (int) ::getpid();
+    std::vector<int> found;
+
+    if (auto* dir = ::opendir ("/proc"))
+    {
+        while (auto* entry = ::readdir (dir))
+        {
+            const int pid = atoi (entry->d_name);
+
+            if (pid <= 0 || pid == me)
+                continue;
+
+            char path[64], text[4096];
+            snprintf (path, sizeof (path), "/proc/%d/stat", pid);
+            int parent = -1;
+
+            if (auto* f = fopen (path, "r"))
+            {
+                const auto n = fread (text, 1, sizeof (text) - 1, f);
+                fclose (f);
+                text[n] = 0;
+
+                // "pid (name) state parent ...": the name may have anything in it.
+                if (auto* after = strrchr (text, ')'))
+                {
+                    char state = 0;
+                    sscanf (after + 1, " %c %d", &state, &parent);
+                }
+            }
+
+            if (parent != me)
+                continue;
+
+            snprintf (path, sizeof (path), "/proc/%d/cmdline", pid);
+
+            if (auto* f = fopen (path, "r"))
+            {
+                const auto n = fread (text, 1, sizeof (text) - 1, f);
+                fclose (f);
+
+                for (size_t i = 0; i < n; ++i)
+                    if (text[i] == 0)
+                        text[i] = ' ';
+
+                text[n] = 0;
+
+                if (strstr (text, " --PluginScan:") != nullptr)
+                    found.push_back (pid);
+            }
+        }
+
+        ::closedir (dir);
+    }
+
+    for (int pid : found)
+        ::kill (pid, SIGKILL);
+
+    // Not left behind as dead processes either (JUCE may collect them
+    // first; then there is nothing here to collect).
+    for (int pid : found)
+        for (int i = 0; i < 40 && ::waitpid (pid, nullptr, WNOHANG) == 0; ++i)
+            ::usleep (5000);
+}
+
+inline void endWithEngine (int engine)
+{
+    std::thread ([engine]
+    {
+        while ((int) ::getppid() == engine)
+            ::usleep (250000);
+
+        ::_exit (0);
+    }).detach();
+}
+
+//==============================================================================
 /* Some instruments (the General MIDI Synth) have no presets of their own:
    the sound is chosen with a MIDI program change. This sits in front of
    such an instrument and puts the program change at the head of the notes
@@ -1176,9 +1267,10 @@ private:
                         if (j->hung.exchange (false))
                         {
                             // The scanner was told to give up: it is put
-                            // right for the next plugin (and the second
-                            // process, still busy, is stopped).
+                            // right for the next plugin, and the second
+                            // process, still stuck in this one, is ended.
                             list.scanFinished();
+                            endScanProcesses();
                             j->failed.add (nameOfFile (file) + " (it did not answer)");
                         }
                         else if (found.isEmpty())
@@ -1227,6 +1319,10 @@ private:
 
         if (job->watchdog.joinable())
             job->watchdog.join();
+
+        // No second process stays behind (see endScanProcesses).
+        if (! job->files.isEmpty())
+            endScanProcesses();
 
         if (keep)
         {

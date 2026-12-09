@@ -47,7 +47,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <dirent.h>
 #include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace te = tracktion;
@@ -1741,6 +1743,8 @@ private:
 //==============================================================================
 int main (int argc, char* argv[])
 {
+    const int startedBy = (int) getppid();
+
     for (int i = 1; i < argc; ++i)
     {
         const juce::String arg (argv[i]);
@@ -1781,6 +1785,9 @@ int main (int argc, char* argv[])
 
         if (te::PluginManager::startChildProcessPluginScan (args.joinIntoString (" ")))
         {
+            // Should the engine go without ending this process, it ends
+            // itself (plugins.h).
+            endWithEngine (startedBy);
             juce::MessageManager::getInstance()->runDispatchLoop();
             return 0;
         }
