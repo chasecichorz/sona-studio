@@ -50,6 +50,9 @@ Build and try it with:
     played. No window. Its functions take the song and return words.
   - `ui_plugins.py`: the Sounds, Settings and Effects windows and a
     track's menu (GTK; only lists and keys, the rest is in `sounds.py`).
+  - `guard.py`: what is done and said when a plugin crashed (below). No
+    window. `ui_guard.py` is the window's side of it: starting the
+    engine, and starting it again.
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -57,7 +60,8 @@ Build and try it with:
   rendering and the commands; `plugins.h` (which it includes) is looking
   for plugins, instruments, effects, their settings and their state;
   `midi.h` (which it includes too) is MIDI keyboards, playing a track
-  live and recording.
+  live and recording; `guard.h` is what makes a plugin that crashes say
+  its name.
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.
@@ -201,8 +205,88 @@ has read, and reads them only when looking, so before the first LV2
 plugin of a run is loaded the LV2 folders are read once (or no LV2 plugin
 outside the usual places, which is all of them on NixOS, would load). A plugin that is not there, or does not load, is said once when
 the song is sent (not at every change), the rest plays, and it is tried
-again after the next scan. A plugin that crashes while it plays still
-takes the engine with it: only looking at plugins is safe from that.
+again after the next scan. A plugin that crashes while it plays, or
+when it is loaded for a song, takes the engine with it: the next part
+is about that.
+
+The second process is always ended. JUCE only asks it to end, over the
+pipe between the two, and a process that is stuck inside a plugin never
+reads that (such processes used to stay for ever, one more with each
+scan). So the engine ends every scan process it started by its process
+number (`endScanProcesses` in `plugins.h`: its own children whose command
+line has `--PluginScan:`): when it gives up on a plugin, when a scan is
+over, and when it quits. And the scan process watches for the engine
+(`endWithEngine`): if the engine is gone without having ended it, it
+ends itself, even while its main thread is stuck.
+
+## When a plugin crashes
+
+Plugins run inside the engine, so a crash in one is a crash of the
+engine. The song lives in the window and is never lost; what the guard
+adds is that the crash is survived without the person doing anything.
+
+**The engine** (`guard.h`). Every VST3 and LV2 plugin is a
+`GuardedPlugin`: Tracktion's `ExternalPlugin` under a type name of its
+own, with a `CrashNote`: the start of a JSON line that names the plugin,
+the track it is on and which effect it is, made ahead of time. Whenever
+the engine hands the plugin something to do (a block of sound while
+playing or exporting, getting ready, its settings read or changed, its
+state given or asked for) the thread doing it points at that note
+(`guard::running`, a `thread_local`) and stops pointing at it afterwards.
+While a plugin is being made there is no `GuardedPlugin` yet, so
+`Plugins::loadExternal` points at a note of its own. A handler for
+SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT (and for an exception nobody
+caught) copies the note into a line, adds what was being done and the
+signal, writes it to the window with `write()`, and ends the engine with
+`_exit()`: nothing is used that could itself be broken after a crash (no
+memory asked for, no lock). Each thread that runs plugins has a stack of
+its own for the handler, so a plugin that ran out of stack is named too;
+an alarm ends the engine two seconds later should even that get stuck.
+The line starts on a new line, so it is whole even if another answer was
+half written. If the thread that crashed was not running a plugin (a
+thread a plugin made for itself, or the engine's own fault), `plugin` is
+empty.
+
+**The window** (`guard.py`, `ui_guard.py`). When the engine is gone and
+Sona Studio is not being closed:
+
+- The plugin is switched off in the song, as one thing to undo
+  (`guard.switch_off`). An effect gets `"on": false` and `"crashed":
+  true`. A track's instrument gets `"crashed": true` and is set aside
+  with its settings; the track plays its own sound meanwhile (or the
+  engine's plain synthesizer, when the track's own sound is Surge XT's and
+  Surge XT is what crashed), and its line in Song says so. While
+  `crashed` is there, neither is given to the engine at all
+  (`sounds.engine_sound`, `sounds.engine_effects`): "off" for an effect is
+  otherwise only Tracktion's bypass, and a plugin that crashes when it is
+  loaded would crash again.
+- The engine is started again (`ui_guard.start`), and when it is ready it
+  gets the song, the click and the track to play; then one sentence is
+  said (`Guard.said`): "The plugin NAME crashed. Sona Studio started its
+  sound engine again and switched NAME off on Electric piano. Your song
+  is safe." The song is left stopped. Answers that never came are not
+  each said (`Engine(gone_error="")`).
+- `Guard.gone` decides whether to start it again: not when it stopped
+  again within `SOON` (30 seconds) of being started and no plugin is
+  named, and not the third time in a row (each within `SOON` of the
+  start before). Then the window says to save the song and open Sona
+  Studio again.
+- Switching it on again is the person's choice, and a change like any
+  other: B in the Effects window, "Switch NAME on again" in the track's
+  menu, or taking the same sound again in the Sounds window (the
+  settings it had are kept).
+- A plugin that crashes while it is only heard in the Sounds window (or
+  loaded there to ask for its programs) changes nothing in the song; the
+  window stays open and leaves that plugin alone until Sona Studio is
+  opened again (`Guard.heard`). The Settings window closes when the
+  engine stops (what it showed was in that engine); the Effects window
+  stays and shows the effect as "switched off after it crashed".
+
+Not covered: a plugin that never returns while it plays (the sound
+stops, and the engine may stop answering; nothing notices). A plugin's
+own threads and what a plugin does when it is destroyed are not marked,
+so a crash there stops the engine without a name: it is started again
+once all the same.
 
 ## Volume, the click, too loud
 
@@ -360,7 +444,9 @@ track, settings, effects" above; effects are written without their
 `uid`, which is given anew when the song is opened). They are only written
 when there are any, so a song without them is the same file as before,
 and an older Sona Studio, which does not know them, opens the song with
-each track's own sound and no effects. A plugin's state can be long
+each track's own sound and no effects. An instrument or an effect that
+was switched off because it crashed has `"crashed": true` (only then; an
+effect also `"on": false`). A plugin's state can be long
 (Surge XT's is about 90,000 letters).
 
 A recorded loop is kept as a copy of its index entry with `"kind":
@@ -503,7 +589,12 @@ there when the engine starts and whenever one is plugged in or taken out;
 `note` (`on`, `pitch`, `velocity`) for each note a keyboard plays, while
 `midi_echo` is on; `midi_unused` (`reason`: "no track" or "no
 instrument"), once for a track, when a keyboard is played and there is
-nothing to play.
+nothing to play; and, as its last words when it crashes, `crashed`:
+`plugin` (the name of the plugin it was running, or empty), `where` (the
+track's id, "the whole song", or "a sound being heard"), `effect` (the
+effect's uid, when it was an effect), `doing` ("loading", "playing",
+"starting", "settings" or "state") and `signal`. It then ends with exit
+code 128 plus the signal.
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
@@ -550,7 +641,26 @@ kit; two of Dexed's own programs are two sounds; an LV2 effect. With `cc`
 on the PATH two made-up VST3 plugins are built, one that aborts when it is
 loaded and one that never returns: a second engine must name both, go on
 playing a song meanwhile and answer within a second, and not try them
-again.
+again; and no second process of a scan may be left, not after the scan,
+not when the engine quits or is killed while one is stuck in a plugin,
+and not at the end of the whole run (`scan_processes` only ever counts
+the run's own).
+
+Plugins that crash (`guard_model_tests`, `crash_tests`). In `--model`:
+what is switched off and how, the words, undo and redo, the song file,
+and when the engine is and is not started again (with a clock of the
+test's own). With the engine and `cc`: four made-up LV2 plugins are
+built (`CRASH_PLUGIN`): an instrument that crashes 30 blocks after its
+first note, an effect that aborts after 30 blocks of sound, an
+instrument that aborts when it is made, an effect that crashes when it
+is given a state. `Keeper` does what the window does, with no window.
+Checked: the engine names each (plugin, track, effect, what it was
+doing, the signal), while playing and while exporting; the engine is
+started again; the song plays on and the track sounds as its own sound
+did; the export works; the song file keeps the plugin switched off;
+switched on again it crashes and is caught again; a plugin that is only
+heard changes nothing; an engine that crashes with no plugin running is
+started again once and not a second time right away.
 
 The two together (`joined_tests`, in the MIDI tests' engine, which has
 looked for no plugins itself and uses the list the first engine kept): a

@@ -108,6 +108,11 @@ When the song gets too loud while it plays, so that the sound distorts,
 Sona Studio says so once, a moment later, with the bar and by how much.
 Turn the whole song or a track down; it speaks again only if it is still
 too loud.
+
+If a plugin crashes, Sona Studio starts its sound engine again by itself,
+switches that plugin off in the song, and says so. Your song is never
+lost. B in the Effects window switches an effect on again; the track's
+menu (Enter) switches an instrument on again.
 """
 
 import copy
