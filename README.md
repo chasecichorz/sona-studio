@@ -53,6 +53,12 @@ Build and try it with:
   - `guard.py`: what is done and said when a plugin crashed (below). No
     window. `ui_guard.py` is the window's side of it: starting the
     engine, and starting it again.
+  - `windows.py`: Windows plugins through yabridge (below): the optional
+    program's command, Sona Studio's own Wine folder, adding and removing
+    a plugin, the words. No window. `ui_windows.py` is the Windows
+    plugins window.
+- `windows-plugins.nix` is the optional program "Windows plugins for Sona
+  Studio" (yabridge and the Wine it needs).
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -219,6 +225,78 @@ over, and when it quits. And the scan process watches for the engine
 (`endWithEngine`): if the engine is gone without having ended it, it
 ends itself, even while its main thread is stuck.
 
+## Windows plugins
+
+yabridge runs a VST3 plugin made for Windows in Wine, in a process of its
+own beside the engine, and gives the engine an ordinary Linux VST3 that
+talks to it. It is not part of Sona Studio's package: with its Wine
+(`wineWow64Packages.yabridge`, 9.21; Sona's own Wine is another version)
+it is about 1.9 GB, so it is the optional program
+`sona-studio-windows-plugins` (`windows-plugins.nix`; `SONA_PROGRAMS` in
+`sona-tools/sona`, `sona-tools/popular.json`, the overlay in `sona.nix`).
+That package is yabridge, yabridgectl and one command of the same name:
+`info` (JSON: where yabridge is, the versions), `ctl ARGS` (yabridgectl,
+which finds yabridge through `NIX_PROFILES`), and `wine`, `wineserver`,
+`wineboot ARGS` (that Wine; it is not linked into `bin`, where Sona's own
+`wine` is). `windows.helper()` finds the command on the PATH, or takes
+`SONA_STUDIO_WINDOWS_PLUGINS`, which is how the tests give a stand-in.
+
+Sona Studio keeps Windows plugins in a Wine folder of its own,
+`~/.local/share/sona-studio/wine`, which is only ever used with that
+Wine: `windows.Tools` sets `WINEPREFIX` on everything it runs, and
+`WINEDLLOVERRIDES=mscoree,mshtml=`, so Wine never asks to install Mono or
+Gecko (a window nobody could answer). The plugins are in the usual place
+inside it, `drive_c/Program Files/Common Files/VST3`, where installers
+put them too.
+
+Adding (`ui_windows.WindowsDialog.add`, on a thread): the Wine folder is
+made the first time (`wineboot --init`, about 20 seconds); then either
+the `.vst3` folders and files of a zip file or of a folder are copied in
+(`add_from_zip` writes nothing else from the zip, and nothing outside the
+VST3 folder; a plugin for Linux is refused with words), or an installer
+is run (`run_installer`): `.msi` through `msiexec /qn`, Inno Setup and
+NSIS installers with their quiet arguments (told apart by what is in the
+file, `installer_kind`), anything else with its window, and what is new
+in the VST3 folder afterwards is the plugin. Then `yabridgectl add` for
+the VST3 folder and `yabridgectl sync` (`windows.sync`), which makes
+`~/.vst3/yabridge/NAME.vst3` (a small library that loads yabridge, and a
+link to the Windows plugin). The engine's ordinary scan finds it there.
+
+The engine (`plugins.h`): a VST3 whose path has `/.vst3/yabridge/` is a
+Windows plugin (`isWindowsPlugin`). Its key is `VST3 Windows:Name:id`,
+not `VST3:Name:id`, and it has `"windows": true` in the lists: the same
+plugin may be there for Linux too, with the same name and class id (the
+real test uses Surge XT's Windows build next to the Linux one). When a
+song names a plugin only by name, the one for Linux wins. The window
+shows "Name (Windows)" among the kinds of sound and "(a Windows plugin,
+by ...)" among the effects.
+
+The engine's environment (`windows.engine_env`, used by `ui_guard.start`
+when the optional program is installed): yabridge's library in the
+engine looks for `yabridge-host.exe` on the PATH and for its own other
+half through `NIX_PROFILES`, so both get yabridge's folder added (an
+installed program is in `/run/current-system/sw` anyway). And
+`DBUS_SESSION_BUS_ADDRESS` is set to a socket that is not there: yabridge
+sends a desktop notification, which Sona would say aloud, at every
+plugin it loads on a computer whose memory locking limit is under 256 MB
+(Sona's is 8 MB): "Low memory locking limit detected ...". The engine
+uses no session bus itself. The advice still goes to the engine's
+standard error.
+
+After an update of the optional program the small libraries in
+`~/.vst3/yabridge` may belong to another yabridge: `windows.needs_sync`
+compares the command's real path with the one noted in
+`~/.local/share/sona-studio/windows-plugins.json`, and
+`ui_windows.sync_if_needed` runs `yabridgectl sync` again when Sona
+Studio starts.
+
+When the Windows side of a plugin dies while the song plays, yabridge
+throws in the engine's sound thread; `GuardedPlugin` catches it and the
+crash is reported with the plugin's name like any other (tried for real:
+see the tests). When the Windows side does not start at all, yabridge
+ends the engine from a thread of its own; `guard::loading` names the
+plugin that was being loaded.
+
 ## When a plugin crashes
 
 Plugins run inside the engine, so a crash in one is a crash of the
@@ -286,7 +364,8 @@ Not covered: a plugin that never returns while it plays (the sound
 stops, and the engine may stop answering; nothing notices). A plugin's
 own threads and what a plugin does when it is destroyed are not marked,
 so a crash there stops the engine without a name: it is started again
-once all the same.
+once all the same. (Except while a plugin is being loaded: then a crash
+on any thread is put down to that plugin, `guard::loading`.)
 
 ## Volume, the click, too loud
 
@@ -661,6 +740,21 @@ did; the export works; the song file keeps the plugin switched off;
 switched on again it crashes and is caught again; a plugin that is only
 heard changes nothing; an engine that crashes with no plugin running is
 started again once and not a second time right away.
+
+Windows plugins (`windows_model_tests`, in `--model`): with a stand-in
+for the optional program's command (`WINDOWS_STANDIN`, a shell script
+that notes every call and the Wine folder it was given), what the window
+says when the program is missing; the Wine folder made once and with no
+Mono or Gecko questions; a zip file with a plugin, other files and a
+path that tries to leave the folder; a folder with a Windows plugin, a
+Linux one and a file that is neither; installers told apart and run
+quietly or not; `yabridgectl add` and `sync`, and `sync --prune` after
+removing; the lists and the words. No Wine and no network there. The
+real thing is outside the flake check
+(`~/Documents/claude-answers/sona-review-handoff/studio-test/safety-window/windows-real.sh`):
+the optional program as built by Nix, a private home, Wine folder and
+display, and the official Windows build of Surge XT, from its zip file
+and with its installer.
 
 The two together (`joined_tests`, in the MIDI tests' engine, which has
 looked for no plugins itself and uses the list the first engine kept): a

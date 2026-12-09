@@ -60,6 +60,8 @@ class WindowsDialog(ui_plugins.Window):
         view.get_accessible().set_name("About Windows plugins")
         sc = Gtk.ScrolledWindow()
         sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sc.set_can_focus(False)         # (never a stop of its own, with no name)
+        sc.get_accessible().set_name("About Windows plugins")
         sc.add(view)
         self.box.pack_start(sc, True, True, 0)
         buttons = Gtk.Box(spacing=6)

@@ -310,7 +310,8 @@ def other_instruments(plugins, track_family):
         if key.startswith(AVL_KITS):
             continue    # under "Drum kits" on drum tracks; not for notes
         out.append(p)
-    return sorted(out, key=lambda p: p["name"].lower())
+    # (By name; the one for Linux before the same one for Windows.)
+    return sorted(out, key=lambda p: (p["name"].lower(), bool(p.get("windows"))))
 
 
 # ----- the list of sounds to choose from -----

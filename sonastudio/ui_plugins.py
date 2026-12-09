@@ -30,7 +30,9 @@ Enter         take the sound
 Escape        leave the track as it was
 F5            look for new plugins (Shift+F5: also try again those that
               could not be used before)
-Search        type words to find sounds in every kind; Down goes to them"""
+Search        type words to find sounds in every kind; Down goes to them
+The last kind, Windows plugins, opens the window where instruments made
+for Windows are added and removed."""
 
 SETTINGS_KEYS = """Settings: every setting, as "Name: value".
 Up, Down             choose a setting
@@ -56,7 +58,9 @@ Delete               take it away
 Space                play the song, or stop
 F5                   look for new plugins (Shift+F5: also try again those
                      that could not be used before)
-Escape               close"""
+Escape               close
+The last line of the effects to add, Windows plugins, opens the window
+where effects made for Windows are added and removed."""
 
 
 def key_name(event):

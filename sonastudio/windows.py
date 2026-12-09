@@ -159,10 +159,41 @@ def find_vst3(folder, depth=4):
             full = os.path.join(path, name)
             if name.lower().endswith(".vst3"):
                 found.append(full)
-            elif left > 0 and os.path.isdir(full) and not os.path.islink(full):
+            elif left > 0 and os.path.isdir(full) and not os.path.islink(full) and name != REPARSE:
                 look(full, left - 1)
     look(folder, depth)
     return found
+
+
+REPARSE = ".REPARSE_POINT"      # where Wine keeps what a Windows "junction" points to
+
+
+def ways_out(folder, depth=4):
+    """Folders under the VST3 folder that lead out of it: links, and Wine's
+    stores for junctions. An installer may make a junction next to its
+    plugin (Surge XT's does, to its sounds), and Wine keeps, beside it, a
+    link to the whole Wine folder, in which drive Z is the whole computer.
+    yabridgectl follows links, so it would read every file there is.
+    Returns their real paths, for yabridgectl's list of what to pass over."""
+    out = []
+
+    def look(path, left):
+        try:
+            names = sorted(os.listdir(path))
+        except OSError:
+            return
+        for name in names:
+            full = os.path.join(path, name)
+            if os.path.islink(full):
+                if os.path.isdir(full):
+                    out.append(os.path.realpath(full))
+            elif os.path.isdir(full):
+                if name == REPARSE:
+                    out.append(os.path.realpath(full))
+                elif left > 0 and not name.lower().endswith(".vst3"):
+                    look(full, left - 1)
+    look(folder, depth)
+    return sorted(set(out))
 
 
 def plugins(wine_prefix=None):
@@ -262,6 +293,9 @@ def sync(tools, prune=False):
     code, out = tools.run("ctl", "add", folder, timeout=60)
     if code != 0:
         return f"yabridge could not take the folder of Windows plugins. {_last(out)}".strip()
+    # What leads out of the folder is passed over (see ways_out).
+    for path in ways_out(folder):
+        tools.run("ctl", "blacklist", "add", path, timeout=60)
     args = ["ctl", "sync"] + (["--prune"] if prune else [])
     code, out = tools.run(*args, timeout=300)
     if code != 0:
