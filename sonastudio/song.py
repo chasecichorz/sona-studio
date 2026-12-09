@@ -211,11 +211,27 @@ class Song:
         self.tracks.append(track)
         return track
 
-    def paste(self, loop, beat, track_index, times=1):
+    def first_room(self, track, beat, length):
+        """The first place at or after the beat where the track has room
+        for so many beats: the beat itself, or the end of the loops that
+        are in the way."""
+        place = beat
+        for _ in range(10000):
+            blocking = [self.item_end(i) for i in track["items"]
+                        if i["start"] < place + length and self.item_end(i) > place]
+            if not blocking:
+                return place
+            place = max(blocking)
+        return place
+
+    def paste(self, loop, beat, track_index, times=1, new_track=False):
         """Puts the loop at the beat, "times" times one after another, on
-        the track the person is on if it has the same sound and room there;
-        otherwise on another such track with room, or on a new track.
-        Returns (index of the track it went on, words to say)."""
+        the track the person is on if that track can play it. Where that
+        track already has a loop, the paste goes on after it, so pasting
+        again and again carries the track on. Otherwise (another sound) it
+        goes on another track with that sound and room, or on a new track;
+        with new_track always on a new track. Returns (index of the track
+        it went on, words to say)."""
         times = max(1, min(64, int(times)))
         loop = song_copy(loop)
         if is_audio(loop) and not loop.get("stretch", True):
@@ -226,15 +242,29 @@ class Song:
         if beat + total > MAX_BARS * BEATS_PER_BAR:
             return track_index, f"That would go past bar {MAX_BARS}, the end."
         what = loop["name"] + ("" if times == 1 else f" {times} times")
+        here = self.tracks[track_index] if 0 <= track_index < len(self.tracks) else None
+        note = ""
+        if here is not None and not new_track and self.takes(here, loop):
+            # On the track the person is on; where it is taken, after
+            # what is there.
+            start = self.first_room(here, beat, total)
+            if start + total > MAX_BARS * BEATS_PER_BAR:
+                return track_index, f"That would go past bar {MAX_BARS}, the end."
+            if start != beat:
+                before = self.item_at(here, start - 0.001)
+                note = f", after {before['loop']['name']}" if before else ""
+            beat = start
         where = bars_words(beat, beat + total)
         self.change(f"paste {what} at {place_words(beat, False)}")
 
         fits = [i for i, t in enumerate(self.tracks)
                 if t["sound"] == loop["sound"] and self.is_free(t, beat, total)]
-        here = self.tracks[track_index] if 0 <= track_index < len(self.tracks) else None
-        note = ""
-        if track_index in fits or (here is not None and self.takes(here, loop) and self.is_free(here, beat, total)):
+        if here is not None and not new_track and self.takes(here, loop):
             index = track_index
+        elif new_track:
+            self.new_track(loop["sound"])
+            index = len(self.tracks) - 1
+            note = ", a new track"
         else:
             if fits:
                 index = fits[0]
@@ -243,8 +273,7 @@ class Song:
                 index = len(self.tracks) - 1
                 note = ", a new track"
             if here is not None:
-                why = "has another sound" if not self.takes(here, loop) else "already has a loop there"
-                note += f", because {here['name']} {why}"
+                note += f", because {here['name']} has another sound"
         track = self.tracks[index]
         for n in range(times):
             item = {"start": beat + n * length, "loop": copy.deepcopy(loop)}

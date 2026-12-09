@@ -1091,6 +1091,23 @@ class Job:
         return self.thread is not None and self.thread.is_alive()
 
     def run(self):
+        # Only one Sona Studio window gets the library at a time: two would
+        # write into the same file and spoil it.
+        import fcntl
+        try:
+            os.makedirs(self.folder or download_dir(), exist_ok=True)
+            self._lock = open(os.path.join(self.folder or download_dir(), "lock"), "w")
+            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.say("The loop library is already being got by another Sona Studio window. It goes on there.")
+            self.done(False)
+            return
+        try:
+            self._run_locked()
+        finally:
+            self._lock.close()        # (which lets go of the lock)
+
+    def _run_locked(self):
         ok = False
         try:
             ok = self._run()
