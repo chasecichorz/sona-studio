@@ -46,6 +46,10 @@ Keys:
                         list to read, hear and change
     Control+C           copy the loop or part at the playhead on this track
     Control+Up, Control+Down  this track louder, quieter (a decibel a press)
+    Alt+Left, Alt+Right this track a step to the left, to the right: a little
+                        left, left, hard left (with Shift: a finer step,
+                        said as a number)
+    Alt+Down            this track back in the centre
     Shift+Up, Shift+Down  this track an octave higher, lower: its loops, its
                         parts and what you play on it (not a drum track)
     O                   another sound for this track: Sona Studio's own,
@@ -57,11 +61,24 @@ Keys:
     L                   loop on or off: the bars marked with [ and ], or
                         the whole song when none are marked
     Shift+L             forget the marked bars
+    H, Shift+H          the next section of the song, the one before
 
   Anywhere
-    Control+V           paste the copied loop at the playhead
+    Control+V           paste the copied loop at the playhead, on the track
+                        you are on when it can play it (after what is
+                        there already); else on a track with its own sound
     Control+Shift+V     paste it a number of times, one after another
+    Control+T           paste it on a new track, with its own sound
     Control+G           go to a bar
+    Control+I           insert empty bars at the playhead: from there on the
+                        whole song moves later, to make room for a new part
+    Control+D           delete bars at the playhead, on every track
+    Control+B           copy bars of the whole song, from the playhead
+    Control+Shift+B     paste the copied bars at the playhead, making room
+    Control+H           name the section that starts at this bar: Verse,
+                        Chorus. It is said when the playhead comes into it
+    Control+Shift+H     the sections of the song, as a list
+    F10                 the Song menu: bars and sections
     Space               play from the playhead, or stop
     W                   what is at the playhead, on every track
     T                   tempo, key and where the playhead is
@@ -108,7 +125,8 @@ track in Song. F1 in each of them says its keys.
         are kept with the song.
     E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
         settings, B switches it off or on, Alt+Up and Alt+Down move it
-        earlier or later, Delete takes it away.
+        earlier or later, Delete takes it away. Auto pan is one of them:
+        it moves the sound left and right by itself, in time with the song.
 While Play notes is on, the letters play notes, E, O and P among them:
 open Sounds, Settings and Effects from the track's menu then (Enter or
 the Menu key), or turn Play notes off with N first.
@@ -242,6 +260,7 @@ def run_gui():
     from sonastudio import ui_plugins      # the Sounds, Settings and Effects windows
     from sonastudio import ui_guard        # starting the engine, and again when a plugin crashed
     from sonastudio import ui_windows      # the Windows plugins window
+    from sonastudio import ui_arrange      # pan, bars and sections
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
     from sonastudio import ui_midifile     # MIDI files: import, open, export
 
@@ -397,6 +416,7 @@ def run_gui():
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
+            self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
@@ -551,6 +571,8 @@ def run_gui():
                 words += f"Playing, {place_words(self.play_beat, False)}. "
             else:
                 words += f"Playhead at {place_words(self.playhead, False)}. "
+            if not self.midi.recording:
+                words += self.arrange.where_words(self.play_beat if self.playing else self.playhead)   # the section
             words += f"{song.tempo} beats a minute, {song.key_words()}."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
@@ -1049,10 +1071,12 @@ def run_gui():
             end = MAX_BARS * BEATS_PER_BAR - 1
             beat = max(0.0, min(float(end), beat))
             edge = beat == self.playhead
+            came_from = self.playhead
             self.playhead = beat
             self.refresh_tracks()
             if words is None:
                 words = place_words(beat)
+                words += self.arrange.entering(came_from, beat)     # ", Chorus": it came into a section
                 track = self.current_track()
                 item = self.song.item_at(track, beat) if track else None
                 if item:
@@ -1072,7 +1096,7 @@ def run_gui():
                                            new_track=new_track)
             words = recordings.pasted(self.song, index, words, self.clipboard)   # (a new track for a recording)
             self.select_track(index)
-            self.changed(words)
+            self.changed(self.arrange.pasted(words))
 
         def paste_many(self):
             if self.clipboard is None:
@@ -1111,6 +1135,7 @@ def run_gui():
             words = self.song.redo() if redo else self.song.undo()
             self.volume_changed()
             self.changed(words)
+            self.arrange.after_undo()       # bars that were inserted or deleted: the marked bars follow
 
         # ----- volume, the click, and too loud -----
         def volume_changed(self):
@@ -1295,6 +1320,7 @@ def run_gui():
             self.engine.send("play", self.on_play_state, loop=loop, **{"from": start})
             self.playing = True
             self.play_beat = start
+            self.arrange.play_started(start)
             if not self.poll_timer:
                 self.poll_timer = GLib.timeout_add(250, self.poll)
 
@@ -1348,6 +1374,7 @@ def run_gui():
                 return
             self.update_status()
             self.check_loudness(msg.get("peak_db"))
+            self.arrange.playing(self.play_beat)        # a section is said as it begins
             if not self.loop_on and self.play_beat >= self.song.end() + BEATS_PER_BAR / 2:
                 self.say_too_loud()
                 self.stop()
@@ -1494,6 +1521,7 @@ def run_gui():
             self.stop_audition()
             self.song = song
             self.playhead, self.track_index, self.loop_on, self.loop_range = 0.0, 0, False, None
+            self.arrange.song_changed()
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
                          f"{song.end() // BEATS_PER_BAR:.0f} bars, {song.tempo} beats a minute, {song.key_words()}.")
@@ -1517,6 +1545,7 @@ def run_gui():
             self.stop_audition()
             self.song = Song()
             self.playhead, self.track_index, self.loop_on, self.loop_range = 0.0, 0, False, None
+            self.arrange.song_changed()
             self.changed("A new, empty song.")
 
         def export(self):
@@ -1602,6 +1631,9 @@ def run_gui():
             key = Gdk.keyval_name(event.keyval)
             ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
             alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+            # Pan (Alt and the arrows) and the sections (H): ui_arrange.py.
+            if self.arrange.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
+                return True
             if alt:
                 return False
             if key in ("Left", "Right"):
@@ -1693,6 +1725,9 @@ def run_gui():
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
                 return cycle_focus(self, self.stops, event)
+            # Bars, sections, paste on a new track, the Song menu: ui_arrange.py.
+            if self.arrange.window_key(key, lower, ctrl, shift, alt, typing):
+                return True
             if alt:
                 return False
             if ctrl:

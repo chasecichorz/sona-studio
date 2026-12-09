@@ -57,6 +57,12 @@ Build and try it with:
     program's command, Sona Studio's own Wine folder, adding and removing
     a plugin, the words. No window. `ui_windows.py` is the Windows
     plugins window.
+  - `pan.py`: a track's place between left and right, in words, with
+    undo. No window.
+  - `bars.py`: insert, delete, copy and paste bars of the whole song;
+    pieces of loops; the names of a song's sections. No window.
+  - `ui_arrange.py`: the window's side of those two: the keys, the
+    questions, the Song menu (F10) and the list of sections.
   - `octave.py`: a track's octave (below). No window.
   - `controls.py`: the knobs and buttons of a MIDI controller that were
     given a job (below): what the song keeps, the program's own buttons
@@ -81,8 +87,9 @@ Build and try it with:
   rendering and the commands; `plugins.h` (which it includes) is looking
   for plugins, instruments, effects, their settings and their state;
   `midi.h` (which it includes too) is MIDI keyboards, playing a track
-  live and recording; `controls.h` is the knobs and buttons of a MIDI
-  controller that were given a job; `audioin.h` is recording from a
+  live and recording; `pan.h` is a track's place between left and right
+  and the Auto pan effect; `controls.h` is the knobs and buttons of a
+  MIDI controller that were given a job; `audioin.h` is recording from a
   microphone; `guard.h` is what makes a plugin that crashes say its
   name.
 
@@ -194,7 +201,10 @@ after the track's instrument, or in the master's plugin list, matches them
 by `uid` and only touches what changed, so a song goes on playing. "Off"
 is Tracktion's bypass. The built-in ones are Tracktion's reverb, delay,
 4-band equaliser, compressor, chorus, phaser and low-pass filter, under
-plain names (`sounds.BUILTIN_EFFECTS`).
+plain names (`sounds.BUILTIN_EFFECTS`), and Sona Studio's own Auto pan
+("Pan, and Auto pan" below). When the engine ends, the whole song's
+effects are let go before the song is (kept until after it, the engine
+ended with "double free or corruption").
 
 **With MIDI and recording** (`midi.h`, `ui_midi.py`). Live notes go into
 the track in front of its plugins, so they pass the `ProgramSender` and
@@ -417,6 +427,124 @@ plugin's own threads and what a plugin does when it is destroyed are not
 marked, so a crash there stops the engine without a name: it is started
 again once all the same. (Except while a plugin is being loaded: then a
 crash on any thread is put down to that plugin, `guard::loading`.)
+
+## Pan, and Auto pan
+
+A track has `"pan"`: a whole number from -100 (hard left) to 100 (hard
+right), written in the song file only when it is not 0, the centre. Seven
+places have names (`pan.PLACES`: hard left -100, left -60, a little left
+-30, centre, and the same on the right), and Alt+Left and Alt+Right go
+from one to the next; with Shift the step is 5 and the place is said as a
+number ("45 percent left"). Steps on one track, one after another, are
+one thing to undo: they use the same note of a run that the volume keys
+use (`Song.volume_run`, with `("pan", track id)` as whose it is). The
+whole song has no pan.
+
+In the engine a track gets `pan::TrackPan` (`pan.h`), a small plugin of
+ours, the first time it is given a `"pan"` that is not 0 (-1 to 1 in the
+protocol). It is put in front of the track's own volume plugin, so after
+the instrument and every effect: an echo moves with its track. A track
+that was never moved has no such plugin, and in the centre the plugin
+does nothing to the sound (the test compares two sound files sample for
+sample), so songs made before sound exactly as they did. Tracktion's own
+volume plugin can pan too and is not used for it: with its plain rule a
+sound gets louder as it is moved (the near side comes up 6 dB), and its
+other rules make everything in the centre quieter. `pan::gainsFor` keeps
+a sound as loud as a whole: left is the square root of 2 times the
+cosine, right times the sine, of an angle that goes from 0 (hard left) to
+a quarter turn (hard right), so the centre is 1 and 1 and the near side
+is 3 dB up when hard over. Changes are spread over 20 ms. Made while the
+song plays, the plugin starts in the centre and glides to its place.
+
+Auto pan is `pan::AutoPan`, offered with Tracktion's own effects (type
+`autopan` in `sounds.BUILTIN_EFFECTS` and in the engine's `builtin`
+list). Its place is -width times the sine of the place in the song: one
+sweep (left, centre, right, centre) takes "How fast" beats (16, 8, 4, 2,
+1 or half a beat, said as "once every 4 bars" to "twice a beat"), begins
+at the start of the song and so always falls on the same beats, playing
+or in a sound file. The song has one tempo, which the engine notes
+whenever `song` gives it (`pan::songBpm`). While nothing plays it goes on
+by itself at that speed. Its two settings are Tracktion parameters, so
+the Settings window, typed values ("twice a bar", "50"), Backspace and
+the state kept in the song (`t1:` and XML) work as for Tracktion's own.
+
+## Pasting on the track you are on
+
+`Song.takes(track, loop)`: a track takes a loop of its own family
+(`sounds.family`: notes, drums, or recorded sound). So any loop of notes
+goes on any track of notes and is played by that track's sound or
+instrument, with the notes it has (a bass line stays down where a bass
+plays); a drum loop goes on any drum track; a recorded loop on any track
+of recorded loops. `Song.paste` puts a loop the track takes on that track
+(after what is there, `first_room`); one it does not take goes on the
+first track with the loop's own sound that has room there, else on a new
+track, and the words end with why (`Song.why_not`). Every answer still
+begins "Pasted NAME on TRACK" (other code reads that). With `new_track`
+(Control+T, the track's menu) it is always a new track with the loop's
+own sound.
+
+## Bars and sections
+
+All of it works in whole bars, from the first beat of the bar the
+playhead is in (`bars.py`).
+
+**A piece of a loop** (`bars.piece(loop, a, b, tempo)`) is a loop of its
+own, so everything that handles loops handles it, an older Sona Studio
+too. A piece of a loop written as notes (or of a part) has the notes that
+begin in it, moved to count from its start; a note held across the cut
+ends at it and is not struck again after it. When a piece is not a whole
+number of bars it has `"beats"` besides `"bars"` (`loop_beats` already
+looked at `"beats"` first). A piece of a recorded loop keeps its file and
+has `"cut"`: `{"round": 8, "from": 4}` for a loop that follows the tempo
+(8 beats once round, this piece begins 4 beats in), or `{"from_seconds":
+1.5, "end": true}` for a sound played as it is (it begins 1.5 seconds
+into the sound, and is cut off where its own `"seconds"` are over). Its
+`"beats"` are its length in the song, as for every recorded loop.
+`bars.engine_clip`, called last in `Song.engine_clip`, turns that into
+what the engine is given (below). A sound file may begin a moment before
+its place in the song (a loop's `"lead"`, in seconds): a piece cut from
+further in counts it and has none of it.
+
+**Insert bars** (`bars.insert`): on every track, a loop that ends by the
+bar stays, one that starts at or after it moves later, and one across it
+becomes two pieces, the second moved with the rest. So what is heard is
+what was heard, with every note at or after the bar exactly so many bars
+later (the model test compares every note), and nothing twice. Refused,
+with words, when nothing is at or after the bar, or the song would pass
+the last bar there is.
+
+**Delete bars** (`bars.delete`): loops inside go, loops after move
+earlier, loops partly inside lose that part. No more bars are taken than
+the song has. Two pieces of one recorded loop that end up one after the
+other, the second going on in the sound where the first stops, become one
+piece again, and the loop itself when nothing is missing (`_joined`), so
+bars inserted and deleted again leave a recorded loop as it was. Pieces
+of loops written as notes stay pieces: they sound the same.
+
+**Copy bars, paste bars** (`copy_bars`, `paste_bars`): what is copied is
+`{"beats", "bars", "from_bar", "tracks": [{"id", "name", "sound",
+"settings", "items"}], "sections"}`, kept by the window (not the system's
+clipboard, and not the copied loop). Pasting makes room as Insert bars
+does and puts each track's loops on the track they came from, found by
+its id; a track that is gone is made again with what it had (`settings`:
+volume, pan, instrument, effects with new numbers).
+
+**Sections**: `song.sections`, a list of `{"beat", "name"}` in order,
+each at the first beat of a bar; a section runs to the next one or to the
+end of the song. They are in the snapshots, so they are undone with
+everything else. They move with inserted and deleted bars; a name inside
+deleted bars goes with them, unless its section runs on past them (then
+the name is where what is left of it begins); bars pasted with names into
+the middle of a section put that section's name again after them. The
+window says a name when the playhead comes into a section
+(`bars.entered`), also while the song plays (not while recording).
+
+**What the window keeps.** The bars marked with [ and ] are the window's,
+not the song's, and are not undone. So each of these changes notes how
+places moved, `song.moved = ("insert" or "delete", beat, beats)`, and
+keeps it with the undo entry; `Song.undo` and `Song.redo` set it for the
+way they go (`bars.carry`), and the window moves its marks by it
+(`ArrangeUI.follow`).
 
 ## A track's octave
 
@@ -891,6 +1019,17 @@ loops (where each starts, in beats, and
 a copy of the loop's notes, so a song sounds the same when the loops that
 come with Sona Studio change).
 
+A track that is not in the centre has `"pan"` (-100 to 100). A song with
+named sections has `"sections"`: `[{"bar": 17, "name": "Chorus"}]`. A
+piece of a loop that was cut by inserting or deleting bars is a loop like
+any other; a piece of a recorded loop has `"cut"`, and a piece of notes
+that is not whole bars has `"beats"` (all under "Bars and sections"
+above). Each of these is only written when it is there, so other songs
+are the same files as before. An older Sona Studio opens such a song:
+tracks are in the centre, there are no section names, pieces of notes
+play right, and a piece of a recorded loop plays the start of its loop
+instead of its own part of it.
+
 A track that was moved an octave or more has `"octave"` (-3 to 3; see "A
 track's octave"). It is only written when it is not 0, so other songs are
 the same files as before; an older Sona Studio does not know it and plays
@@ -973,9 +1112,10 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   never given), `effects` (the whole song's; they stay as they are when it
   is left out), and `tracks`, each `{"id", "sound", "gain_db", "audible",
   "effects", "transpose", "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
-  clip's start), "length", "velocity"}]}]}`. `transpose` (semitones, 0
-  when left out) moves the notes played live on the track, not its clips:
-  their notes come moved already. A sound is
+  clip's start), "length", "velocity"}]}]}`, and `"pan"` (-1 hard left to
+  1 hard right) when the track is not in the centre. `transpose`
+  (semitones, 0 when left out) moves the notes played live on the track,
+  not its clips: their notes come moved already. A sound is
   `{"kind": "plugin", "plugin": "Surge XT", "patch": "/path.fxp"}`,
   `{"kind": "sampler", "samples": [{"path", "note", "gain_db"}]}`,
   `{"kind": "synth"}` (Tracktion's own, when Surge XT is missing) or
@@ -983,7 +1123,12 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   recorded loop is `{"start", "length", "name", "audio": {"file" (full
   path), "bpm" (its own tempo), "beats" (one time round, at that tempo),
   "stretch" (follow the song's tempo and go round; false: play once, as
-  it is), "semitones", "gain_db"}}`. A loop that must be stretched or
+  it is), "semitones", "gain_db"}}`. For a piece of a loop that was cut
+  (`bars.py`), `audio` also has `"offset"` (seconds into the sound where
+  the clip begins: into one time round the loop, at the song's tempo, for
+  a loop that goes round; into the file for a sound played once) and
+  `"fade_in"` or `"fade_out"` (true: it comes in, or goes out, over 4 ms,
+  so that a cut does not click). A loop that must be stretched or
   moved in key is stretched once, for the song's tempo, with Signalsmith
   Stretch's exact mode (the whole loop at once, with its end before it and
   its start after it, so every beat is on time to the sample and it joins
@@ -1139,7 +1284,8 @@ with a block of sound while playing (exit code 75).
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
-loud it was (`null_peak`). The tests use it. It has no sound inputs,
+loud it was (`null_peak`, and each side on its own: `null_left` and
+`null_right`). The tests use it. It has no sound inputs,
 unless `SONA_STUDIO_TEST_INPUT` is set: then there are made-up ones, timed
 against the stand-in device's own clock (`TestInputs` in `audioin.h`):
 `test:clicks` (someone who claps at the very moment each click is heard),
@@ -1266,6 +1412,23 @@ before the start of the song; and the recorded part played back and
 exported. No MIDI device is needed or used, and the check runs where
 there is no sound hardware at all.
 
+Pan, pasting, bars and sections (`arrange_model_tests`,
+`arrange_engine_tests`): in `--model`, the words for a track's place,
+runs of presses and undo, the song file; every kind of loop pasted on
+every kind of track; pieces of every kind of loop; bars inserted, deleted,
+copied and pasted, where every note of the song is compared with where it
+was; sections. With the engine: a steady tone on a track moved to five
+places, each side measured against `pan::gainsFor` and the two together
+against the centre, hard left silent on the right, back in the centre the
+same file sample for sample; a drum track with an echo hard right; a
+track moved while the song plays, heard on the stand-in device, each side
+on its own; Auto pan measured every twentieth of a second against where
+it should be, at two tempos and two speeds, from a saved song, switched
+off, and on the whole song; bars inserted into a drum track (the rest
+compared sample by sample), into a recorded loop that follows the tempo
+(a click every beat and a half, so a piece that began at the wrong place
+in the loop would show), at another tempo, copied and pasted, deleted
+again, and into a sound played as it is.
 A track's octave (`octave_model_tests`, `octave_engine_tests`): in
 `--model`, the words, the limits, undo, the song file, drum tracks and
 tracks of recorded sound, and a recording that lands on another track.

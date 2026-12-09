@@ -219,6 +219,16 @@ struct NullAudio
             if (level > peak.load())
                 peak = level;
 
+            // Each side on its own too (pan.h: the tests hear a track move).
+            const auto levelLeft = buffer.getMagnitude (0, 0, blockSize);
+            const auto levelRight = buffer.getMagnitude (1, 0, blockSize);
+
+            if (levelLeft > peakLeft.load())
+                peakLeft = levelLeft;
+
+            if (levelRight > peakRight.load())
+                peakRight = levelRight;
+
             samples += blockSize;
             next += std::chrono::duration_cast<std::chrono::steady_clock::duration> (blockTime);
             std::this_thread::sleep_until (next);
@@ -232,6 +242,7 @@ struct NullAudio
     std::atomic<BlockTap*> tap { nullptr };     // told about every block (midi.h)
     std::atomic<TestInputs*> input { nullptr }; // the tests' made-up microphones (audioin.h)
     std::atomic<float> peak { 0.0f };
+    std::atomic<float> peakLeft { 0.0f }, peakRight { 0.0f };
     std::atomic<std::int64_t> samples { 0 };
     std::thread thread;
 };
@@ -295,6 +306,8 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 //==============================================================================
 // A plugin that crashes says its name before the engine goes.
 #include "guard.h"
+// A track's place between left and right, and the Auto pan effect.
+#include "pan.h"
 
 //==============================================================================
 // Instruments, effects and their settings.
@@ -342,6 +355,7 @@ public:
         edit->clickTrackEmphasiseBars = true;
         edit->clickTrackGain = clickGain;
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
+        pan::registerTypes (engine);                              // pan.h
 
         midi = std::make_unique<MidiRig> (engine, *edit, nullAudio != nullptr,
             [this] (const juce::String& id) -> te::AudioTrack*
@@ -407,6 +421,10 @@ public:
         midi.reset();
         controls.reset();
         slots.clear();
+        // The effects of the whole song are let go while the song is still
+        // there. (Kept until after it, the engine ended with "double free
+        // or corruption" when it was closed with such an effect in place.)
+        songEffects.effects.clear();
         plugins.reset();
         edit.reset();
 
@@ -497,6 +515,7 @@ private:
         te::Plugin::Ptr instrument;
         InstrumentState given;      // plugins.h: what the instrument was last given
         EffectChain chain;          // plugins.h: the track's effects
+        te::Plugin::Ptr panner;     // pan.h: there once the track was moved out of the centre
         bool audible = true;
         bool audition = false;
         int transpose = 0;          // semitones live notes are moved by: the track's octave ("transpose")
@@ -1067,6 +1086,13 @@ private:
                              ? te::TimeDuration::fromSeconds (static_cast<double> (a["beats"]) * 60.0 / songBpm)
                              : fileLength;
             clip->setLoopRange ({ te::TimePosition(), te::TimePosition() + cycle });
+
+            // bars.py: a piece of a loop that was cut in two begins
+            // "offset" seconds into one time round the loop.
+            const double into = static_cast<double> (a.getProperty ("offset", 0.0));
+
+            if (into > 0 && cycle.inSeconds() > 0)
+                clip->setOffset (te::TimeDuration::fromSeconds (std::fmod (into, cycle.inSeconds())));
         }
         else
         {
@@ -1075,7 +1101,9 @@ private:
 
             // audioin.h: a recording begins a moment before its place.
             // When that would be before the start of the song, it is
-            // played from "offset" seconds into its file instead.
+            // played from "offset" seconds into its file instead. And
+            // bars.py: a piece of a sound that was cut in two is played
+            // from "offset" seconds into its file.
             const double offset = static_cast<double> (a.getProperty ("offset", 0.0));
 
             if (offset > 0)
@@ -1084,6 +1112,14 @@ private:
                 clip->setPosition (te::ClipPosition { { clipStart, std::min (clipEnd, clipStart + (fileLength - into)) }, into });
             }
         }
+
+        // bars.py: where a sound was cut, it comes in or goes out over a
+        // few thousandths of a second, so that the cut does not click.
+        if (static_cast<bool> (a.getProperty ("fade_in", false)))
+            clip->setFadeIn (te::TimeDuration::fromSeconds (0.004));
+
+        if (static_cast<bool> (a.getProperty ("fade_out", false)))
+            clip->setFadeOut (te::TimeDuration::fromSeconds (0.004));
 
         return clip;
     }
@@ -1266,6 +1302,8 @@ private:
         if (msg.hasProperty ("bpm"))
             edit->tempoSequence.getTempo (0)->setBpm (juce::jlimit (30.0, 300.0, static_cast<double> (msg["bpm"])));
 
+        pan::songBpm = edit->tempoSequence.getTempo (0)->getBpm();     // pan.h: Auto pan keeps time with it
+
         if (msg.hasProperty ("master_db"))
             edit->getMasterVolumePlugin()->setVolumeDb (static_cast<float> (
                 juce::jlimit (-60.0, 6.0, static_cast<double> (msg["master_db"]))));
@@ -1307,6 +1345,8 @@ private:
 
                 plugins->setEffects (slot.track->pluginList, slot.instrument.get(), slot.chain, t["effects"], problems);
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
+                // pan.h: left or right of the centre, -1 to 1 (left out: the centre).
+                pan::setTrackPan (*edit, *slot.track, slot.panner, static_cast<double> (t.getProperty ("pan", 0.0)));
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
                 slot.transpose = juce::jlimit (-48, 48, static_cast<int> (t.getProperty ("transpose", 0)));
                 notes += setClips (slot, t["clips"], problems, inUse);
@@ -1707,6 +1747,8 @@ private:
         if (nullAudio != nullptr)
         {
             reply.set ("null_peak", nullAudio->peak.exchange (0.0f));
+            reply.set ("null_left", nullAudio->peakLeft.exchange (0.0f));
+            reply.set ("null_right", nullAudio->peakRight.exchange (0.0f));
             reply.set ("null_seconds", double (nullAudio->samples.load()) / nullAudio->sampleRate);
         }
 
