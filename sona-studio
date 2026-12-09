@@ -1621,7 +1621,7 @@ def run_gui():
                       file=sys.stderr, flush=True)
             lower = key.lower() if len(key) == 1 else key
             if not alt and self.controls.key_press(key, lower, ctrl, shift, typing):
-                return True             # Control+Shift+M (ui_controls.py)
+                return True             # Control+Shift+M, O and E (ui_controls.py, ui_midifile.py)
             if not alt and self.midi.key_press(key, lower, ctrl, shift, typing):
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
