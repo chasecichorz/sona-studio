@@ -34,10 +34,18 @@ Build and try it with:
   - `library.py`: the loop library of recorded loops (below), the
     person's own loops in Music, Sona Studio, My loops, finding loops,
     and the credits written next to an exported song.
+  - `sounds.py`: another sound for a track (Sona Studio's own, a Surge
+    XT patch, any instrument plugin), effects, and what is said about
+    them; the lists the Sounds window shows; how loud a chosen sound is
+    played. No window. Its functions take the song and return words.
+  - `ui_plugins.py`: the Sounds, Settings and Effects windows and a
+    track's menu (GTK; only lists and keys, the rest is in `sounds.py`).
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
-  prints goes to standard error.
+  prints goes to standard error. `main.cpp` is the song, playing and
+  rendering; `plugins.h` (included by it) is looking for plugins,
+  instruments, effects, their settings and their state.
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.
@@ -50,6 +58,114 @@ the patch file (`.fxp`) as its state. Drums are Tracktion's sampler with
 the drum kit from `drums.py`, on the General MIDI drum notes. Each sound has
 a gain in `loops.py` so they are about as loud as each other, and the
 master is 6 dB down so a whole band does not clip.
+
+## Another sound for a track, settings, effects
+
+**A track's sound.** `track["sound"]` stays what it was (it says which
+loops belong on the track and which octave their notes sit in);
+`track["instrument"]` is what plays instead, when someone chose a sound in
+the Sounds window (O):
+
+    {"kind": "sona", "sound": "warm-pad", "name": "Warm pad"}
+    {"kind": "surge", "patch": "patches_factory/Pads/MKS-70 Warm Pad", "name": ...}
+    {"kind": "plugin", "plugin": KEY, "name": ..., "plugin_name": ...,
+     "program": 3 | "midi_program": 0, "midi_bank": 0}
+
+with `gain_db` (the balance, below) and `state` (once its settings were
+changed). The track takes the sound's name. A plugin is named by a key
+that stays the same when its file moves, which on NixOS is at every
+update: `LV2:` and its URI, or `VST3:Name:` and the number JUCE makes from
+its class id. (JUCE's own identifier has the path in it.)
+
+The Sounds window's kinds (`sounds.kinds`): Sona Studio's own sounds; the
+General MIDI Synth's 128 instruments in their 16 families, as "Real
+instruments", when that plugin (x42-gmsynth) is there: it has no presets,
+its instrument is chosen with a MIDI program change; Surge XT's patches by
+category, the factory's and other people's together (2,900 or so; folders
+that hold no playable sounds are left out), and the person's own from
+Documents, Surge XT, Patches; then each other instrument plugin, whose own
+programs are asked for when its kind is first shown. On a drum track:
+drum kits (Sona Studio's, and the AVL kits, x42-avldrums, which use the
+same General MIDI drum notes), then the other plugins. Search looks in
+every kind. A track of recorded loops has no instrument.
+
+**Hearing and balance.** Up and Down play the sound with the track's own
+notes (the loop at the playhead). First the engine measures it (`measure`:
+a short phrase rendered to a file, 0.6 seconds or so, kept in
+`~/.cache/sona-studio/loudness.json` so each sound is measured once), and
+the window gives it the gain that makes it as loud as the track's own
+sound was, but never so much that its loudest moment goes over full level
+(`sounds.balance`). That gain is kept with the instrument.
+
+**An instrument in the engine.** Tracks are still sent whole after every
+change. What makes a new instrument is only which plugin it is
+(`Plugins::identityOf`); a patch, a program or a state is given to the one
+that is there, and only when it changed. But never on top of something
+given before: then the instrument is made anew first. (Surge XT given a
+second patch came out about 2 dB louder than given that patch alone, and
+a song must sound the same when it is opened again.) Making Surge XT anew
+takes a fraction of a second. Loops and sounds are heard on one track for
+each plugin, not one for each sound, or going through Surge XT's library
+would load it thousands of times; plugins loaded only to be heard go when
+the Sounds window closes (`audition_stop` with `forget`).
+
+A MIDI program is sent by `ProgramSender`, a small plugin of ours placed
+in front of the instrument: it puts the program change (and bank) at the
+head of the notes when playing or rendering starts, after a jump, and
+when the program is set, so it is right in an exported file too.
+
+**Settings** (P; Enter on an effect). The engine lists a plugin's
+parameters (`params`): for VST3 and LV2 the plugin's own (JUCE's, those
+it lets a host automate, without the "MIDI CC" ones and Surge XT's unset
+macros), with the group the plugin puts each in; for Tracktion's own
+effects, Tracktion's. Values are 0 to 1 in the protocol; what is shown and
+said is the plugin's own text for the value, with its unit. A step is 1
+or 10 hundredths, or one place for a setting with places; when the text
+does not change with that (many plugins call a switch a smooth setting),
+the step goes on to where it does, so every press changes something that
+can be heard and read. A typed value is one of the setting's place names,
+a percentage, or a number the plugin reads itself; text with no number in
+it is refused rather than given to the plugin (which would answer 0).
+Surge XT gives 0 as the default of every setting, which is not where they
+start: a plugin whose defaults are all 0 is taken to give none, and
+Backspace then puts a setting back to how it was when the window was
+opened. When a setting changes others (their names or values), the answer
+lists them and the window changes those lines too.
+
+When the window closes after a change, the plugin's whole state is asked
+for (`plugin_state`) and kept in the song (`sounds.keep_state`), as one
+thing to undo: `x1:PROGRAM:BASE64` for a VST3 or LV2 plugin (what the
+plugin itself gives; JUCE's own base 64), `t1:XML` for one of Tracktion's.
+The engine remembers what it handed out or was given (a hash), so sending
+it back in `song` changes nothing, and another state (after undo, or from
+a song file) is given to a new instance.
+
+**Effects** (E, Shift+E): lists on a track (`track["effects"]`) and on the
+song (`song.effects`), each `{"uid", "kind": "builtin" | "plugin", "type"
+or "plugin", "name", "on", "state"}`. The engine keeps them in that order
+after the track's instrument, or in the master's plugin list, matches them
+by `uid` and only touches what changed, so a song goes on playing. "Off"
+is Tracktion's bypass. The built-in ones are Tracktion's reverb, delay,
+4-band equaliser, compressor, chorus, phaser and low-pass filter, under
+plain names (`sounds.BUILTIN_EFFECTS`).
+
+**Looking for plugins.** LV2 plugins are described by text files and are
+read in the engine, all of them each time. VST3 plugins must be loaded to
+be asked what they are, which is done in a second process: the engine's
+own program, started again by Tracktion's scanner
+(`PluginManager::startChildProcessPluginScan` in `main()`), from a thread
+of the engine, one plugin at a time. A plugin that crashes takes only that
+process with it; one that does not answer within 40 seconds
+(`SONA_STUDIO_SCAN_TIMEOUT`) has it stopped. Both are noted (JUCE's
+blacklist, kept with the list in `~/.config/SonaStudio`) and not tried
+again until `scan` is given `fresh`. VST3 plugins whose files are gone
+from every folder (after an update, on NixOS) leave the list. The window
+asks for a scan with F5 in the Sounds and Effects windows; the engine
+also looks once by itself when a song first needs a plugin and none is
+known. A plugin that is not there, or does not load, is said once when
+the song is sent (not at every change), the rest plays, and it is tried
+again after the next scan. A plugin that crashes while it plays still
+takes the engine with it: only looking at plugins is safe from that.
 
 ## Volume, the click, too loud
 
@@ -135,6 +251,15 @@ loops (where each starts, in beats, and
 a copy of the loop's notes, so a song sounds the same when the loops that
 come with Sona Studio change).
 
+A track that was given another sound has `"instrument"`, and a track or
+the song with effects has `"effects"` (both as in "Another sound for a
+track, settings, effects" above; effects are written without their
+`uid`, which is given anew when the song is opened). They are only written
+when there are any, so a song without them is the same file as before,
+and an older Sona Studio, which does not know them, opens the song with
+each track's own sound and no effects. A plugin's state can be long
+(Surge XT's is about 90,000 letters).
+
 A recorded loop is kept as a copy of its index entry with `"kind":
 "audio"`, `"source"` (`"library"` or `"mine"`), and `"file"` relative to
 the library folder or to My loops, with its tempo, length in beats, key and
@@ -154,14 +279,22 @@ answer has "ok": true, or "ok": false and an "error" in plain words.
 Places are beats from the start (beat 0 is bar 1; four beats a bar).
 
 - `hello`: the versions, and the sound device in use.
-- `scan` (`fresh`: true forgets what was found before): looks for VST3 and
-  LV2 instruments; answers with `instruments`. Looks in the usual places,
-  VST3_PATH, LV2_PATH, and lib/vst3 and lib/lv2 under every folder in
+- `scan` (`fresh`: true forgets what was found, and what failed, before):
+  looks for VST3 and LV2 plugins; answers with `instruments` and `effects`
+  (each `{"key", "name", "maker", "format", "category", "instrument",
+  "id"}`), `failed` (names of those that crashed or did not answer) and
+  `new` (what was not known before). With `background`: true it answers at
+  once (`scanning`: true) and sends `{"event": "scanned", ...}` with the
+  same lists when it is done. Looks in the usual places, VST3_PATH,
+  LV2_PATH, and lib/vst3 and lib/lv2 under every folder in
   SONA_STUDIO_PLUGIN_PATH, ~/.nix-profile, /etc/profiles/per-user/USER and
   /run/current-system/sw. `instruments`: what the last scan found.
+  `plugins`: the same lists without looking again, and `builtin`
+  (Tracktion's effects, by type).
 - `song`: `bpm`, `master_db` (the level of everything together; -6 when
-  never given), and `tracks`, each `{"id", "sound", "gain_db", "audible",
-  "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
+  never given), `effects` (the whole song's; they stay as they are when it
+  is left out), and `tracks`, each `{"id", "sound", "gain_db", "audible",
+  "effects", "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
   clip's start), "length", "velocity"}]}]}`. A sound is
   `{"kind": "plugin", "plugin": "Surge XT", "patch": "/path.fxp"}`,
   `{"kind": "sampler", "samples": [{"path", "note", "gain_db"}]}`,
@@ -187,6 +320,29 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   round and round, at the song's tempo. For a recorded loop, `sound` is
   `{"kind": "audio"}` and `audio` and `name` are as in a clip; a missing
   file is an error. `audition_stop`.
+  A plugin sound may also have `"program"` (one of the plugin's own),
+  `"midi_program"` and `"midi_bank"` (sent to it as MIDI), and `"state"`
+  (which then counts instead of patch and program); `"plugin"` is a key or
+  a name. An effect is `{"uid", "kind": "builtin", "type"}` or `{"uid",
+  "kind": "plugin", "plugin"}`, with `"on"` and `"state"`.
+- `audition_stop` with `forget`: true also lets go of the instruments that
+  were only loaded to be heard (not Surge XT and the drum kit).
+- `measure` `sound` `notes` `length`: the sound alone, rendered with no
+  effects and before the song's volume; answers `rms_db` (while the notes
+  last) and `peak_db`. Stops what is playing.
+- The plugin a command means: `{"track": ID}` that track's instrument,
+  `{"track": ID, "effect": UID}` one of its effects, `{"effect": UID}` one
+  of the whole song's, `{"sound": {...}}` the instrument a sound is heard
+  with (loaded if it is not).
+  - `programs`: the plugin's own programs, `[{"n", "name"}]`, if it has
+    more than one.
+  - `params`: `[{"n", "name", "group", "text", "value", "default" (-1: the
+    plugin does not say), "steps" (0: it moves smoothly)}]`.
+  - `param` `n` and one of `value` (0 to 1), `text` (typed), `step` (1,
+    -1, 10, -10), `to` ("lowest", "highest", "default"): answers `text`,
+    `value`, `changed`, `understood` (false: the text was not), `no_default`
+    and `others` (settings whose name or text changed with it).
+  - `plugin_state`: `state`, for the song.
 - `play` `from` (a beat) `loop` ([start, end] or null); `stop`; `state`
   (playing, beat, bar, seconds, `click`, `peak_db`: the loudest the song
   got since `state` was last asked, -100 for nothing, above 0 too loud;
@@ -225,6 +381,26 @@ under the same name; the click (heard when on, not when off, not with a
 loop heard on its own, not in a sound file); and a song that is too loud,
 told apart while it plays and in its sound file. `--demo FOLDER` leaves a 16-bar example song
 made by pasting loops.
+
+Sounds, settings and effects: `--model` tries the lists the Sounds window
+shows, the words, undo and the song file. With the engine: a track given
+a Surge XT patch is another sound (brighter or duller, or ringing on
+where the other dies away) and within a few decibels of the one before;
+undo gives the first sound back exactly; a setting changes the sound file,
+comes back from a saved song given to new instruments, and goes with
+undo; an echo rings on after the notes, not when switched off or with its
+mix at the lowest, and comes back from a saved song; a low-pass filter on
+the whole song dulls the exported file; an instrument and an effect that
+are not on the computer are said once and the rest plays. With `--plugins
+A:B:C` (packages with `lib/vst3` or `lib/lv2`; the flake check gives
+x42-gmsynth, x42-avldrums, mda_lv2 and dexed, which are there for the test
+only): the General MIDI Synth's piano dies away and its church organ does
+not, also after the instrument was made anew; a drum track with an AVL
+kit; two of Dexed's own programs are two sounds; an LV2 effect. With `cc`
+on the PATH two made-up VST3 plugins are built, one that aborts when it is
+loaded and one that never returns: a second engine must name both, go on
+playing a song meanwhile and answer within a second, and not try them
+again.
 
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,

@@ -1006,6 +1006,10 @@ def open_sounds(win):
     win.stop_audition()
 
     def show(found):
+        if sounds.family(track["sound"]) == "drums" \
+                and sum(len(k["sounds"]) for k in sounds.kinds(track["sound"], found.get("instruments", []), win.patches)) < 2:
+            win.say("Sona Studio's drum kit is the only drum kit on this computer.")
+            return
         dialog = SoundsDialog(win, index, found.get("instruments", []))
         hint = "" if win.sounds_once else " Up and Down hear each sound with this track's notes. Enter takes one, Escape leaves the track as it was."
         win.sounds_once = True
@@ -1014,7 +1018,8 @@ def open_sounds(win):
         win.say(f"Sounds for {track['name']}.{hint}", log=False)
         answer = run(win, dialog)
         if win.engine is not None:
-            win.engine.send("audition_stop")
+            # (and the instruments that were only loaded to be heard go)
+            win.engine.send("audition_stop", forget=True)
         if answer == Gtk.ResponseType.OK and index < len(win.song.tracks) and win.song.tracks[index] is track:
             win.volume_changed()
             win.changed(sounds.set_instrument(win.song, index, dialog.taken))

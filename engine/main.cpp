@@ -350,7 +350,7 @@ public:
         if (cmd == "plugin_state")   return pluginState (msg);
         if (cmd == "song")           return song (msg);
         if (cmd == "audition")       return audition (msg);
-        if (cmd == "audition_stop")  return auditionStop();
+        if (cmd == "audition_stop")  return auditionStop (msg);
         if (cmd == "play")           return play (msg);
         if (cmd == "stop")           return stop();
         if (cmd == "click")          return click (msg);
@@ -1280,7 +1280,11 @@ private:
         return state();
     }
 
-    juce::var auditionStop()
+    /* Stops the loop or sound being heard. With "forget": true (the Sounds
+       window, when it closes) the instruments that were only loaded to be
+       heard go too; Surge XT and the drum kit stay, so moving through the
+       loops stays quick. */
+    juce::var auditionStop (const juce::var& msg = {})
     {
         auto& transport = edit->getTransport();
 
@@ -1292,6 +1296,27 @@ private:
                 clearSlot (slot);
 
         auditioning = {};
+
+        if (static_cast<bool> (msg.getProperty ("forget", false)))
+        {
+            for (auto it = slots.begin(); it != slots.end();)
+            {
+                auto& slot = it->second;
+
+                if (slot.audition && slot.soundKey != "plugin|Surge XT" && ! slot.soundKey.startsWith ("sampler|")
+                     && slot.soundKey != "audio")
+                {
+                    plugins->removeInstrument (slot.instrument, slot.given);
+                    edit->deleteTrack (slot.track.get());
+                    it = slots.erase (it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+        }
+
         applyMutes();
         return state();
     }

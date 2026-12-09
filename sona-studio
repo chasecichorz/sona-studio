@@ -68,6 +68,19 @@ makes a loop follow the song's tempo.
 Exporting a song that uses recorded loops also writes NAME credits.txt:
 loops under CC BY must be credited when the song is shared.
 
+Sounds, settings and effects, each in a window of its own, opened from a
+track in Song. F1 in each of them says its keys.
+    O   Sounds. Tab moves between Kinds of sound, Search and Sounds. Up and
+        Down hear each sound with the track's own notes, Enter takes it,
+        Escape leaves the track as it was. F5 looks for new plugins.
+    P   Settings of the track's sound, each as "Name: value". Left and
+        Right change it, Page Down and Page Up more, Home and End go to the
+        lowest and the highest, Enter types a value, Backspace puts it
+        back. Escape closes; the settings are kept with the song.
+    E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
+        settings, B switches it off or on, Alt+Up and Alt+Down move it
+        earlier or later, Delete takes it away.
+
 When the song gets too loud while it plays, so that the sound distorts,
 Sona Studio says so once, a moment later, with the bar and by how much.
 Turn the whole song or a track down; it speaks again only if it is still
