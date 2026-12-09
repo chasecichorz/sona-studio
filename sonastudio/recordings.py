@@ -428,6 +428,8 @@ def outcome(answer, bar):
                      "and record it again.")
     elif kind == "quiet":
         notes.append("It came in quiet. Control+Shift+R checks the level.")
+    if answer.get("stopped"):
+        notes.append(f"The recording ends early. {str(answer['stopped']).rstrip('.')}. What came before is kept.")
     gaps = int(answer.get("gaps") or 0)
     lost = float(answer.get("lost") or 0)
     if gaps or lost > 0.01:

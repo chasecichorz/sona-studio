@@ -1900,6 +1900,11 @@ int main (int argc, char* argv[])
     answerFd = dup (STDOUT_FILENO);
     dup2 (STDERR_FILENO, STDOUT_FILENO);
 
+    // audioin.h (AlsaInput::open) gives this variable another value for a
+    // moment while it opens a microphone. It is made here, before any
+    // thread runs, so that doing so later only swaps its value.
+    setenv ("PIPEWIRE_ALSA", "", 0);
+
     // With no display named, JUCE would try display :0 by itself. The
     // engine has no window, so it is given a display that is not there.
     if (juce::SystemStats::getEnvironmentVariable ("DISPLAY", {}).isEmpty())

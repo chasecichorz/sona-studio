@@ -105,8 +105,28 @@ public:
             device = "pipewire:NODE='" + id + "'";
         }
 
+        // An input that was chosen by name must be that one or none: when
+        // it is not there (or is unplugged later), PipeWire would give the
+        // stream the computer's own microphone instead, and say nothing.
+        // Two properties tell it not to ("dont-fallback", and "dont-move",
+        // without which the first makes it refuse the computer's own
+        // microphone when that is the one named). PipeWire's ALSA plugin
+        // reads properties from PIPEWIRE_ALSA when a device is opened, so
+        // they are there for just that moment. (main() made sure the
+        // variable exists: giving it another value then only swaps a
+        // pointer, which is safe beside the other threads.)
+        const bool named = device.startsWith ("pipewire:");
+        const char* was = getenv ("PIPEWIRE_ALSA");
+        const std::string kept = was != nullptr ? was : "";
+
+        if (named)
+            setenv ("PIPEWIRE_ALSA", (kept + " node.dont-fallback=true node.dont-move=true").c_str(), 1);
+
         snd_pcm_t* handle = nullptr;
         int err = snd_pcm_open (&handle, device.toRawUTF8(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
+
+        if (named)
+            setenv ("PIPEWIRE_ALSA", kept.c_str(), 1);
 
         if (err < 0 || handle == nullptr)
         {
@@ -121,6 +141,25 @@ public:
         {
             problem = wordsFor (err);
             return {};
+        }
+
+        // PipeWire says that a named input is not there only once the
+        // stream exists: a moment for that, which ends as soon as sound
+        // arrives.
+        for (int waited = 0; waited < 250; waited += 10)
+        {
+            const auto there = snd_pcm_avail (handle);
+
+            if (there > 0)
+                break;
+
+            if (there < 0 && there != -EAGAIN)
+            {
+                problem = wordsFor (named ? -ENOENT : (int) there);
+                return {};
+            }
+
+            juce::Thread::sleep (10);
         }
 
         in->thread = std::thread ([p = in.get()] { p->run(); });
@@ -250,7 +289,7 @@ private:
         const int bytes = format == SND_PCM_FORMAT_S16_LE ? 2 : 4;
         std::vector<char> raw ((size_t) (blockFrames * channels * bytes));
         std::vector<float> left ((size_t) blockFrames), right ((size_t) blockFrames);
-        double lastEnd = 0;
+        double lastEnd = 0, lastSound = 0;
         bool afterGap = false;
 
         while (running)
@@ -258,7 +297,17 @@ private:
             int ready = snd_pcm_wait (handle, 100);
 
             if (ready == 0)
+            {
+                // Sound was coming and for a whole second there is none:
+                // the input is gone (PipeWire gives no error for that).
+                if (lastSound > 0 && wallNow() - lastSound > 1.0)
+                {
+                    failWith ("The sound input gave no more sound: it may have been unplugged.");
+                    return;
+                }
+
                 continue;
+            }
 
             snd_pcm_sframes_t n = ready < 0 ? ready : snd_pcm_readi (handle, raw.data(), (snd_pcm_uframes_t) blockFrames);
 
@@ -286,6 +335,7 @@ private:
                 continue;
 
             const double now = wallNow();
+            lastSound = now;
             snd_pcm_sframes_t held = 0;
 
             if (snd_pcm_delay (handle, &held) < 0 || held < 0)
@@ -763,7 +813,9 @@ public:
          "level": {"peak_db", "rms_db", "clipped" (the share of samples at
          full level)}, "end" (the beat it was stopped at), "gaps" (times
          the computer was too busy, made up with silence), "lost" (seconds
-         the disk could not take), "timing" (what was counted, for
+         the disk could not take),
+         "stopped" (why, when the input stopped by itself before the end:
+         it was unplugged, say; what came before is kept), "timing" (for
          measuring: "by" ("sound system": the sound device said when each
          block is heard; "count": blocks were counted), "input_ms",
          "output_ms", "spread_ms");
@@ -912,6 +964,9 @@ public:
                                                    .set ("input_ms", inputDelay * 1000.0)
                                                    .set ("output_ms", outputWait * 1000.0)
                                                    .set ("spread_ms", spread * 1000.0).toVar());
+
+        if (failure.isNotEmpty())
+            reply.set ("stopped", failure);
 
         if (peak < silentLevel)
         {
