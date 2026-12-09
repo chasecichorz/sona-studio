@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import library, loops, sounds
+from . import library, loops, recordings, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -387,6 +387,7 @@ class Song:
             if path is None:
                 return None
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
+            recordings.engine_clip(clip, lp, self.tempo)     # a microphone recording begins a moment before its bar
         else:
             clip["notes"] = loops.realise(lp, self.root, self.mode)
         return clip

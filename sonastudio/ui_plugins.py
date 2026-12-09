@@ -1140,6 +1140,10 @@ def track_menu(win, widget):
     item("Louder (Control+Up)", lambda: win.step_volume(1), has)
     item("Quieter (Control+Down)", lambda: win.step_volume(-1), has)
     menu.append(Gtk.SeparatorMenuItem())
+    # The microphone (ui_mic.py): a group of its own.
+    item("Record from the microphone (Control+R)", win.mic.start_recording)
+    item("Check the microphone... (Control+Shift+R)", win.mic.open_check)
+    menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
     menu.show_all()
     menu.attach_to_widget(widget, None)

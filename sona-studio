@@ -37,6 +37,9 @@ Keys:
                         this track (N or Escape leaves)
     R                   record what you play on this track, from the bar of
                         the playhead, after four clicks; Space or R stops
+    Control+R           record from the microphone, from the bar of the
+                        playhead, after four clicks, while the song plays
+                        along; Space or Control+R stops
     Q                   tidy the timing of the part at the playhead, to
                         sixteenth notes
     F2                  the notes of the part or loop at the playhead, as a
@@ -64,6 +67,8 @@ Keys:
     I                   about the loop at the playhead (in Song)
     F4                  say each note or chord as it is played, on or off
     Control+M           which MIDI keyboards are connected
+    Control+Shift+R     check the microphone: choose the sound input, and
+                        hear whether its level is good
     Minus, Plus         tempo 5 slower or faster
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
@@ -104,6 +109,20 @@ on the track like a loop, and can be copied, pasted and deleted like one.
 A MIDI keyboard, the computer's keys and a recorded part all play the
 sound the track has, with its effects.
 
+Recording from a microphone, or from any sound input (a USB interface, a
+line in). Control+Shift+R first: it lists the sound inputs; Enter on one
+uses it and listens for three seconds while you speak or play, then says
+"Good level", "Too quiet" or "Too loud". H there turns "Hear yourself
+while recording" on or off (off at first: with speakers it howls).
+Control+R in Song then records from the bar of the playhead, after four
+clicks, while the song plays along, until Space. The recording goes on
+the track you are on if it is a Microphone track with room there, or on a
+new track called Microphone, and can be copied, pasted, deleted and
+undone like a loop. It is a sound file in Music, Sona Studio, Recordings,
+in a folder with the song's name. Nothing is ever recorded unless you
+press Control+R, and the microphone is only open while it is checked or
+recorded from.
+
 When the song gets too loud while it plays, so that the sound distorts,
 Sona Studio says so once, a moment later, with the bar and by how much.
 Turn the whole song or a track down; it speaks again only if it is still
@@ -123,9 +142,10 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import drums, library, loops, parts, sounds  # noqa: E402
+from sonastudio import drums, library, loops, parts, recordings, sounds  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
+from sonastudio.ui_mic import MicUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
                              bars_words, place_words, volume_words)
 
@@ -257,6 +277,9 @@ def run_gui():
             self.library = library.load_index()
             self.mine = []
             self.resolve = library.resolver(library.library_dir(), my_loops_folder())
+            # Recordings from the microphone (sonastudio/recordings.py, ui_mic.py).
+            self.recordings_dir = recordings.recordings_folder(studio_folder())
+            self.resolve = recordings.resolver(self.resolve, self.recordings_dir)
             self.job = None
             self.found = []          # recorded loops that match the filters
             self.shown = 0           # how many of them are in the list
@@ -345,6 +368,7 @@ def run_gui():
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
+            self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.midi.window_left() and False)
@@ -492,6 +516,8 @@ def run_gui():
             words = f"{song.name}{' (changed)' if song.changed else ''}. "
             if self.midi.recording:
                 words += self.midi.status_words()
+            elif self.mic.recording:
+                words += self.mic.status_words()
             elif self.playing:
                 words += f"Playing, {place_words(self.play_beat, False)}. "
             else:
@@ -524,9 +550,12 @@ def run_gui():
                     self.plugin_window.scanned(msg)
                 else:
                     self.say(ui_plugins.scan_words(msg))
+            elif event == "input_level":
+                self.mic.on_event(msg)      # a check of the microphone has ended
             elif event == "gone":
                 self.engine_ok = False
                 self.playing = self.auditioning = False
+                self.mic.recording = self.mic.starting = False
                 self.say("The sound engine stopped. Save your song, then close Sona Studio and open it again.")
             else:
                 self.midi.on_event(msg)
@@ -1002,6 +1031,7 @@ def run_gui():
                 self.say("Nothing is copied yet. In Loops, choose a loop and press Control+C.")
                 return
             index, words = self.song.paste(self.clipboard, self.playhead, self.track_index, times)
+            words = recordings.pasted(self.song, index, words, self.clipboard)   # (a new track for a recording)
             self.select_track(index)
             self.changed(words)
 
@@ -1210,6 +1240,9 @@ def run_gui():
             if self.midi.recording:
                 self.midi.stop_recording()      # (the engine stops with it, and gives the notes)
                 return
+            if self.mic.recording:
+                self.mic.stop_recording()       # (and so does a recording from the microphone)
+                return
             if self.engine is not None:
                 self.engine.send("stop")
             self.playing = False
@@ -1232,6 +1265,9 @@ def run_gui():
         def on_poll(self, msg):
             if self.midi.recording:
                 self.midi.on_poll(msg)
+                return
+            if self.mic.recording:
+                self.mic.on_poll(msg)
                 return
             if not self.playing or not msg.get("ok"):
                 return
@@ -1391,6 +1427,10 @@ def run_gui():
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
                          f"{song.end() // BEATS_PER_BAR:.0f} bars, {song.tempo} beats a minute, {song.key_words()}.")
             missing = song.missing(self.resolve)
+            gone = recordings.missing_words(missing)    # recordings from the microphone
+            if gone:
+                self.say(gone)
+                missing = [lp for lp in missing if not recordings.is_recording(lp)]
             if missing:
                 names = ", ".join(lp["name"] for lp in missing[:5]) + (", and more" if len(missing) > 5 else "")
                 from_library = any(lp.get("source") == "library" for lp in missing)
@@ -1562,6 +1602,8 @@ def run_gui():
                 print(f"key {key} ctrl={ctrl} playing={self.playing} auditioning={self.auditioning}",
                       file=sys.stderr, flush=True)
             lower = key.lower() if len(key) == 1 else key
+            if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
+                return True
             if not alt and self.midi.key_press(key, lower, ctrl, shift, typing):
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
@@ -1626,6 +1668,8 @@ def run_gui():
                 item = self.song.item_at(track, self.playhead) if track else None
                 if item is None:
                     self.say(f"Nothing on this track at {place_words(self.playhead, False)}.")
+                elif recordings.is_recording(item["loop"]):
+                    self.say(recordings.describe(item["loop"]))
                 elif item["loop"].get("kind") == "audio":
                     self.say(library.details(item["loop"]))
                 elif parts.is_part(item["loop"]):
@@ -1647,6 +1691,9 @@ def run_gui():
         def on_close(self, *_args):
             if self.midi.recording:
                 self.midi.stop_recording()      # first the recording is kept; closing is asked again
+                return True
+            if self.mic.recording:
+                self.mic.stop_recording()
                 return True
             self.midi.leave_mode(say=False)
             if not self.keep_changes():
