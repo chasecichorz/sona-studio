@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import loops, parts, sounds  # noqa: E402
+from . import guard, loops, parts, sounds  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -191,6 +191,10 @@ class Window(Gtk.Dialog):
     def on_key(self, key, ctrl, shift, alt, typing):
         return False
 
+    def engine_stopped(self, fact):
+        """The sound engine stopped by itself while this window is open
+        (fact: what guard.switch_off did about it). It is started again."""
+
     def play_or_stop(self):
         """Space in Settings and Effects: the song, so a change is heard."""
         win = self.win
@@ -298,10 +302,32 @@ class SoundsDialog(Window):
         self.sound_frame.title_label.set_text_with_mnemonic("_" + label)
         self.sound_list.get_accessible().set_name(label)
 
+    def left_alone(self, instrument, say=True):
+        """Whether a sound's plugin crashed while it was heard, since Sona
+        Studio was opened: it is not loaded again."""
+        if guard.heard_key(instrument) not in self.win.guard.heard:
+            return False
+        if say:
+            self.say(f"{guard.plugin_name(instrument)} crashed when it was heard, so it is left alone until "
+                     f"Sona Studio is opened again.")
+        return True
+
+    def engine_stopped(self, fact):
+        self.hearing = False
+        self.serial += 1
+        if fact["kind"] == "heard":
+            sound = self.current_sound()
+            key = guard.heard_key(sound["instrument"]) if sound else None
+            if key:
+                self.win.guard.heard.add(key)
+
     def ask_programs(self, kind):
         """A plugin's own programs are asked for when its kind is first
         shown: the plugin is loaded for it."""
         kind["asked"] = True
+        if self.left_alone(kind["sounds"][0]["instrument"], say=False):
+            kind["loaded"] = True
+            return
         engine = self.win.engine
         sound = sounds.engine_sound(kind["sounds"][0]["instrument"], self.track["sound"], self.win.drums,
                                     self.win.patches)
@@ -372,7 +398,7 @@ class SoundsDialog(Window):
     def hear_now(self):
         self.hear_timer = 0
         sound = self.current_sound()
-        if sound is not None:
+        if sound is not None and not self.left_alone(sound["instrument"]):
             self.with_gain(sound, self.audition)
         return False
 
@@ -465,7 +491,16 @@ class SoundsDialog(Window):
         if sound is None:
             self.say("Choose a sound first.")
             return
+        if self.left_alone(sound["instrument"]):
+            return
         if sounds.same_instrument(sound["instrument"], self.track.get("instrument")):
+            if guard.is_off(self.track.get("instrument")):
+                # The sound the track had before it crashed: tried again,
+                # with the settings it had.
+                self.taken = "again"
+                self.stop_hearing()
+                self.response(Gtk.ResponseType.OK)
+                return
             self.leave()
             return
         if self.hear_timer:
@@ -592,6 +627,11 @@ class SettingsDialog(Window):
         self.stops = [self.search, self.list, self.lower, self.higher, self.type_button, self.reset_button,
                       self.close_button]
         self.show_params()
+
+    def engine_stopped(self, fact):
+        # What this window shows was in the engine that stopped.
+        self.changed_any = False
+        self.response(Gtk.ResponseType.CLOSE)
 
     def words(self, p):
         head = f"{p['group']}: {p['name']}" if p.get("group") else p["name"]
@@ -802,6 +842,10 @@ class EffectsDialog(Window):
     def effects(self):
         return sounds.effects_of(self.win.song, self.track_index)
 
+    def engine_stopped(self, fact):
+        e = self.current()
+        self.show_effects(e["uid"] if e else None)
+
     def show_effects(self, at_uid=None):
         effects = self.effects()
         if effects:
@@ -850,6 +894,9 @@ class EffectsDialog(Window):
         e = self.current()
         if e is None:
             self.say("There is no effect here. Press A to add one.")
+            return
+        if guard.is_off(e):
+            self.say(f"{e['name']} is switched off because it crashed. B switches it on again.")
             return
         open_settings(self.win, ("effect", self.track_index, e["uid"]), parent=self)
 
@@ -989,6 +1036,7 @@ def run(win, dialog):
     news about new plugins goes to it."""
     before = win.plugin_window
     win.plugin_window = dialog
+    dialog.under = before       # (ui_guard.py tells every open one when the engine stopped)
     dialog.show_all()
     try:
         return dialog.run()
@@ -1026,7 +1074,10 @@ def open_sounds(win):
             win.engine.send("audition_stop", forget=True)
         if answer == Gtk.ResponseType.OK and index < len(win.song.tracks) and win.song.tracks[index] is track:
             win.volume_changed()
-            win.changed(sounds.set_instrument(win.song, index, dialog.taken))
+            if dialog.taken == "again":
+                win.changed(guard.switch_on(win.song, index))      # the sound that had crashed
+            else:
+                win.changed(sounds.set_instrument(win.song, index, dialog.taken))
         else:
             win.say(f"{track['name']} keeps its sound.", log=False)
     with_plugins(win, show)
@@ -1053,6 +1104,10 @@ def open_settings(win, where=None, parent=None):
             return
         if sounds.family(track["sound"]) == "audio":
             win.say(f"{track['name']} plays recorded loops, which have no settings. It can have effects: press E.")
+            return
+        if guard.is_off(track.get("instrument")):
+            win.say(f"The sound {guard.plugin_name(track['instrument'])} of this track crashed and is switched "
+                    f"off, so its settings can't be reached. The track's menu (Enter) switches it on again.")
             return
         where = ("track", win.track_index)
     if win.engine is None or not win.engine_ok:
@@ -1121,6 +1176,10 @@ def track_menu(win, widget):
 
     has = track is not None
     notes = has and sounds.family(track["sound"]) != "audio"
+    if has and guard.is_off(track.get("instrument")):
+        # Its sound crashed and was set aside (guard.py).
+        from . import ui_guard
+        item(f"Switch {guard.plugin_name(track['instrument'])} on again (it crashed)", lambda: ui_guard.switch_on(win))
     item("Sound... (O)", lambda: open_sounds(win), notes)
     item("Settings of the sound... (P)", lambda: open_settings(win), notes)
     item("Effects of this track... (E)", lambda: open_effects(win), has)

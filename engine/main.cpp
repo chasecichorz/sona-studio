@@ -24,7 +24,8 @@
         midi, live, note, notes_off, midi_echo, record, record_stop
 
     Instruments, effects and their settings are in plugins.h; MIDI
-    keyboards, playing live and recording in midi.h.
+    keyboards, playing live and recording in midi.h; what happens when a
+    plugin crashes in guard.h.
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
@@ -38,6 +39,7 @@
 #include <csignal>
 #include <cstdio>
 #include <deque>
+#include <exception>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -45,6 +47,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <signal.h>
 #include <unistd.h>
 
 namespace te = tracktion;
@@ -273,6 +276,10 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 
     return juce::MemoryBlock (bytes + 60, size);
 }
+
+//==============================================================================
+// A plugin that crashes says its name before the engine goes.
+#include "guard.h"
 
 //==============================================================================
 // Instruments, effects and their settings.
@@ -1778,6 +1785,10 @@ int main (int argc, char* argv[])
             return 0;
         }
     }
+
+    // From here on a crash is told to the window, with the name of the
+    // plugin that was running if one was (guard.h).
+    guard::install (answerFd);
 
     std::unique_ptr<Studio> studio;
     studio = std::make_unique<Studio>();

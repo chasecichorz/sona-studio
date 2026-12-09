@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import library, loops, sounds
+from . import guard, library, loops, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -145,7 +145,7 @@ class Song:
         words = self.track_words(track)
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
-        return words
+        return words + guard.row_note(track)       # its sound crashed and is switched off
 
     def audible(self, track):
         if any(t.get("solo") for t in self.tracks):

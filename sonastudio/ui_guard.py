@@ -1,0 +1,108 @@
+"""The window's side of the guard for plugins that crash.
+
+What is decided and said is in guard.py (no window there). Here: starting
+the sound engine, noticing that it stopped by itself, starting it again,
+giving it the song again, and telling the windows that are open.
+
+The window (sona-studio) calls start() where it used to start the engine,
+and hands every piece of news from the engine to on_event() first.
+"""
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib  # noqa: E402
+
+from . import guard  # noqa: E402
+from .engine import Engine  # noqa: E402
+
+
+def start(win):
+    """Starts the sound engine: when Sona Studio opens, and again after
+    the engine stopped by itself. False if it could not be started."""
+    win.engine_serial = getattr(win, "engine_serial", 0) + 1
+    serial = win.engine_serial
+
+    def news(msg):
+        if serial == win.engine_serial:     # not from an engine that was replaced
+            win.on_event(msg)
+    try:
+        # (gone_error: answers that never came are not each said; one
+        # sentence says what happened, from here.)
+        win.engine = Engine(on_main=lambda f, m: GLib.idle_add(lambda: f(m) and False), on_event=news,
+                            gone_error="")
+    except OSError as e:
+        win.engine = None
+        win.say(f"The sound engine could not start: {e.strerror}. Loops can't be heard.")
+        return False
+    return True
+
+
+def on_event(win, msg):
+    """News from the engine, before the window looks at it. True if it was
+    about a crash and is dealt with."""
+    event = msg.get("event")
+    if event == "crashed":
+        win.crash = msg         # which plugin it was; "gone" follows
+        return True
+    if event == "gone":
+        gone(win)
+        return True
+    if event == "ready" and win.guard.restarting:
+        ready_again(win)
+        return True
+    return False
+
+
+def open_windows(win):
+    """The Sounds, Settings and Effects windows that are open, the one on
+    top first."""
+    dialog = getattr(win, "plugin_window", None)
+    while dialog is not None:
+        yield dialog
+        dialog = getattr(dialog, "under", None)
+
+
+def gone(win):
+    """The engine stopped."""
+    crash, win.crash = getattr(win, "crash", None), None
+    win.engine_ok = False
+    lost = bool(win.midi.recording)
+    win.playing = win.auditioning = False
+    win.stop_polling()
+    win.midi.recording = False
+    win.midi.down.clear()
+    win.midi.sounding.clear()
+    if getattr(win, "closing", False):
+        return                  # Sona Studio is being closed: the engine was told to stop
+    again = win.guard.gone(win.song, crash, lost_recording=lost)
+    fact = win.guard.news[-1]
+    if win.guard.changed_song():
+        win.refresh_tracks()
+    else:
+        win.update_status()
+    for dialog in list(open_windows(win)):
+        if hasattr(dialog, "engine_stopped"):
+            dialog.engine_stopped(fact)
+    if again and start(win):
+        return                  # the words come when it is ready (ready_again)
+    if again:
+        win.guard.could_not_start()
+    win.say(win.guard.said())
+
+
+def ready_again(win):
+    """The engine that was started again is ready: it gets the song, and
+    what was set for the session; then the one sentence is said."""
+    win.engine_ok = True
+    win.midi.engine_started()
+    if win.click:
+        win.engine.send("click", on=True)
+    win.sync()
+    win.update_status()
+    win.say(win.guard.said())
+
+
+def switch_on(win):
+    """The track's menu: the instrument that crashed is tried again."""
+    win.volume_changed()
+    win.changed(guard.switch_on(win.song, win.track_index))

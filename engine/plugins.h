@@ -352,6 +352,7 @@ public:
         auto& pm = engine.getPluginManager();
         pm.createBuiltInType<te::ExternalPlugin>();
         pm.createBuiltInType<ProgramSender>();
+        pm.createBuiltInType<GuardedPlugin>();      // guard.h: every VST3 and LV2 plugin is one
         pm.setUsesSeparateProcessForScanning (true);
         pm.setNumberOfThreadsForScanning (1);
 
@@ -566,8 +567,12 @@ public:
 
                 if (program >= 0)
                     if (auto* ext = dynamic_cast<te::ExternalPlugin*> (instrument.get()))
+                    {
+                        const guard::Scope scope (*instrument, "state");     // guard.h
+
                         if (program < ext->getNumPrograms())
                             ext->setCurrentProgram (program, true);
+                    }
 
                 given.patch = patch;
                 given.program = program;
@@ -776,6 +781,7 @@ public:
        "default" (0 to 1, or -1), "steps" (0: it moves smoothly)}]}. */
     juce::var params (te::Plugin& plugin)
     {
+        const guard::Scope scope (plugin, "settings");      // guard.h
         auto list = paramsOf (plugin);
         juce::Array<juce::var> out;
         auto& seen = snapshots[&plugin];
@@ -803,6 +809,7 @@ public:
        the other settings whose name or value changed with it. */
     juce::var setParam (te::Plugin& plugin, const juce::var& msg)
     {
+        const guard::Scope scope (plugin, "settings");      // guard.h
         auto list = paramsOf (plugin);
         const int n = static_cast<int> (msg.getProperty ("n", -1));
 
@@ -902,6 +909,7 @@ public:
     /* The plugin's own programs (presets), if it has more than one. */
     juce::var programs (te::Plugin& plugin)
     {
+        const guard::Scope scope (plugin, "settings");      // guard.h
         juce::Array<juce::var> list;
 
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin))
@@ -927,6 +935,8 @@ public:
 
     juce::String stateOf (te::Plugin& plugin)
     {
+        const guard::Scope scope (plugin, "state");         // guard.h
+
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin))
         {
             if (auto* pi = ext->getAudioPluginInstance())
@@ -948,6 +958,8 @@ public:
 
     bool applyState (te::Plugin& plugin, const juce::String& state)
     {
+        const guard::Scope scope (plugin, "state");         // guard.h
+
         if (state.startsWith ("x1:"))
         {
             auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin);
@@ -1251,7 +1263,7 @@ private:
                 return "The instrument " + nameFor (sound) + " is not on this computer.";
 
             juce::String problem;
-            plugin = loadExternal (track.pluginList, 0, *desc, problem);
+            plugin = loadExternal (track.pluginList, 0, *desc, problem, {});
 
             if (plugin == nullptr)
                 return "The instrument " + desc->name + " did not load. " + problem;
@@ -1331,7 +1343,8 @@ private:
 
     /* Makes a VST3 or LV2 plugin and puts it in the list. Plugins can
        finish loading a moment later, on this thread: that is waited for. */
-    te::Plugin::Ptr loadExternal (te::PluginList& list, int index, const juce::PluginDescription& desc, juce::String& problem)
+    te::Plugin::Ptr loadExternal (te::PluginList& list, int index, const juce::PluginDescription& desc, juce::String& problem,
+                                  const juce::String& effectUid)
     {
         // An LV2 plugin is found by its name (a URI) among the bundles that
         // were read, and those are only read when plugins are looked for.
@@ -1346,7 +1359,12 @@ private:
             lv2Read = true;
         }
 
-        auto plugin = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, desc);
+        // guard.h: from here on, should the engine crash, it was this
+        // plugin being loaded; and the plugin keeps the note of who it is.
+        CrashNote who;
+        who.set (desc.name, list.getOwnerTrack() != nullptr ? list.getOwnerTrack()->getName() : juce::String(), effectUid);
+        const guard::Scope scope (who, "loading");
+        auto plugin = GuardedPlugin::create (edit, desc, who);
 
         if (plugin == nullptr)
         {
@@ -1375,6 +1393,7 @@ private:
        way JUCE keeps it: the plugin's own part, in base 64. */
     juce::String applyPatch (te::Plugin& plugin, const juce::File& patch)
     {
+        const guard::Scope scope (plugin, "state");         // guard.h
         auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin);
         auto* pi = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
 
@@ -1413,7 +1432,7 @@ private:
             }
 
             juce::String why;
-            auto plugin = loadExternal (list, 0, *desc, why);
+            auto plugin = loadExternal (list, 0, *desc, why, spec["uid"].toString());
 
             if (plugin == nullptr)
                 problem = "The effect " + desc->name + " did not load, so it is left out. " + why;

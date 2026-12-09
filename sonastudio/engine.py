@@ -14,7 +14,12 @@ import threading
 
 
 class Engine:
-    def __init__(self, program=None, on_main=None, on_event=None, env=None, stderr=None):
+    def __init__(self, program=None, on_main=None, on_event=None, env=None, stderr=None,
+                 gone_error="The sound engine stopped."):
+        # gone_error: the "error" of the answers that never came because
+        # the engine stopped (the window gives "", and says what happened
+        # once, itself: guard.py).
+        self.gone_error = gone_error
         self.on_main = on_main or (lambda f, m: f(m))
         self.on_event = on_event or (lambda m: None)
         self.next_id = 0
@@ -46,12 +51,22 @@ class Engine:
             elif "event" in msg:
                 self.on_main(self.on_event, msg)
         self.gone = True
+        # The engine stopped (told to, or by itself): nothing more is
+        # written to it, and it is not left behind as a dead process.
+        try:
+            self.proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
         self.ready.set()
         with self.lock:
             left, self.waiting = list(self.waiting.values()), {}
         for done, direct in left:
             (done if direct else lambda m, d=done: self.on_main(d, m))(
-                {"ok": False, "error": "The sound engine stopped."})
+                {"ok": False, "error": self.gone_error})
         self.on_main(self.on_event, {"event": "gone"})
 
     def send(self, cmd, done=None, _direct=False, **args):

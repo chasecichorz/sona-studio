@@ -140,6 +140,13 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
         return loops.engine_sound(track_sound, drums_dir, surge_patches)
     kind = instrument.get("kind")
     state = instrument.get("state")
+    if instrument.get("crashed"):
+        # Set aside after it crashed (guard.py), and not loaded: the track
+        # plays its own sound, or, when that is Surge XT's and Surge XT is
+        # what crashed, the engine's plain synthesizer.
+        if kind == "plugin" or family(track_sound) == "drums":
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
+        return {"kind": "synth"}
     if kind == "sona":
         sound = loops.engine_sound(instrument.get("sound") or track_sound, drums_dir, surge_patches)
     elif kind == "surge":
@@ -161,7 +168,7 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
 def gain_of(instrument, track_sound):
     """How much louder or softer the track's sound is played, so it is
     about as loud as the others (before the track's own volume)."""
-    if instrument:
+    if instrument and not instrument.get("crashed"):
         if isinstance(instrument.get("gain_db"), (int, float)):
             return float(instrument["gain_db"])
         if instrument.get("kind") == "sona":
@@ -172,6 +179,8 @@ def gain_of(instrument, track_sound):
 def engine_effects(effects):
     out = []
     for e in effects or []:
+        if e.get("crashed"):
+            continue        # switched off after it crashed (guard.py): not loaded at all
         spec = {"uid": e["uid"], "kind": e["kind"], "on": bool(e.get("on", True)), "name": e.get("name", "")}
         if e["kind"] == "plugin":
             spec["plugin"] = e.get("plugin", "")
@@ -535,6 +544,8 @@ def owner_words(song, track_index):
 
 
 def effect_words(effect):
+    if effect.get("crashed"):
+        return effect["name"] + ", switched off after it crashed"
     return effect["name"] + ("" if effect.get("on", True) else ", switched off")
 
 
@@ -586,6 +597,8 @@ def toggle_effect(song, track_index, uid):
     on = not e.get("on", True)
     song.change(f"switch {'on' if on else 'off'} {e['name']} on {owner_words(song, track_index)}")
     effects_of(song, track_index)[i]["on"] = on
+    if effects_of(song, track_index)[i].pop("crashed", None) and on:
+        return f"{e['name']} switched on again."       # it had crashed (guard.py)
     return f"{e['name']} switched {'on' if on else 'off'}."
 
 
@@ -637,6 +650,8 @@ def read_instrument(data):
         inst["gain_db"] = max(GAIN_LIMITS[0], min(GAIN_LIMITS[1], float(data["gain_db"])))
     if isinstance(data.get("state"), str) and data["state"]:
         inst["state"] = data["state"]
+    if data.get("crashed") is True:
+        inst["crashed"] = True      # set aside after it crashed (guard.py)
     return inst
 
 
@@ -659,6 +674,8 @@ def read_effects(data, song):
             new["name"] = str(e.get("name") or "Effect")
         if isinstance(e.get("state"), str) and e["state"]:
             new["state"] = e["state"]
+        if e.get("crashed") is True:
+            new["crashed"], new["on"] = True, False     # switched off after it crashed (guard.py)
         song.next_effect += 1
         out.append(new)
     return out
