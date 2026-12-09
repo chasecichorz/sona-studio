@@ -44,8 +44,10 @@ class MidiUI:
 
     # ----- small helpers -----
     def engine(self):
+        """The engine, once it is running (None before, and after it stopped)."""
         win = self.win
-        return win.engine if win.engine is not None and win.engine_ok else None
+        engine = getattr(win, "engine", None)
+        return engine if engine is not None and win.engine_ok else None
 
     def track(self):
         return self.win.current_track()
@@ -254,6 +256,8 @@ class MidiUI:
         return True
 
     def key_release(self, key):
+        if not key:
+            return False
         name = key.lower() if len(key) == 1 else key
         pitch = self.down.pop(name, None)
         if pitch is None:
@@ -418,7 +422,7 @@ class MidiUI:
         win.stop_polling()
         self.down.clear()
         self.sounding.clear()
-        engine = win.engine
+        engine = getattr(win, "engine", None)
         if engine is None:
             win.update_status()
             return
