@@ -113,6 +113,7 @@ juce::var okReply()
 
 #include "midi.h"
 #include "audioin.h"        // recording from a microphone
+#include "levels.h"         // how loud a sound file is (render, file_peak)
 
 //==============================================================================
 // The lines that arrive on standard input, read on their own thread and
@@ -459,6 +460,7 @@ public:
         if (cmd == "click")          return click (msg);
         if (cmd == "state")          return state();
         if (cmd == "render")         return render (msg);
+        if (cmd == "file_peak")      return filePeak (msg);
         if (cmd == "note")           return midi->note (msg, arrived);
         if (cmd == "notes_off")      return midi->notesOff();
         if (cmd == "live")           return midi->live (msg);
@@ -1115,13 +1117,28 @@ private:
 
         // bars.py: where a sound was cut, it comes in or goes out over a
         // few thousandths of a second, so that the cut does not click.
-        if (static_cast<bool> (a.getProperty ("fade_in", false)))
-            clip->setFadeIn (te::TimeDuration::fromSeconds (0.004));
+        // clips.py: a fade the person chose is a number, in seconds (a
+        // cut's own fade, "true", is the few thousandths above).
+        if (const auto in = fadeSeconds (a.getProperty ("fade_in", false)); in > 0)
+            clip->setFadeIn (te::TimeDuration::fromSeconds (in));
 
-        if (static_cast<bool> (a.getProperty ("fade_out", false)))
-            clip->setFadeOut (te::TimeDuration::fromSeconds (0.004));
+        if (const auto out = fadeSeconds (a.getProperty ("fade_out", false)); out > 0)
+            clip->setFadeOut (te::TimeDuration::fromSeconds (out));
 
         return clip;
+    }
+
+    /* A clip's fade: true is a cut's quick one (4 ms), a number is
+       seconds (clips.py), up to a minute. */
+    static double fadeSeconds (const juce::var& v)
+    {
+        if (v.isBool())
+            return static_cast<bool> (v) ? 0.004 : 0.0;
+
+        if (v.isDouble() || v.isInt() || v.isInt64())
+            return juce::jlimit (0.0, 60.0, static_cast<double> (v));
+
+        return 0.0;
     }
 
     /* The notes of a track, as one MIDI clip for each item of the song.
@@ -1857,6 +1874,39 @@ private:
     }
 
     //==============================================================================
+    /* {"file", "from", "seconds"}: the loudest sample of a sound file, in
+       decibels below full level ("peak_db"), from "from" seconds for
+       "seconds" (all of it when left out). clips.py uses it to
+       normalize a clip. */
+    juce::var filePeak (const juce::var& msg)
+    {
+        const juce::File file (msg["file"].toString());
+
+        if (! juce::File::isAbsolutePath (msg["file"].toString()) || ! file.existsAsFile())
+            return fail ("The sound file is missing.");
+
+        auto reader = std::unique_ptr<juce::AudioFormatReader> (
+            engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file));
+
+        if (reader == nullptr || reader->sampleRate <= 0)
+            return fail ("The sound file could not be read.");
+
+        const double rate = reader->sampleRate;
+        const auto first = (juce::int64) std::llround (juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0))) * rate);
+        const double seconds = static_cast<double> (msg.getProperty ("seconds", -1.0));
+        const auto frames = seconds > 0 ? (juce::int64) std::llround (seconds * rate) : (juce::int64) -1;
+        const auto r = levels::measure (*reader, first, frames);
+
+        if (! r.ok)
+            return fail ("The sound file could not be read.");
+
+        return Reply().set ("ok", true)
+                      .set ("peak_db", juce::Decibels::gainToDecibels (r.peak, -100.0))
+                      .set ("peak_seconds", r.peakSeconds)
+                      .set ("lufs", r.lufs)
+                      .toVar();
+    }
+
     /* Renders the song's audible tracks from "start" to "end" (beats) to a
        WAV file at "path", 44.1 kHz, 16 bits. The answer has "peak" (the
        loudest sample, 1 is full level) and "too_loud" (the file reached
@@ -1930,7 +1980,9 @@ private:
 
         // How loud the file got. A 16-bit file holds nothing above full
         // level: a song that is too loud is cut off there, and distorts.
+        // levels.h: and where its loudest moment is, and its loudness.
         float filePeak = 0.0f;
+        levels::Result measured;
 
         if (auto reader = std::unique_ptr<juce::AudioFormatReader> (
                 engine.getAudioFileFormatManager().readFormatManager.createReaderFor (result)))
@@ -1939,6 +1991,9 @@ private:
             reader->readMaxLevels (0, reader->lengthInSamples, lowL, highL, lowR, highR);
             filePeak = std::max (std::max (std::abs (lowL), std::abs (highL)),
                                  std::max (std::abs (lowR), std::abs (highR)));
+
+            if (static_cast<bool> (msg.getProperty ("measure", false)))
+                measured = levels::measure (*reader);
         }
 
         if (! result.moveFileTo (dest))
@@ -1948,7 +2003,12 @@ private:
                          + dest.getFileName() + " can't be written.");
         }
 
-        return Reply().set ("ok", true)
+        auto reply = Reply();
+
+        if (measured.ok)
+            reply.set ("peak_seconds", measured.peakSeconds).set ("lufs", measured.lufs);
+
+        return reply.set ("ok", true)
                       .set ("path", dest.getFullPathName())
                       .set ("peak", filePeak)
                       .set ("too_loud", filePeak >= 0.9995f)

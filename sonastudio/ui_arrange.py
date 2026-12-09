@@ -431,6 +431,7 @@ class ArrangeUI:
         item("Sections... (Control+Shift+H)", self.open_sections)
         menu.append(Gtk.SeparatorMenuItem())
         item("Go to a bar... (Control+G)", win.go_to_bar)
+        win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
 
     def song_menu(self):
         """F10: the Song menu."""

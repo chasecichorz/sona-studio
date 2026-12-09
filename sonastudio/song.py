@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import bars, controls, guard, library, loops, octave, pan, recordings, samples, sounds
+from . import bars, clips, controls, guard, library, loops, octave, pan, recordings, samples, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -471,7 +471,8 @@ class Song:
             recordings.engine_clip(clip, lp, self.tempo)     # a microphone recording begins a moment before its bar
         else:
             clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
-        return bars.engine_clip(clip, item, self.tempo)     # a piece of a recorded loop that was cut (bars.py)
+        clip = bars.engine_clip(clip, item, self.tempo)     # a piece of a recorded loop that was cut (bars.py)
+        return clips.engine_clip(clip, item, self.tempo)    # its own volume and fades (clips.py)
 
     def engine_tracks(self, drums_dir, surge_patches, resolve=None):
         """resolve(loop) gives the full path of a recorded loop's sound."""
