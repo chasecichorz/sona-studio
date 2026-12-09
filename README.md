@@ -50,6 +50,11 @@ Build and try it with:
     played. No window. Its functions take the song and return words.
   - `ui_plugins.py`: the Sounds, Settings and Effects windows and a
     track's menu (GTK; only lists and keys, the rest is in `sounds.py`).
+  - `recordings.py`: recording from a microphone, what needs no window:
+    the person's choice of input, the inputs there are, the words for a
+    level, where takes go, a take as an item of the song.
+  - `ui_mic.py`: the window's side of it: Control+R, Control+Shift+R and
+    the "Check the microphone" window.
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -57,7 +62,7 @@ Build and try it with:
   rendering and the commands; `plugins.h` (which it includes) is looking
   for plugins, instruments, effects, their settings and their state;
   `midi.h` (which it includes too) is MIDI keyboards, playing a track
-  live and recording.
+  live and recording; `audioin.h` is recording from a microphone.
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.
@@ -296,6 +301,133 @@ track if there is room, else another with the same sound, else a new
 one). The engine is told the track to play (`live`) whenever the track
 or the song changes.
 
+## Recording from a microphone
+
+`audioin.h`, `recordings.py`, `ui_mic.py`. Control+Shift+R checks the
+microphone (the inputs as a list, the level in words, "Hear yourself while
+recording"); Control+R in Song records from the bar of the playhead after
+a count-in, while the song plays along.
+
+**Privacy.** The engine opens no sound input when it starts
+(`Behaviour::shouldOpenAudioInputByDefault` is false, and Tracktion's own
+input devices are never used). `AudioIn` opens one only for `input_check`
+and `record_audio`, and closes it when the check is over or the recording
+is stopped, given up (`play`, `stop`, `audition`, `render`) or the engine
+ends. Nothing is recorded unless the person presses the key. In a private
+PipeWire the sound system shows no recording stream of the engine before,
+one during, none after (`mic-window/pipewire-test.py`).
+
+**The input.** The engine opens it itself with ALSA (`AlsaInput`, a thread
+of its own that reads short blocks), beside the sound device Tracktion
+plays through, which is not touched: the song never stops for it and
+sounds as before. On Sona ALSA leads to PipeWire: `"default"` for the
+input the computer itself uses, `"pipewire:NODE='NAME'"` for a source by
+its PipeWire name (`"alsa:NAME"` names an ALSA device directly, for a
+computer without PipeWire; the window never offers that). The window gets
+the names with `pactl -f json list sources` (`recordings.system_inputs`;
+monitors are left out) and keeps the choice in
+`$XDG_CONFIG_HOME/sona-studio/microphone.json` (`{"input", "name",
+"hear"}`; `""` is the computer's own microphone). A named input must be
+that one or none: PipeWire would hand a stream whose target is missing (or
+is unplugged later) to the default source without a word, so the input is
+opened with `node.dont-fallback` and `node.dont-move` (the second, because
+with the first alone WirePlumber destroys a stream that names the default
+source). PipeWire's ALSA plugin takes properties only from the
+environment (`PIPEWIRE_ALSA`), read when a device is opened; the variable
+is made in `main()` before any thread runs and given another value just
+for that call. The window also looks whether the chosen input is still
+there before it asks the engine (`recordings.gone_words`). An input that
+gives no sound for a second after it gave some is taken to be unplugged
+(PipeWire reports no error for that): the recording ends there and what
+came before is kept.
+
+**Timing.** Tracktion's own recording places an input block that arrives
+while the song is at P at P less the output and input latency of the
+device (`DeviceManager::getRecordAdjustmentSamples`,
+`WaveInputDevice::getAdjustmentSeconds`, plus the playback graph's own
+latency). `AudioIn` does the same with two clocks instead of two numbers,
+because JUCE's ALSA device only guesses its latency (periods times block
+size), and through PipeWire that guess is some tens of milliseconds out:
+
+- Input: after each read, `snd_pcm_delay` says how many frames the input
+  still holds; the block's last sample was at the microphone at "now less
+  that". For PipeWire that number includes what the source device itself
+  holds back.
+- Output: while a recording runs, `snd_pcm_writei` and `snd_pcm_writen`
+  are the engine's own (defined in `main.cpp`, so the linker gives them
+  to JUCE's ALSA device in place of ALSA's; they call ALSA's through
+  `dlsym(RTLD_NEXT)`), and after each block they ask `snd_pcm_delay` how
+  long what was just written will wait (`OutputTap`). That is the block
+  whose place in the song the song clock of `midi.h` was last set to, so
+  the engine knows for each block when it is heard. Nothing about the
+  sound is changed, and nothing is asked when no microphone is recorded.
+- For every block that comes in: the place in the song heard when its
+  last sample was played, less the samples so far. That is one number for
+  the whole take (where its first sample belongs). What ALSA tells is
+  exact when PipeWire's blocks (the quantum) are no larger than the sound
+  device's 512 frames, which is how it is when Sona Studio runs (it asks
+  for that): then all marks agree to 0.05 ms. With larger blocks (someone
+  forced them) what it tells swings by some milliseconds, but only one
+  way, so the 98th of a hundred marks is used, which is the same number
+  in the first case.
+
+Where the sound device is not ALSA's (the tests' stand-in, JACK) the song
+clock and `MidiRig::outputDelaySeconds` are used, as for recording notes,
+and the middle mark. `SONA_STUDIO_RECORD_SHIFT_MS` moves a recording
+earlier, as it does notes; `SONA_STUDIO_DEBUG_MARKS=1` prints every mark.
+
+Measured: with the stand-in device, claps played exactly when each click
+is heard are 0.3 to 0.7 ms after the beats in the sound file (the click's
+own attack), also with an input that is 37 ms late and says so. Through a
+private PipeWire, with a made-up cable from the output back into a made-up
+microphone, the song's own clicks land 1.8 to 2.1 ms after the beats, the
+same in every take, at 120 and at 97 beats a minute, and with PipeWire's
+blocks at 128, 256, 512 and 1024 (0.8 ms with PipeWire at the engine's
+44,100 Hz: the rest is PipeWire's two rate converters, which it does not
+count). Counting blocks, as recording notes still does, put them 7 ms out
+there, and depended on how two threads happened to wake. Not measured: a
+real sound card. What it holds back is asked for by the same calls
+(PipeWire adds the device's own delay to what `snd_pcm_delay` says), but
+the made-up devices have none. With PipeWire's blocks forced to 2048 the
+sound device itself runs short of sound (JUCE's ALSA buffer is 2048
+frames), playing stutters, and a recording lands about 10 ms early.
+
+**The take.** While recording, the sound goes to `.NAME.PID.part.wav`
+beside the file asked for (32-bit float, written by a thread of its own);
+at the end the part from 0.15 seconds before the place on (so someone who
+comes in early is not cut off; silence, if the input was not open that
+early) is written as a 24-bit WAV at the sound device's rate, with 5 ms
+fades at both ends, as one channel when both sides are the same or one of
+them is silent (a microphone on one input of a sound interface belongs in
+the middle). Silence (never above -60 dB) is not kept. A file that is
+there is never written over.
+
+**In the song** (`recordings.py`). The window asks for
+`Music/Sona Studio/Recordings/SONG NAME/take N.wav`; a song that was
+never saved gets a folder named for it and the moment (`New song,
+2026-12-09 14.05`). Nothing is moved when the song is saved later (the
+song remembers the path, also in its undo history), and nothing is ever
+removed: deleting or undoing a recording leaves its sound file. The item
+is like a recorded loop that plays once, as it is (see "Song files"). It
+goes on the track the person is on if that is a track of their own sounds
+(`audio-mine`) with room there; where that track is taken, on a new track
+(Microphone, Microphone 2 ...); from a track of another kind, on the
+first such track with room, as pasting does, else a new one. The engine
+is given the clip 0.15 seconds before the bar (`recordings.engine_clip`),
+or, at the very start of the song, from that much into the file
+(`"offset"`), and always to the end of the file, whatever the tempo is
+now.
+
+**Hear yourself while recording** (`Monitor`): what comes in is handed to
+the sound device beside the song, through a small queue, only when the
+input runs at the sound device's rate. Off unless chosen: with speakers it
+howls. It is heard late by the output and input delays (some tens of
+milliseconds through PipeWire).
+
+**The level** (`recordings.level_kind`): by the loudest moment. Below -60
+dB nothing came in; below -30 it is too quiet; from -1 on, or with any
+sample at full level, it is too loud.
+
 ## The loop library
 
 About 8,000 recorded loops from the Freesound Loop Dataset (FSL10K,
@@ -374,6 +506,20 @@ songs open as before; an older Sona Studio skips recorded loops.
 Exporting a song with recorded loops also writes `NAME credits.txt`: the
 CC BY loops (title, creator, Freesound page, licence), then the CC0 ones
 with thanks.
+
+A recording from the microphone is kept the same way, with `"kind":
+"audio"`, `"source": "recording"`, and `"file"` relative to Music, Sona
+Studio, Recordings (`"New song, 2026-12-09 14.05/take 1.wav"`): `"id"`
+(`"rec:"` and the file), `"name"` ("Take 1"), `"sound": "audio-mine"`,
+`"seconds"` (from the bar it was recorded at), `"lead"` (seconds in the
+file before that), `"beats"` (the whole beats it covers, at the tempo it
+was recorded at), `"stretch": false`, `"gain_db": 0`, `"recorded"` (when)
+and `"tempo"` (the song's, then). Its track has the sound `audio-mine`
+(as tracks of My loops have) and the name Microphone. There are no new
+keys outside such items, so a song without recordings is written as
+before. The version is still 2: an older Sona Studio takes a recording
+for a recorded loop whose file is missing, says so, plays the rest and
+keeps it.
 
 A part (something recorded, or notes changed by hand) is kept like one of
 the loops written as notes, with `"kind": "part"`: `"name"` ("Part 3"),
@@ -494,6 +640,34 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   data, data], as if it had just arrived from a keyboard), and
   `play_on_clicks` (a note) `count` `ms`: a player who plays that note at
   the very moment each click is heard in the stand-in sound device.
+- `inputs`: `inputs` (the sound inputs the engine itself can name, `[{"id",
+  "name"}]`: only the tests' made-up ones, with the stand-in device),
+  `system` (true with a real sound device: the window asks the computer's
+  sound system for the names) and `open` (whether an input is open now).
+- `input_check` `input` (an id: `""` for the computer's own microphone,
+  else the PipeWire name of a source) `seconds` (3) `skip` (seconds let
+  go by first, 0): opens the input and answers at once (an error in plain
+  words if it can't be opened); when it has listened it closes the input
+  and sends the event `input_level`. Stops what is playing first.
+  `input_check_stop` ends it early, with no event.
+- `record_audio` `input` `path` (the sound file to make, a full path that
+  is not there yet) `from` (a beat) `count_in` (beats, 4) `monitor` (hear
+  the input meanwhile): opens the input (an error, and nothing starts, if
+  it can't be), then plays as `record` does, with the count-in's clicks.
+  `record_audio_stop`: stops, closes the input, makes the file and answers
+  with the state and `from`, `end`, `take` (`{"path", "seconds" (from the
+  place on), "lead" (seconds in the file before it), "rate",
+  "channels"}`), `level` (`{"peak_db", "rms_db", "clipped"}`), `gaps`,
+  `lost`, `stopped` (why, when the input stopped by itself) and `timing`
+  (`{"by": "sound system" or "count", "input_ms", "output_ms",
+  "spread_ms"}`, for measuring); or `silent`: true and no `take` when
+  nothing but silence came in; or `nothing`: true when it was stopped
+  before the place. `state` has `recording_audio` and `input_open`, and
+  while recording `input_peak_db` (since last asked) and `input_error`.
+  `play`, `stop`, `audition`, `render` and `input_check` end a recording
+  and throw it away.
+- In a clip's `audio`, `"offset"` (seconds): where in the file a sound
+  that plays once starts (a recording at the very start of the song).
 - `quit`.
 
 Besides answers the engine sends lines of its own, with `"event"`:
@@ -503,11 +677,21 @@ there when the engine starts and whenever one is plugged in or taken out;
 `note` (`on`, `pitch`, `velocity`) for each note a keyboard plays, while
 `midi_echo` is on; `midi_unused` (`reason`: "no track" or "no
 instrument"), once for a track, when a keyboard is played and there is
-nothing to play.
+nothing to play; `input_level` (`input`, `peak_db`, `rms_db`, `clipped`:
+the share of samples at full level, `seconds` listened, `arrived`: whether
+any sound came at all, `error`) when an `input_check` has ended.
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
-loud it was (`null_peak`). The tests use it. `SONA_STUDIO_DEBUG=1` prints
+loud it was (`null_peak`). The tests use it. It has no sound inputs,
+unless `SONA_STUDIO_TEST_INPUT` is set: then there are made-up ones, timed
+against the stand-in device's own clock (`TestInputs` in `audioin.h`):
+`test:clicks` (someone who claps at the very moment each click is heard),
+`test:tone`, `test:quiet`, `test:loud`, `test:silence`, `test:left` (one
+side only), `test:stereo`, `test:dead` (gives nothing) and `test:missing`
+(can't be opened). The input `""` is then the one the variable names, or
+the tone. `SONA_STUDIO_TEST_INPUT_LATENCY_MS` makes them late by that much,
+and say so. `SONA_STUDIO_DEBUG=1` prints
 each command (engine) and each key (window) on standard error.
 
 Tracktion looks for new MIDI devices every few seconds and, when the list
@@ -573,6 +757,25 @@ plays exactly on the clicks while recording, whose notes must be within
 before the start of the song; and the recorded part played back and
 exported. No MIDI device is needed or used, and the check runs where
 there is no sound hardware at all.
+
+The microphone (`mic_model_tests`, `mic_engine_tests`): in `--model`, the
+choice and its file, the list made from what pactl prints (never run
+there), the words for levels, where takes go, a take placed in a song,
+undo, delete, copy and paste, the song file (and that a song without
+recordings has no new keys), missing sound files, what the engine is
+given, and what is said when a recording ends. With the engine (two more,
+with `SONA_STUDIO_TEST_INPUT`): no input open at the start; someone who
+claps on every click, at two tempos, once with a count-in before the
+start of the song: the claps must be within 2 ms of the beats in the
+sound file, and within 3 ms in the exported song (placed with
+`recordings.place`, also after undo, redo, copy and paste, and with the
+tempo changed); silence, an input that gives nothing, one that is not
+there, stopping in the count-in; a quiet, a good and a too loud tone,
+measured in a recording and by `input_check`; one side only becomes one
+channel; hearing yourself; Stop and Play end a recording and leave
+nothing behind; and an input 37 ms late with the clock fed as a real
+sound card feeds it. No sound input of the computer is opened: the check
+runs where there is no sound hardware.
 
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,
