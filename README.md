@@ -595,6 +595,18 @@ or, at the very start of the song, from that much into the file
 (`"offset"`), and always to the end of the file, whatever the tempo is
 now.
 
+With the other pieces: a track of recorded sound has no octave
+(`octave.py`) and no instrument, so a new Microphone track takes nothing
+over from the track the recording was made on. While the microphone
+records, the Record, Stop and Play/stop buttons of a MIDI controller end
+the recording, its click button works, and its other buttons do nothing
+(`ControlsUI.do`); a controller's Record button never starts a recording
+from the microphone. The two lines for the microphone end the track's
+menu, after Delete, so the lines before them are where the earlier window
+checks count them. R on a track of recorded sound says that Control+R is
+the key meant (`MicUI.key_press`, which sees every key before the other
+pieces do, and keeps them all while the microphone records).
+
 **Hear yourself while recording** (`Monitor`): what comes in is handed to
 the sound device beside the song, through a small queue, only when the
 input runs at the sound device's rate. Off unless chosen: with speakers it
