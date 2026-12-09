@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sona Studio guide</title>
+<style>
+  body { font-family: sans-serif; font-size: 1.1rem; line-height: 1.5; max-width: 50rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; color: #111; background: #fff; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.6rem; margin-top: 3rem; border-top: 2px solid #ccc; padding-top: 1rem; }
+  h3 { font-size: 1.25rem; margin-top: 2rem; }
+  kbd { font-family: inherit; font-weight: bold; }
+  li { margin-bottom: 0.4rem; }
+  .note { border-left: 4px solid #888; padding-left: 1rem; }
+  a { color: #0645ad; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #eee; background: #111; }
+    a { color: #8ab4f8; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Sona Studio guide</h1>
+
+<p>Sona Studio is a music program made for listening and the keyboard.
+You make a song from loops: hear loops, copy one, go to a bar of the song,
+and paste it. Then you can play your own notes, record your voice, change
+sounds, add effects, and make a sound file to share.</p>
+
+<p class="note">How to read this page: each part of the guide is a
+heading. With your screen reader, press <kbd>H</kbd> to go to the next
+heading and <kbd>Shift+H</kbd> to go back. Press <kbd>2</kbd> to jump
+between the main parts only. The contents below are links to each part.
+In Sona Studio itself, <kbd>F1</kbd> opens this guide and
+<kbd>Shift+F1</kbd> shows the short list of keys in a window.</p>
+
+<nav aria-label="Contents">
+<h2 id="contents">Contents</h2>
+<ol>
+  <li><a href="#first-song">Your first song in five minutes</a></li>
+  <li><a href="#window">The window and moving around it</a></li>
+  <li><a href="#loops">Finding loops</a></li>
+  <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
+  <li><a href="#listening">Playing and listening</a></li>
+  <li><a href="#arranging">Arranging: bars and sections</a></li>
+  <li><a href="#mixing">Mixing: volume, left and right, octave</a></li>
+  <li><a href="#sounds">Sounds, settings and effects</a></li>
+  <li><a href="#plugins">Plugins, and Windows plugins</a></li>
+  <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
+  <li><a href="#recording-notes">Recording what you play, and changing notes</a></li>
+  <li><a href="#microphone">Recording from a microphone</a></li>
+  <li><a href="#controllers">Knobs and buttons of a MIDI controller</a></li>
+  <li><a href="#midi-files">MIDI files</a></li>
+  <li><a href="#files">Saving, exporting and where files go</a></li>
+  <li><a href="#trouble">When something goes wrong</a></li>
+  <li><a href="#keys">Every key, by where you are</a></li>
+  <li><a href="#words">Words musicians use</a></li>
+</ol>
+</nav>
+
+<!-- ================================================================ -->
+<h2 id="first-song">1. Your first song in five minutes</h2>
+
+<p>This makes a short song with drums, a bass and chords. You can follow
+it with nothing plugged in but your speakers or headphones.</p>
+
+<ol>
+  <li>Open Sona Studio from the Main Menu, under Sound and Video. It says
+  "Sona Studio. F1 opens the guide." You are in Loop kinds.</li>
+  <li>Press <kbd>Down</kbd> to go through the kinds of loop. Stop on
+  Drums. Press <kbd>Tab</kbd> to go to the loops of that kind.</li>
+  <li>Press <kbd>Down</kbd> to hear each loop. Each one plays by itself as
+  you come to it. <kbd>Space</kbd> or <kbd>Escape</kbd> stops it.</li>
+  <li>On a beat you like, press <kbd>Control+C</kbd> to copy it.</li>
+  <li>Press <kbd>Control+V</kbd>. The beat goes into the song at bar 1,
+  on a new track called Drum kit. Sona Studio says where it went.</li>
+  <li>Press <kbd>Control+V</kbd> three more times. Each paste goes on
+  right after the last one, so the beat now runs for several bars.</li>
+  <li>Press <kbd>Shift+Tab</kbd> to go back to Loops, and
+  <kbd>Shift+Tab</kbd> again to Loop kinds. Choose a kind with bass, find
+  a bass loop, and copy it with <kbd>Control+C</kbd>.</li>
+  <li>Press <kbd>Tab</kbd> until you are in Song. Press
+  <kbd>Home</kbd> to go to the start of the song. Press
+  <kbd>Control+T</kbd> to paste the bass on a new track of its own.
+  Paste it again with <kbd>Control+V</kbd> to make it longer.</li>
+  <li>Do the same with chords or a pad. Loops whose names start the same
+  way, such as "Pop chords", "Pop bass" and "Pop pad", are made to be
+  played together.</li>
+  <li>Press <kbd>Home</kbd>, then <kbd>Space</kbd> to hear your song.
+  <kbd>Space</kbd> again stops it.</li>
+  <li>Press <kbd>Control+S</kbd> to save the song, and
+  <kbd>Control+E</kbd> to make a sound file of it that anyone can
+  play.</li>
+</ol>
+
+<p>Made a mistake? <kbd>Control+Z</kbd> undoes anything, and says what
+it undid. <kbd>Control+Y</kbd> does it again.</p>
+
+<p>Every loop follows the song's tempo, and every loop but the drums
+follows its key, so loops always fit together. To change them, see
+<a href="#tempo-key">Tempo and key</a>.</p>
+
+<!-- ================================================================ -->
+<h2 id="window">2. The window and moving around it</h2>
+
+<p><kbd>Tab</kbd> and <kbd>Shift+Tab</kbd> move between the parts of the
+window, in this order:</p>
+
+<ul>
+  <li><strong>Loop kinds</strong>: the kinds of loop. First Sona Studio's
+  own loops, then the recorded loops of the loop library by instrument,
+  then My loops, and last "Get the loop library".</li>
+  <li><strong>Search and filters</strong>: only there for recorded loops
+  and My loops. Search, Style, Tempo, Key and Sort.</li>
+  <li><strong>Loops</strong>: the loops of the kind you chose.</li>
+  <li><strong>Song</strong>: the tracks of your song. This is where you
+  spend most of your time.</li>
+  <li><strong>Tempo</strong> and <strong>Key</strong>: the song's speed
+  and key, to set exactly.</li>
+  <li><strong>Messages</strong>: everything Sona Studio has said, to read
+  again at your own pace.</li>
+</ul>
+
+<p>Keys such as <kbd>Space</kbd> (play), <kbd>Control+S</kbd> (save) and
+<kbd>Control+Z</kbd> (undo) work in every part of the window. A few
+windows of their own open from Song: Sounds, Settings, Effects, the Notes
+list, MIDI controls and the microphone check. In each of these,
+<kbd>F1</kbd> says its keys, and <kbd>Escape</kbd> closes it.</p>
+
+<p>Two menus hold most of what Song can do, so you need not remember
+every key:</p>
+<ul>
+  <li><strong>The track's menu</strong>: <kbd>Enter</kbd>, the
+  <kbd>Menu</kbd> key or <kbd>Shift+F10</kbd> on a track. Everything for
+  that track: sounds, effects, playing and recording, copy, mute, solo,
+  louder, quieter, octave, delete.</li>
+  <li><strong>The Song menu</strong>: <kbd>F10</kbd>. Everything for the
+  whole song: bars and sections. It is also the last line of a track's
+  menu.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="loops">3. Finding loops</h2>
+
+<h3 id="own-loops">Sona Studio's own loops</h3>
+
+<p>Sona Studio comes with 50 loops made by Sona itself: drums, bass,
+keys and synths. They are played by the Surge XT synthesizer and Sona's
+own drum kit. They are written as notes, so they follow the song's tempo
+and key exactly.</p>
+
+<h3 id="hearing-loops">Hearing and copying a loop</h3>
+<ul>
+  <li><kbd>Up</kbd> and <kbd>Down</kbd> in Loops play each loop, at the
+  song's tempo and key.</li>
+  <li><kbd>Enter</kbd> or <kbd>Space</kbd> hears it again.
+  <kbd>Space</kbd> or <kbd>Escape</kbd> stops it.</li>
+  <li><kbd>Control+C</kbd> copies the loop, ready to paste in Song.</li>
+  <li><kbd>I</kbd> says about the loop: who made it, its licence and its
+  style.</li>
+  <li>A long list shows 200 loops at a time. Its last line, "More loops",
+  shows the next ones when you press <kbd>Enter</kbd>.</li>
+</ul>
+
+<h3 id="library">The loop library: about 8,000 recorded loops</h3>
+
+<p>Besides its own loops, Sona Studio can have about 8,000 loops recorded
+by people: drums, bass, keys, guitar, synths, pads, vocals and other
+sounds, from the Freesound Loop Dataset. They are not part of Sona, so
+you get them once:</p>
+<ol>
+  <li>In Loop kinds, go to the last line, "Get the loop library", and
+  press <kbd>Enter</kbd>.</li>
+  <li>It downloads 8.8 GB once, from Zenodo, a research archive. Then the
+  loops are made ready, which takes a few minutes, and the download is
+  removed. About 4 GB stays. While it works it needs about 13 GB free;
+  Sona Studio tells you first if there is not enough room.</li>
+  <li>Progress is said every 5 percent. You can go on making music
+  meanwhile. <kbd>Enter</kbd> on that line again stops it. If you close
+  Sona Studio while it downloads, it goes on from where it was next
+  time.</li>
+</ol>
+
+<p>The recorded loops then come in Loop kinds after Sona Studio's own,
+one line for each kind of instrument, and "All recorded loops". Each line
+says the name, instrument, tempo, key and length, for example "Funky
+guitar riff, Guitar, 96 beats a minute, A minor, 2 bars".</p>
+
+<ul>
+  <li>They play at the song's tempo, and in the song's key. They are
+  never moved more than 6 semitones, and drums never.
+  <kbd>K</kbd>, anywhere, turns that off and on: then recorded loops keep
+  their own key.</li>
+  <li>Pasted, they go on tracks called Recorded drums, Recorded bass and
+  so on.</li>
+  <li>Only loops that anyone may use in songs are kept: those given to
+  everyone (CC0) and those that ask to be credited (CC BY). See
+  <a href="#credits">Credits</a>.</li>
+</ul>
+
+<h3 id="search">Search and filters</h3>
+<p>For recorded loops and My loops, Search, Style, Tempo, Key and Sort
+come between Loop kinds and Loops.</p>
+<ul>
+  <li>Type words in Search: a name, an instrument, a style, or who made
+  it. <kbd>Down</kbd> or <kbd>Enter</kbd> goes to the loops found.</li>
+  <li>Style, Tempo and Key narrow the list. Tempo can be "Near the song's
+  tempo", which is often what you want.</li>
+  <li>Sort puts the list in order.</li>
+</ul>
+
+<h3 id="my-loops">Your own loops</h3>
+<p>Put .wav, .flac, .ogg or .mp3 files in the folder Music, Sona Studio,
+My loops. It is there already. They are in Loop kinds under My loops.
+A tempo in the file name, such as "Funk 95 bpm.wav" or "120BPM
+beat.flac", makes a loop follow the song's tempo. Without one, it plays
+once, as it is.</p>
+
+<!-- ================================================================ -->
+<h2 id="song">4. Building the song: tracks, the playhead and pasting</h2>
+
+<h3 id="tracks">Tracks and the playhead</h3>
+<p>A song is made of tracks, one under the other, and bars, one after
+another. The playhead is the bar you are at. Everything in Song happens
+at the playhead.</p>
+<ul>
+  <li><kbd>Up</kbd> and <kbd>Down</kbd> go through the tracks. Each says
+  what it has at the playhead.</li>
+  <li><kbd>Left</kbd> and <kbd>Right</kbd> move the playhead a bar back
+  or on, and say the bar number.</li>
+  <li><kbd>Control+Left</kbd> and <kbd>Control+Right</kbd> move it a
+  beat.</li>
+  <li><kbd>Home</kbd> and <kbd>End</kbd> go to the start and the end of
+  the song.</li>
+  <li><kbd>Control+G</kbd> goes to a bar you type.</li>
+  <li><kbd>W</kbd> says what is at the playhead on every track, for
+  example "Bar 9: Drum kit, Basic beat; Electric bass, Pop bass".</li>
+  <li><kbd>T</kbd> says the tempo, the key and where you are.</li>
+  <li><kbd>I</kbd> says about the loop at the playhead.</li>
+</ul>
+
+<h3 id="pasting">Pasting</h3>
+<ul>
+  <li><kbd>Control+V</kbd> pastes the copied loop at the playhead, on the
+  track you are on. Where that track already has a loop, it goes on right
+  after it. So pressing <kbd>Control+V</kbd> again and again carries the
+  track on. Sona Studio says where it went.</li>
+  <li><kbd>Control+T</kbd> pastes on a new track, with its own sound. Use
+  it to lay one loop on top of another, or to give a bass line a bass of
+  its own.</li>
+  <li><kbd>Control+Shift+V</kbd> asks how many times, and pastes the loop
+  that many times, one after another.</li>
+  <li><kbd>Control+C</kbd> in Song copies the loop or part at the
+  playhead on the track you are on, to paste it somewhere else.</li>
+</ul>
+
+<h3 id="what-goes-where">What can go on which track</h3>
+<p>A track plays everything on it with its own sound. A loop need not be
+the one the track started with:</p>
+<ul>
+  <li>Any loop of notes goes on any track of notes, and is played by that
+  track's sound. A bass line pasted on the piano track is played by the
+  piano.</li>
+  <li>Any drum loop goes on a drum track.</li>
+  <li>Any recorded loop goes on a track of recorded loops.</li>
+  <li>What a track can't play goes on a track with its own sound, and
+  Sona Studio says why. For example: "Pasted Basic beat on Drum kit, bars
+  5 to 8. A drum loop can't go on Electric piano: it has no drums."</li>
+</ul>
+
+<h3 id="removing">Removing and undoing</h3>
+<ul>
+  <li><kbd>Delete</kbd> removes the loop at the playhead on this
+  track.</li>
+  <li><kbd>Control+Delete</kbd> removes the whole track.</li>
+  <li><kbd>Control+Z</kbd> undoes, and says what it undid.
+  <kbd>Control+Y</kbd> does it again. Almost everything can be undone,
+  also volumes, sounds and effects.</li>
+</ul>
+
+<h3 id="tempo-key">Tempo and key</h3>
+<ul>
+  <li><kbd>Minus</kbd> and <kbd>Plus</kbd> make the song 5 beats a minute
+  slower or faster.</li>
+  <li>The Tempo and Key fields (<kbd>Tab</kbd> to them) set them
+  exactly.</li>
+  <li>Every loop follows the tempo. Every loop but the drums follows the
+  key. Parts you recorded keep their own notes when you change the key,
+  but follow the tempo. Microphone recordings follow neither, so set
+  tempo and key before you record.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="listening">5. Playing and listening</h2>
+<ul>
+  <li><kbd>Space</kbd> plays from the playhead, and stops.</li>
+  <li><kbd>M</kbd> mutes the track you are on. <kbd>S</kbd> plays it
+  alone (solo). Press again to undo.</li>
+  <li><kbd>C</kbd> turns a click on each beat on and off, with a higher
+  click on the first beat of each bar. It is heard while the song plays,
+  never in the sound file you export. It is off each time Sona Studio
+  starts.</li>
+</ul>
+
+<h3 id="looping">Looping some bars</h3>
+<p>To hear a few bars again and again while you work on them:</p>
+<ol>
+  <li>Go to the first bar and press <kbd>[</kbd> (left square
+  bracket).</li>
+  <li>Go to the last bar and press <kbd>]</kbd> (right square
+  bracket).</li>
+  <li>Press <kbd>L</kbd> to turn the loop on, and <kbd>Space</kbd> to
+  play. <kbd>L</kbd> again turns it off.</li>
+</ol>
+<p>With no bars marked, <kbd>L</kbd> loops the whole song.
+<kbd>Shift+L</kbd> forgets the marked bars.</p>
+
+<!-- ================================================================ -->
+<h2 id="arranging">6. Arranging: bars and sections</h2>
+
+<p>A song grows in the middle as well as at its end. These keys work on
+the whole song, every track at once, at the bar the playhead is in.
+<kbd>F10</kbd> opens the Song menu, which has all of them.</p>
+
+<h3 id="insert-delete">Making room and taking bars out</h3>
+<ul>
+  <li><kbd>Control+I</kbd> inserts empty bars. It asks how many: 8,
+  unless you type another number. Everything from the playhead's bar on
+  moves that much later, on every track. Sona Studio says, for example,
+  "Inserted 8 empty bars at bar 17. What was there now starts at bar
+  25." A loop that ran across that bar is cut in two there, and Sona
+  Studio says which.</li>
+  <li><kbd>Control+D</kbd> deletes bars. It asks how many, takes them out
+  on every track, and what came after moves earlier to close the
+  gap.</li>
+</ul>
+
+<h3 id="copy-bars">Copying a whole chorus</h3>
+<ul>
+  <li><kbd>Control+B</kbd> copies bars of the whole song, every track,
+  from the playhead's bar.</li>
+  <li><kbd>Control+Shift+B</kbd> pastes them at the playhead. It makes
+  room first, so nothing is covered.</li>
+  <li>So, to have the chorus again later: go to its first bar, press
+  <kbd>Control+B</kbd>, go to where it should come, press
+  <kbd>Control+Shift+B</kbd>.</li>
+</ul>
+
+<h3 id="sections">Naming sections</h3>
+<ul>
+  <li><kbd>Control+H</kbd> names the bar at the playhead, for example
+  Verse or Chorus. A section starts there and runs to the next name.</li>
+  <li>When the playhead comes into a section, its name is said after the
+  bar number ("Bar 17, Chorus"), also while the song plays.
+  <kbd>T</kbd> says the section you are in.</li>
+  <li><kbd>H</kbd> goes to the next section, <kbd>Shift+H</kbd> to the
+  one before.</li>
+  <li><kbd>Control+Shift+H</kbd> lists the sections with their bars.
+  <kbd>Enter</kbd> goes to one, <kbd>F2</kbd> renames it,
+  <kbd>Delete</kbd> takes the name away.</li>
+  <li>On a bar where a section starts, <kbd>Control+D</kbd> and
+  <kbd>Control+B</kbd> offer that section's length, so deleting or
+  copying a whole chorus is one key and <kbd>Enter</kbd>.</li>
+  <li>Section names and marked bars move along when bars are inserted or
+  deleted. All of it is undone with <kbd>Control+Z</kbd>.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
+
+<h3 id="volume">Volume</h3>
+<ul>
+  <li><kbd>Control+Up</kbd> and <kbd>Control+Down</kbd> make the track
+  you are on louder or quieter, one decibel a press, and say where it is,
+  for example "Drum kit: 3 decibels quieter".</li>
+  <li><kbd>Control+Shift+Up</kbd> and <kbd>Control+Shift+Down</kbd> do
+  the same for the whole song.</li>
+  <li>"Normal volume" is how a sound comes. A track's line in Song says
+  its volume when it is not normal.</li>
+</ul>
+
+<h3 id="too-loud">Too loud</h3>
+<p>When the song gets so loud that the sound distorts, Sona Studio says
+so once while it plays, with the bar and by about how much, for example
+"Too loud at bar 9, by about 3 decibels". Turn the whole song down by
+that much with <kbd>Control+Shift+Down</kbd>, or one track with
+<kbd>Control+Down</kbd>. It speaks again only if it is still too loud
+after you changed something. Exporting checks the sound file too.</p>
+
+<h3 id="pan">Left and right (pan)</h3>
+<ul>
+  <li><kbd>Alt+Left</kbd> and <kbd>Alt+Right</kbd> move the track to the
+  left or right, a step a press: a little left, left, hard left, and the
+  same on the right.</li>
+  <li>With <kbd>Shift</kbd> too, the steps are finer and said as a
+  number, for example "45 percent left".</li>
+  <li><kbd>Alt+Down</kbd> puts it back in the centre.</li>
+  <li>A sound moved to one side stays as loud as it was. For a sound that
+  moves left and right by itself, use the Auto pan effect (see
+  <a href="#effects">Effects</a>).</li>
+</ul>
+
+<h3 id="octave">Octave</h3>
+<ul>
+  <li><kbd>Shift+Up</kbd> and <kbd>Shift+Down</kbd> move the track an
+  octave higher or lower: its loops, its parts, and what you play on it.
+  It goes three octaves each way.</li>
+  <li>Use it when a sound sits too low or too high, for example a bass
+  line you gave to bells.</li>
+  <li>The Drum kit and tracks of recorded loops have no octave.</li>
+</ul>
+
+<p>Volume, pan and octave are heard at once, saved with the song, in the
+sound file you export, and undone with <kbd>Control+Z</kbd>.</p>
+
+<!-- ================================================================ -->
+<h2 id="sounds">8. Sounds, settings and effects</h2>
+
+<p>A track starts with the sound of the first loop you paste on it. On a
+track in Song, three keys open a window each. They are in the track's
+menu too (<kbd>Enter</kbd> on the track).</p>
+
+<h3 id="sounds-window">O: another sound for the track</h3>
+<p>The Sounds window has three parts: Kinds of sound, Search, and the
+sounds. <kbd>Tab</kbd> moves between them.</p>
+<ul>
+  <li>The kinds: Sona Studio's own; "Real instruments", 128 of them by
+  family (pianos, organs, guitars, basses, strings, brass, reeds, flutes
+  and more); everything in Surge XT, about 3,000 sounds by kind; and
+  every other instrument plugin on the computer, such as Dexed, the DX7
+  synthesizer of the 1980s.</li>
+  <li><kbd>Up</kbd> and <kbd>Down</kbd> play each sound with the track's
+  own notes, so you hear what your song would sound like.
+  <kbd>Space</kbd> stops it or plays it again.</li>
+  <li><kbd>Enter</kbd> takes the sound. <kbd>Escape</kbd> leaves the
+  track as it was.</li>
+  <li>Words typed in Search find sounds in every kind.</li>
+  <li>A sound you take is made about as loud as the one before, so your
+  song stays balanced. The track takes the sound's name.</li>
+  <li>A drum track is offered drum kits: Sona Studio's own, and five kits
+  of real recorded drums (Black Pearl, Red Zeppelin, Blonde Bop, Blonde
+  Bop HotRod, and Buskman's Holiday percussion).</li>
+</ul>
+
+<h3 id="settings-window">P: the settings of the track's sound</h3>
+<p>Every setting of the sound is a line, for example "A Filters: A
+Filter 1 Cutoff: 454.53 Hz". Surge XT has several hundred, so there is a
+Search field above the list.</p>
+<ul>
+  <li><kbd>Left</kbd> and <kbd>Right</kbd> make it a little lower or
+  higher, and say the new value.</li>
+  <li><kbd>Page Down</kbd> and <kbd>Page Up</kbd> change it more.</li>
+  <li><kbd>Home</kbd> and <kbd>End</kbd> go to the lowest and the
+  highest.</li>
+  <li><kbd>Enter</kbd> lets you type a value: a number as the line shows
+  it, a name such as "Saw", or a percentage such as "50%".</li>
+  <li><kbd>Backspace</kbd> puts it back as it was.</li>
+  <li><kbd>Space</kbd> plays the song and stops it, so you hear the
+  change.</li>
+  <li><kbd>L</kbd> gives the setting to a knob of a MIDI controller (see
+  <a href="#controllers">Knobs and buttons</a>).</li>
+  <li><kbd>Escape</kbd> closes. What you changed is kept, and one
+  <kbd>Control+Z</kbd> then undoes the whole visit.</li>
+</ul>
+
+<h3 id="effects">E: effects</h3>
+<p><kbd>E</kbd> opens the effects of the track. <kbd>Shift+E</kbd> opens
+the effects of the whole song. Effects work one after another, from the
+top of the list down.</p>
+<ul>
+  <li><kbd>A</kbd> adds one: Reverb (the sound of a room), Echo, Tone
+  (bass, middle, treble), Compressor (evens out loud and quiet), Chorus,
+  Phaser, Low-pass filter, Auto pan, and every effect plugin on the
+  computer.</li>
+  <li>Some come with Sona Studio: the Dragonfly reverbs (a hall, a room,
+  a plate), and Automatic mastering. Automatic mastering belongs on the
+  whole song (<kbd>Shift+E</kbd>): it makes a finished song even and loud
+  enough by itself.</li>
+  <li>Auto pan moves the sound left and right by itself, in time with the
+  song. Its settings are how fast (from once every 4 bars to twice a
+  beat) and how wide.</li>
+  <li><kbd>Enter</kbd> opens an effect's settings, the same kind of list
+  as with <kbd>P</kbd>.</li>
+  <li><kbd>B</kbd> switches an effect off and on without taking it
+  away.</li>
+  <li><kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move it earlier or
+  later.</li>
+  <li><kbd>Delete</kbd> takes it away.</li>
+</ul>
+
+<p class="note">While Play notes is on, letters play notes, including
+<kbd>O</kbd>, <kbd>P</kbd> and <kbd>E</kbd>. Open Sounds, Settings and
+Effects from the track's menu then (<kbd>Enter</kbd>), or turn Play notes
+off with <kbd>N</kbd> first.</p>
+
+<!-- ================================================================ -->
+<h2 id="plugins">9. Plugins, and Windows plugins</h2>
+
+<h3 id="plugins-linux">Plugins</h3>
+<p>Sona Studio uses instruments and effects in the VST3 and LV2 formats.
+It finds those installed with Sona Manager, and those you put in the
+folders .vst3 and .lv2 in your home folder.</p>
+<ul>
+  <li>The first time you open Sounds or Effects, Sona Studio looks for
+  plugins by itself, and says "Looking for plugins." if it takes a
+  moment.</li>
+  <li><kbd>F5</kbd> in Sounds or Effects looks for new ones and says what
+  it found. A plugin that crashes or never answers while it is looked at
+  is left out and named. <kbd>Shift+F5</kbd> tries those again.</li>
+  <li>A song that uses a plugin this computer does not have says which
+  one when it is opened, and plays the rest.</li>
+</ul>
+
+<h3 id="plugins-windows">Windows plugins</h3>
+<p>Instruments and effects made for Windows, in the VST3 format, can be
+used too. They run in Wine, through a program called yabridge. It is an
+extra program, about 1.9 GB:</p>
+<ol>
+  <li>In Sona Manager, go to Popular Software, and under Making audio and
+  video choose "Windows plugins for Sona Studio".</li>
+  <li>In Sona Studio, the last line of the kinds in Sounds, and of the
+  effects to add in Effects, is "Windows plugins...". <kbd>Enter</kbd>
+  opens its window.</li>
+  <li><kbd>A</kbd> adds a plugin. It asks where it comes from: an
+  installer (.exe or .msi) or a zip file; an installer, going through its
+  own window; or a folder.</li>
+  <li>Sona Studio then says whether the plugin can be used, for example
+  "Glass Pad is ready: an instrument." It is then in Sounds or Effects,
+  with "(Windows)" after its name.</li>
+</ol>
+<ul>
+  <li>If an installer added nothing, add it again the second way. The
+  installer's own window then opens; the screen reader reads it. Choose
+  the VST3 version if it asks, and leave the folder as it suggests. The
+  first time, Wine needs a minute to get ready.</li>
+  <li><kbd>Delete</kbd> removes the chosen plugin, after asking.
+  <kbd>F5</kbd> makes the plugins ready again.</li>
+  <li>Only 64-bit VST3 plugins work. Not every Windows plugin works, and
+  plugins with strong copy protection often do not.</li>
+  <li>They live in a Wine folder of Sona Studio's own,
+  .local/share/sona-studio/wine in your home folder, apart from your
+  games and other Windows programs.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="playing-notes">10. Playing notes: a MIDI keyboard or the computer's keys</h2>
+
+<h3 id="midi-keyboard">A MIDI keyboard</h3>
+<p>A MIDI keyboard works as soon as it is plugged in, before or after
+Sona Studio starts. Sona Studio says "MIDI keyboard connected" and its
+name. Its keys play the track you are on in Song, with that track's
+sound and effects, whether the song plays or not. Its pedal, pitch bend
+and modulation wheel work too. On the Drum kit track, the keys hit the
+drums. <kbd>Control+M</kbd> says which keyboards are connected.</p>
+
+<h3 id="computer-keys">The computer's keys as a piano</h3>
+<p>No MIDI keyboard? In Song, <kbd>N</kbd> turns "Play notes" on, and
+the computer's keys become a piano for the track you are on.
+<kbd>N</kbd> or <kbd>Escape</kbd> turns it off.</p>
+<ul>
+  <li>The middle row of letters, <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
+  <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd>, is
+  the white keys from C. <kbd>L</kbd> and <kbd>Semicolon</kbd> go on
+  up.</li>
+  <li><kbd>W</kbd>, <kbd>E</kbd>, <kbd>T</kbd>, <kbd>Y</kbd> and
+  <kbd>U</kbd>, in the row above, are the black keys between them, with
+  <kbd>O</kbd> and <kbd>P</kbd> above L and Semicolon.</li>
+  <li><kbd>Z</kbd> and <kbd>X</kbd> move the keys an octave down and
+  up.</li>
+  <li><kbd>Comma</kbd> and <kbd>Period</kbd> play softer and
+  louder.</li>
+  <li>Several keys together make a chord. Some computer keyboards can't
+  tell more than a few keys held at once.</li>
+  <li>On the Drum kit track the middle row hits the drums: A kick, S
+  snare, D closed hi-hat, F open hi-hat, G clap, H and J toms, K crash, L
+  ride.</li>
+  <li><kbd>Space</kbd>, the arrow keys, <kbd>C</kbd> and <kbd>M</kbd>
+  still do what they always do.</li>
+  <li>In a song with no tracks yet, <kbd>N</kbd> first makes a track to
+  play on.</li>
+</ul>
+
+<h3 id="say-notes">Hearing note names</h3>
+<p><kbd>F4</kbd> turns "say notes" on and off: each note is said as you
+play it ("C 4"), and a chord by its name ("C major"). It is off at first,
+because speech always comes a moment after the music.</p>
+
+<!-- ================================================================ -->
+<h2 id="recording-notes">11. Recording what you play, and changing notes</h2>
+
+<h3 id="record">Recording</h3>
+<ol>
+  <li>In Song, go to the track and the bar where you want to start.</li>
+  <li>Press <kbd>R</kbd>. You hear four clicks, one bar, and then it
+  records, while the rest of the song plays along.</li>
+  <li>Play on a MIDI keyboard, or on the computer's keys with Play notes
+  on.</li>
+  <li>Press <kbd>Space</kbd> or <kbd>R</kbd> to stop. Sona Studio says,
+  for example, "Recorded 14 notes on Electric piano, bars 5 to 8".</li>
+</ol>
+<ul>
+  <li>What you recorded is a part. It sits on the track like a loop: you
+  can find it, copy it, paste it, delete it, and undo it.</li>
+  <li>If the track already has a loop where you played, the part goes on
+  a new track with the same sound, and Sona Studio says so.</li>
+  <li>How hard you played is recorded too. Pitch bend and the modulation
+  wheel are heard, but not recorded.</li>
+</ul>
+
+<h3 id="tidy">Tidying the timing</h3>
+<p>Notes land where you played them. <kbd>Q</kbd> moves every note of the
+part at the playhead to the nearest sixteenth note. <kbd>Control+Z</kbd>
+brings your own timing back.</p>
+
+<h3 id="notes-list">The notes as a list</h3>
+<p><kbd>F2</kbd> in Song opens the notes of the part or loop at the
+playhead, one line for each, said the way a musician would say it: "C 4,
+bar 1 beat 2, a quarter note, loud".</p>
+<ul>
+  <li><kbd>Up</kbd> and <kbd>Down</kbd> go through the notes, and each is
+  played as you come to it. <kbd>Space</kbd> plays it again.</li>
+  <li><kbd>Left</kbd> and <kbd>Right</kbd> move the note earlier and
+  later by a sixteenth note.</li>
+  <li><kbd>U</kbd> and <kbd>D</kbd> move it up and down a semitone; with
+  <kbd>Shift</kbd>, an octave. On the drum track they change the
+  drum.</li>
+  <li><kbd>L</kbd> and <kbd>S</kbd> make it longer and shorter.</li>
+  <li><kbd>Plus</kbd> and <kbd>Minus</kbd> make it louder and
+  softer.</li>
+  <li><kbd>A</kbd> adds a note after the one you are on. A key played on
+  a MIDI keyboard adds that note, so a tune can be put in one note at a
+  time.</li>
+  <li><kbd>Delete</kbd> removes the note.</li>
+  <li><kbd>Escape</kbd> closes the list. One <kbd>Control+Z</kbd> then
+  takes back everything you changed there.</li>
+</ul>
+<p>Changing the notes of one of Sona Studio's own loops makes it a part
+of this song, with the notes it has now.</p>
+
+<!-- ================================================================ -->
+<h2 id="microphone">12. Recording from a microphone</h2>
+
+<p>Sona Studio records your voice or an instrument, from a microphone or
+any sound input: a headset, a USB microphone, a sound interface, a line
+in. Nothing is ever recorded unless you press <kbd>Control+R</kbd>, and
+the microphone is only open while you check it or record.</p>
+
+<h3 id="mic-check">First, check the microphone</h3>
+<ol>
+  <li>Press <kbd>Control+Shift+R</kbd>, anywhere. It lists the sound
+  inputs. The first line, "The computer's microphone", is the one chosen
+  in Sona Manager, Sound.</li>
+  <li>Go to an input with <kbd>Up</kbd> and <kbd>Down</kbd>, and press
+  <kbd>Enter</kbd>. It is used from now on, and listened to for three
+  seconds: speak or play as you will when you record.</li>
+  <li>Sona Studio says "Good level", "Too quiet: move closer, or turn the
+  input up", or "Too loud: it distorts". "Nothing was heard" means the
+  microphone is off, muted, or not the one you think. The input's volume
+  is in Sona Manager, Sound.</li>
+  <li><kbd>H</kbd> turns "Hear yourself while recording" on and off. It
+  is off at first: with speakers, the microphone would hear itself and
+  howl.</li>
+  <li><kbd>Escape</kbd> closes the list. Your choices are kept.</li>
+</ol>
+
+<h3 id="mic-record">Then record</h3>
+<ol>
+  <li>Use headphones, or the microphone records the song as well.</li>
+  <li>In Song, go to the bar where you want to come in, and press
+  <kbd>Control+R</kbd>.</li>
+  <li>You hear four clicks, one bar, and then it records while the song
+  plays along.</li>
+  <li><kbd>Space</kbd> or <kbd>Control+R</kbd> stops. Sona Studio says,
+  for example, "Recorded 12 seconds on Microphone, bars 5 to 9".</li>
+</ol>
+<ul>
+  <li>The recording goes on a Microphone track: the one you are on if it
+  has room there, or a new one. It stays where you sang it.</li>
+  <li>It sits on the track like a loop. <kbd>I</kbd> says when it was
+  recorded and where its sound file is.</li>
+  <li>It plays as it was recorded. It does not follow later changes of
+  tempo or key, so set those first.</li>
+  <li>What you play on the click lands on the beat: Sona Studio allows
+  for the time the sound takes to reach you and come back.</li>
+  <li>If it was too loud, or very quiet, Sona Studio says so afterwards.
+  If nothing was heard, nothing is kept.</li>
+  <li>Each take is a sound file in Music, Sona Studio, Recordings, in a
+  folder with the song's name. Sona Studio never removes these files,
+  even when you delete a recording from the song. Remove the ones you
+  don't want in Files.</li>
+  <li>If the chosen microphone is not plugged in, Sona Studio says so and
+  records nothing. It never records from another one instead.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="controllers">13. Knobs and buttons of a MIDI controller</h2>
+
+<h3 id="midi-learn">A knob for a setting</h3>
+<ol>
+  <li>Open the settings of a track's sound (<kbd>P</kbd>), or of an
+  effect (<kbd>Enter</kbd> on it in Effects).</li>
+  <li>Go to a setting and press <kbd>L</kbd>. Sona Studio says "Move a
+  knob or a slider on your MIDI controller".</li>
+  <li>Move one. It says, for example, "Knob 74 on Launchkey now turns
+  Filter Cutoff".</li>
+</ol>
+<ul>
+  <li>From then on that knob turns that setting, whichever track you are
+  on, whether the song plays or not. A moment after you stop turning, the
+  new value is said once.</li>
+  <li><kbd>L</kbd> again on that setting, or <kbd>Shift+Delete</kbd>,
+  takes the knob away. <kbd>Escape</kbd> stops learning.</li>
+  <li>A knob has one job. Learned for another setting, it leaves the
+  first.</li>
+  <li>Knobs are kept with the song.</li>
+  <li>Knobs that turn endlessly and send steps instead of a position are
+  not supported yet.</li>
+</ul>
+
+<h3 id="midi-buttons">Buttons for play, stop and record</h3>
+<p><kbd>Control+Shift+M</kbd> opens MIDI controls.</p>
+<ul>
+  <li>Its first list is the buttons for every song: Play and stop,
+  Record, Click on and off, Go to the start. <kbd>Enter</kbd> on a line,
+  then press a button, pad or key on your controller. That button does
+  that from now on, in every song. <kbd>Delete</kbd> takes it away.</li>
+  <li>Its second list (<kbd>Tab</kbd>) is the knobs set in this song.
+  <kbd>Enter</kbd> or <kbd>Delete</kbd> on one takes it away.</li>
+  <li>Controllers whose Play, Stop and Record buttons send the standard
+  messages (MIDI Machine Control) work without learning.</li>
+  <li>A knob or button that has a job no longer plays the instrument
+  itself.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="midi-files">14. MIDI files</h2>
+
+<p>MIDI files (.mid) hold notes, not sound. Music programs and keyboards
+pass them to one another, and they can be found for many songs.</p>
+
+<h3 id="midi-import">Bringing one in</h3>
+<ul>
+  <li><kbd>Control+Shift+O</kbd> imports a MIDI file into the song you
+  have open, from the playhead's bar. Each track of the file becomes a
+  track of the song. Drums go on a drum track; every other track gets the
+  instrument the file asks for, from the 128 real instruments.</li>
+  <li><kbd>Control+O</kbd> opens a MIDI file as a new song.</li>
+  <li>Sona Studio says what came in, for example "Imported Yesterday.mid:
+  5 tracks, 812 notes, bars 1 to 64". One <kbd>Control+Z</kbd> takes the
+  whole import back.</li>
+  <li>An empty song takes the file's tempo and key. A song with music in
+  it already asks whether to keep its own tempo or take the file's.</li>
+  <li>A file that changes tempo plays all at its first tempo. A file not
+  in four-four time gets bar numbers that differ from the file's. Sona
+  Studio says when either happens.</li>
+  <li>What you imported are parts: <kbd>F2</kbd>, <kbd>Q</kbd>,
+  <kbd>O</kbd>, the octave keys, copy and paste all work on them.</li>
+</ul>
+
+<h3 id="midi-export">Making one</h3>
+<p><kbd>Control+Shift+E</kbd> exports the song's notes as NAME.mid in
+Music, Sona Studio. It has a track for each track with notes, with the
+standard instrument nearest its sound. Tracks of recorded loops and
+microphone recordings hold sound, not notes, so they are left out, and
+so are muted tracks. Sona Studio says which.</p>
+
+<!-- ================================================================ -->
+<h2 id="files">15. Saving, exporting and where files go</h2>
+<ul>
+  <li><kbd>Control+S</kbd> saves the song. <kbd>Control+Shift+S</kbd>
+  saves it under a new name.</li>
+  <li><kbd>Control+O</kbd> opens a song, or a MIDI file as a new
+  song.</li>
+  <li><kbd>Control+N</kbd> starts a new song.</li>
+  <li><kbd>Control+E</kbd> exports the whole song as a sound file (WAV),
+  to share or to play anywhere.</li>
+  <li><kbd>Control+Q</kbd> quits. Sona Studio asks first if there are
+  changes not saved.</li>
+</ul>
+
+<p>Where things are, all in your Music folder:</p>
+<ul>
+  <li>Music, Sona Studio: your songs, exported sound files and MIDI
+  files.</li>
+  <li>Music, Sona Studio, My loops: your own loops.</li>
+  <li>Music, Sona Studio, Recordings: microphone recordings, a folder for
+  each song.</li>
+</ul>
+
+<h3 id="credits">Credits</h3>
+<p>Some recorded loops ask to be credited (CC BY). When you export a song
+that uses them, Sona Studio also writes NAME credits.txt next to the
+sound file. If you share the song, put those credits with it, for example
+in its description. Sona Studio's own loops, sounds and drum kits need no
+credit.</p>
+
+<!-- ================================================================ -->
+<h2 id="trouble">16. When something goes wrong</h2>
+
+<h3 id="crash">A plugin crashed</h3>
+<p>Plugins are programs by other people. One that crashes, or stops
+answering for fifteen seconds, stops Sona Studio's sound engine. Your
+song is not in that engine, and is never lost. Sona Studio starts the
+engine again by itself, switches that plugin off in your song, and says
+so, for example: "The plugin Fuzz crashed. Sona Studio started its sound
+engine again and switched Fuzz off on Electric piano. Your song is
+safe." <kbd>Space</kbd> plays on without it.</p>
+<ul>
+  <li>An effect that crashed stays in Effects as "switched off after it
+  crashed". <kbd>B</kbd> switches it on again to try once more.</li>
+  <li>An instrument that crashed is set aside. Its track plays Sona
+  Studio's own sound meanwhile. The track's menu has "Switch NAME on
+  again".</li>
+  <li>A plugin that crashes while you only hear it in Sounds changes
+  nothing in your song.</li>
+  <li>If you were recording from the microphone, what came until about a
+  second before is kept.</li>
+  <li>If the engine keeps stopping, Sona Studio asks you to save
+  (<kbd>Control+S</kbd>), close Sona Studio, and open it again.</li>
+</ul>
+
+<h3 id="missing">Something is missing from a song</h3>
+<p>A song from another computer may use recorded loops, plugins or
+recordings this computer does not have. Sona Studio says which when the
+song is opened, plays the rest, and loses nothing when you save.</p>
+
+<h3 id="common">Common questions</h3>
+<ul>
+  <li><strong>A letter key does nothing.</strong> Check that Play notes
+  is off (<kbd>N</kbd>): while it is on, letters play notes. Also check
+  you are in Song: many letters only work there.</li>
+  <li><strong>I hear nothing.</strong> Check that the track is not muted
+  (<kbd>M</kbd>), that another track is not soloed (<kbd>S</kbd>), and
+  that the song is not turned far down (<kbd>Control+Shift+Up</kbd>).</li>
+  <li><strong>The paste went on another track.</strong> The track you
+  were on can't play that kind of loop. Sona Studio says why.</li>
+  <li><strong>My recording echoes the song.</strong> Use headphones.</li>
+  <li><strong>I lost my place.</strong> <kbd>T</kbd> says where you are;
+  <kbd>W</kbd> says what plays there; Messages has everything said.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 id="keys">17. Every key, by where you are</h2>
+
+<h3 id="keys-anywhere">Anywhere in the window</h3>
+<ul>
+  <li><kbd>Tab</kbd>, <kbd>Shift+Tab</kbd>: the next or the previous part
+  of the window</li>
+  <li><kbd>Space</kbd>: play from the playhead, or stop</li>
+  <li><kbd>Escape</kbd>: stop what plays</li>
+  <li><kbd>Control+V</kbd>: paste the copied loop at the playhead</li>
+  <li><kbd>Control+Shift+V</kbd>: paste it a number of times</li>
+  <li><kbd>Control+T</kbd>: paste it on a new track</li>
+  <li><kbd>Control+G</kbd>: go to a bar</li>
+  <li><kbd>W</kbd>: what is at the playhead, on every track</li>
+  <li><kbd>T</kbd>: tempo, key, and where the playhead is</li>
+  <li><kbd>K</kbd>: recorded loops follow the song's key, or keep their
+  own</li>
+  <li><kbd>C</kbd>: the click, on or off</li>
+  <li><kbd>Minus</kbd>, <kbd>Plus</kbd>: tempo 5 slower or faster</li>
+  <li><kbd>Control+Shift+Up</kbd>, <kbd>Control+Shift+Down</kbd>: the
+  whole song louder or quieter</li>
+  <li><kbd>F4</kbd>: say notes as they are played, on or off</li>
+  <li><kbd>F10</kbd>: the Song menu</li>
+  <li><kbd>Control+M</kbd>: which MIDI keyboards are connected</li>
+  <li><kbd>Control+Shift+M</kbd>: MIDI controls</li>
+  <li><kbd>Control+Shift+R</kbd>: check the microphone</li>
+  <li><kbd>Control+Z</kbd>, <kbd>Control+Y</kbd>: undo, redo</li>
+  <li><kbd>Control+S</kbd>, <kbd>Control+Shift+S</kbd>: save, save under
+  a new name</li>
+  <li><kbd>Control+O</kbd>: open a song or a MIDI file</li>
+  <li><kbd>Control+N</kbd>: a new song</li>
+  <li><kbd>Control+E</kbd>: export as a sound file</li>
+  <li><kbd>Control+Shift+O</kbd>: import a MIDI file into this song</li>
+  <li><kbd>Control+Shift+E</kbd>: export the notes as a MIDI file</li>
+  <li><kbd>F1</kbd>: this guide</li>
+  <li><kbd>Shift+F1</kbd>: the short list of keys</li>
+  <li><kbd>Control+Q</kbd>: quit</li>
+</ul>
+
+<h3 id="keys-loops">In Loop kinds and Loops</h3>
+<ul>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: the next or previous kind; in
+  Loops, hear each loop</li>
+  <li><kbd>Enter</kbd>, <kbd>Space</kbd>: hear the loop again</li>
+  <li><kbd>Control+C</kbd>: copy the loop</li>
+  <li><kbd>I</kbd>: about this loop</li>
+  <li><kbd>Enter</kbd> on "Get the loop library": start or stop the
+  download</li>
+  <li><kbd>Enter</kbd> on "More loops": the next 200</li>
+</ul>
+
+<h3 id="keys-song">In Song</h3>
+<p>Moving:</p>
+<ul>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: the tracks</li>
+  <li><kbd>Left</kbd>, <kbd>Right</kbd>: a bar back or on</li>
+  <li><kbd>Control+Left</kbd>, <kbd>Control+Right</kbd>: a beat back or
+  on</li>
+  <li><kbd>Home</kbd>, <kbd>End</kbd>: the start, the end</li>
+  <li><kbd>H</kbd>, <kbd>Shift+H</kbd>: the next section, the one
+  before</li>
+  <li><kbd>I</kbd>: about the loop at the playhead</li>
+</ul>
+<p>The track you are on:</p>
+<ul>
+  <li><kbd>Enter</kbd>, <kbd>Menu</kbd>, <kbd>Shift+F10</kbd>: the
+  track's menu</li>
+  <li><kbd>Control+C</kbd>: copy the loop or part at the playhead</li>
+  <li><kbd>Delete</kbd>: remove the loop at the playhead</li>
+  <li><kbd>Control+Delete</kbd>: remove the track</li>
+  <li><kbd>M</kbd>, <kbd>S</kbd>: mute, solo</li>
+  <li><kbd>Control+Up</kbd>, <kbd>Control+Down</kbd>: louder,
+  quieter</li>
+  <li><kbd>Alt+Left</kbd>, <kbd>Alt+Right</kbd>: to the left, to the
+  right (with <kbd>Shift</kbd>: finer)</li>
+  <li><kbd>Alt+Down</kbd>: back to the centre</li>
+  <li><kbd>Shift+Up</kbd>, <kbd>Shift+Down</kbd>: an octave higher,
+  lower</li>
+  <li><kbd>O</kbd>: another sound</li>
+  <li><kbd>P</kbd>: the sound's settings</li>
+  <li><kbd>E</kbd>: the track's effects; <kbd>Shift+E</kbd>: the whole
+  song's effects</li>
+</ul>
+<p>Playing and recording:</p>
+<ul>
+  <li><kbd>[</kbd>, <kbd>]</kbd>: the loop starts at this bar, ends after
+  this bar</li>
+  <li><kbd>L</kbd>: loop on or off; <kbd>Shift+L</kbd>: forget the marked
+  bars</li>
+  <li><kbd>N</kbd>: Play notes on the computer's keys, on or off</li>
+  <li><kbd>R</kbd>: record what you play</li>
+  <li><kbd>Control+R</kbd>: record from the microphone</li>
+  <li><kbd>Q</kbd>: tidy the timing of the part at the playhead</li>
+  <li><kbd>F2</kbd>: the notes of the part or loop at the playhead</li>
+</ul>
+<p>The whole song (also in the Song menu, <kbd>F10</kbd>):</p>
+<ul>
+  <li><kbd>Control+I</kbd>: insert empty bars</li>
+  <li><kbd>Control+D</kbd>: delete bars</li>
+  <li><kbd>Control+B</kbd>: copy bars</li>
+  <li><kbd>Control+Shift+B</kbd>: paste bars, making room</li>
+  <li><kbd>Control+H</kbd>: name the section that starts here</li>
+  <li><kbd>Control+Shift+H</kbd>: the list of sections</li>
+</ul>
+
+<h3 id="keys-windows">In Sounds, Settings, Effects and Notes</h3>
+<p>These are given in their own parts of this guide:
+<a href="#sounds-window">Sounds</a>,
+<a href="#settings-window">Settings</a>,
+<a href="#effects">Effects</a>,
+<a href="#notes-list">Notes</a>,
+<a href="#plugins-windows">Windows plugins</a>,
+<a href="#mic-check">the microphone check</a> and
+<a href="#midi-buttons">MIDI controls</a>.
+In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
+
+<!-- ================================================================ -->
+<h2 id="words">18. Words musicians use</h2>
+<ul>
+  <li><strong>Beat</strong>: one count of the music, as you would tap
+  your foot. Sona Studio has four beats in a bar.</li>
+  <li><strong>Bar</strong>: a group of four beats. Songs are counted in
+  bars: bar 1, bar 2 and so on.</li>
+  <li><strong>Tempo</strong>: how fast the song goes, in beats a minute.
+  120 is a common pop tempo.</li>
+  <li><strong>Key</strong>: the set of notes a song is built on, such as
+  C major or A minor. Loops in the same key sound right together.</li>
+  <li><strong>Loop</strong>: a short piece of music, often one to four
+  bars, made to be repeated.</li>
+  <li><strong>Track</strong>: one line of the song, with one sound: the
+  drums, the bass, the piano.</li>
+  <li><strong>Part</strong>: notes you recorded, imported or changed,
+  sitting on a track like a loop.</li>
+  <li><strong>Playhead</strong>: the place in the song you are at.</li>
+  <li><strong>Section</strong>: a named stretch of the song, such as
+  intro, verse or chorus.</li>
+  <li><strong>Octave</strong>: the same note, higher or lower. Twelve
+  semitones make an octave.</li>
+  <li><strong>Semitone</strong>: the smallest step between two notes, as
+  from a white key to the black key next to it.</li>
+  <li><strong>Sixteenth note</strong>: a quarter of a beat.</li>
+  <li><strong>Decibel</strong>: the unit for how loud. One decibel is a
+  small step; six is clearly louder or quieter.</li>
+  <li><strong>Pan</strong>: where a sound is between the left and the
+  right speaker.</li>
+  <li><strong>Mute, solo</strong>: mute silences one track; solo plays
+  one track alone.</li>
+  <li><strong>Effect</strong>: something that changes a sound, such as
+  reverb (the sound of a room) or echo.</li>
+  <li><strong>Mastering</strong>: the last touch on a finished song, to
+  make it even and loud enough.</li>
+  <li><strong>Plugin</strong>: an instrument or effect made as a separate
+  program, which music programs can load. VST3 and LV2 are two kinds.</li>
+  <li><strong>MIDI</strong>: the language keyboards and music programs
+  use to pass notes, not sound, to one another.</li>
+  <li><strong>Distortion</strong>: the harsh, broken sound when music is
+  louder than the sound card can carry.</li>
+</ul>
+
+<p><a href="#contents">Back to the contents</a></p>
+
+</body>
+</html>

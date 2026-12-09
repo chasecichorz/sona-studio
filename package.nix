@@ -104,7 +104,7 @@ stdenv.mkDerivation {
   version = "0.1";
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [ ./sona-studio ./sonastudio ./sona-studio.desktop ./README.md ];
+    fileset = lib.fileset.unions [ ./sona-studio ./sonastudio ./sona-studio.desktop ./README.md ./guide.html ];
   };
 
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 ];
@@ -124,6 +124,7 @@ stdenv.mkDerivation {
       $out/share/sona-studio/drums
     install -Dm644 sona-studio.desktop $out/share/applications/sona-studio.desktop
     install -Dm644 README.md $out/share/doc/sona-studio/README.md
+    install -Dm644 guide.html $out/share/doc/sona-studio/guide.html
     ln -s ${engine}/bin/sona-studio-engine $out/bin/sona-studio-engine
     runHook postInstall
   '';

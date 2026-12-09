@@ -102,7 +102,9 @@ Keys:
     Control+Shift+O     import a MIDI file (.mid) into this song, from the
                         bar of the playhead: a track for each of its tracks
     Control+Shift+E     export the song's notes as a MIDI file
-    F1                  these keys
+    F1                  the guide, in the web browser: every part of Sona
+                        Studio explained, in sections with headings
+    Shift+F1            these keys
     Control+Q           quit
 
 Songs and sound files go in Music, Sona Studio. Your own loops go in
@@ -191,6 +193,16 @@ from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: 
 NAME = "Sona Studio"
 DEBUG = bool(os.environ.get("SONA_STUDIO_DEBUG"))  # keys, and what is said, on standard output
 HELP = __doc__.split("Keys:\n", 1)[1]
+
+
+def guide_path():
+    """The guide (guide.html): next to this file in the source, or in
+    share/doc/sona-studio when installed."""
+    for p in (os.path.join(HERE, "..", "share", "doc", "sona-studio", "guide.html"),
+              os.path.join(HERE, "guide.html")):
+        if os.path.isfile(p):
+            return os.path.abspath(p)
+    return None
 
 
 def music_folder():
@@ -601,7 +613,7 @@ def run_gui():
                     return
                 if not self.patches:
                     self.say("Surge XT's sounds were not found, so a plain synthesizer plays instead.")
-                self.say("Sona Studio. F1 says the keys.")
+                self.say("Sona Studio. F1 opens the guide.")
             elif event == "scanned":
                 # Looking for new plugins has ended (asked for with F5 in
                 # the Sounds or Effects window; or, in a new account, by
@@ -1434,6 +1446,23 @@ def run_gui():
             dialog.destroy()
             return buttons[got][1] if 0 <= got < len(buttons) else None
 
+        def open_guide(self):
+            """F1: the guide in the web browser. SONA_STUDIO_OPEN names
+            another program to open it with (the tests use a stand-in)."""
+            path = guide_path()
+            opener = os.environ.get("SONA_STUDIO_OPEN") or "xdg-open"
+            if path:
+                try:
+                    subprocess.Popen([opener, path], stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
+                    self.say("Opening Sona Studio's guide in the web browser. Shift+F1 lists the keys here.")
+                    return
+                except OSError:
+                    pass
+            self.say("The guide could not be opened, so here are the keys.")
+            self.show_keys()
+
         def show_keys(self):
             dialog = Gtk.Dialog(title=f"{NAME} keys", transient_for=self, modal=True)
             dialog.add_buttons("Close", Gtk.ResponseType.CLOSE)
@@ -1756,7 +1785,10 @@ def run_gui():
                     return False
                 return True
             if key == "F1":
-                self.show_keys()
+                if shift:
+                    self.show_keys()
+                else:
+                    self.open_guide()
                 return True
             if key == "Escape":
                 if self.auditioning or self.audition_timer:

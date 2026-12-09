@@ -5,7 +5,11 @@ version makes songs from loops, the way Logic does: hear loops, copy one,
 move the playhead to a bar, paste. The plan it follows is steps 1 to 3 of
 the Sona music studio plan: the engine with a real instrument, the loop
 browser with Sona's own loops, and the song with play, loop, undo, save and
-export. The keys are in README.txt (section "Sona Studio") and behind F1.
+export. The guide for users is `guide.html` (one HTML page in sections,
+installed in share/doc/sona-studio, opened in the web browser by F1); the
+short list of keys is the docstring of `sona-studio`, shown by Shift+F1
+and `--help`. A new key goes in both, and in README.txt (section "Sona
+Studio").
 
 Build and try it with:
 
