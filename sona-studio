@@ -163,7 +163,7 @@ from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: 
                              bars_words, place_words, volume_words)
 
 NAME = "Sona Studio"
-DEBUG = bool(os.environ.get("SONA_STUDIO_DEBUG"))  # keys and state on standard error
+DEBUG = bool(os.environ.get("SONA_STUDIO_DEBUG"))  # keys, and what is said, on standard output
 HELP = __doc__.split("Keys:\n", 1)[1]
 
 
@@ -515,6 +515,8 @@ def run_gui():
                 self.speak(text)
 
         def speak(self, text):
+            if DEBUG:
+                print("say " + " ".join(text.split()), flush=True)
             if self.announce_ok:
                 try:
                     self.get_accessible().emit("announcement", text)
@@ -1657,8 +1659,14 @@ def run_gui():
             alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
             typing = isinstance(self.get_focus(), Gtk.Entry)
             if DEBUG:
-                print(f"key {key} ctrl={ctrl} playing={self.playing} auditioning={self.auditioning}",
-                      file=sys.stderr, flush=True)
+                # lag: from the key going down, by the X server's clock (the
+                # computer's steady clock, in milliseconds), to here. On
+                # standard output, where the engine writes nothing: its
+                # own lines, on standard error, come at the same moments
+                # and would run into these.
+                lag = (int(time.monotonic() * 1000) - event.time) & 0xFFFFFFFF
+                print(f"key {key} ctrl={ctrl} shift={shift} playing={self.playing} "
+                      f"auditioning={self.auditioning} lag={lag} at={time.time():.3f}", flush=True)
             lower = key.lower() if len(key) == 1 else key
             if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
                 return True             # (first: while the microphone records, every key is its own)
