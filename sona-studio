@@ -184,7 +184,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import a11y, drums, guard, library, loops, octave, parts, recordings, sounds  # noqa: E402
+from sonastudio import a11y, drums, guard, library, loops, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -275,6 +275,7 @@ def run_gui():
     from sonastudio import ui_arrange      # pan, bars and sections
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
     from sonastudio import ui_midifile     # MIDI files: import, open, export
+    from sonastudio import ui_samples      # getting sampled instruments
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -337,6 +338,8 @@ def run_gui():
             self.recordings_dir = recordings.recordings_folder(studio_folder())
             self.resolve = recordings.resolver(self.resolve, self.recordings_dir)
             self.job = None
+            self.samples_job = None      # getting sampled instruments (ui_samples.py)
+            self.sounds_dialog = None
             self.found = []          # recorded loops that match the filters
             self.shown = 0           # how many of them are in the list
             self.kind = ("notes", loops.CATEGORIES[0])
@@ -446,6 +449,7 @@ def run_gui():
             ui_windows.sync_if_needed(self)     # Windows plugins, after an update of what bridges them
             if library.Job.unfinished() and not self.library:
                 self.start_job(self.make_job(), "Going on with getting the loop library, from where it stopped.")
+            ui_samples.start_if_unfinished(self)
 
         # ----- building -----
         def make_list(self, name):
@@ -1566,6 +1570,9 @@ def run_gui():
                          f"{'they are' if len(missing) != 1 else 'it is'} silent: {names}. "
                          + ("Get the loop library to hear them. " if from_library and not self.library else "")
                          + "The rest of the song plays, and nothing is lost when it is saved.")
+            gone = samples.missing_words(song)          # sampled instruments (samples.py)
+            if gone:
+                self.say(gone)
 
         def new_song(self):
             if not self.keep_changes():
@@ -1603,11 +1610,14 @@ def run_gui():
                     try:
                         with open(cpath, "w", encoding="utf-8") as f:
                             f.write(credits)
-                        words += f" Credits for the recorded loops were written to {os.path.basename(cpath)}."
-                        if library.needs_credit(self.song.audio_loops()):
-                            words += " Loops under CC BY must be credited if you share the song."
+                        what = " and ".join(w for w, used in (("the recorded loops", self.song.audio_loops()),
+                                                               ("the sampled instruments", self.song.sampled()))
+                                            if used)
+                        words += f" Credits for {what} were written to {os.path.basename(cpath)}."
+                        if self.song.needs_credit():
+                            words += " Loops and instruments under CC BY must be credited if you share the song."
                         else:
-                            words += " These loops need no credit, but it is kind to give it."
+                            words += " Nothing in it needs credit, but it is kind to give it."
                     except OSError as e:
                         words += f" The credits file could not be written: {e.strerror}."
                 if msg.get("too_loud"):
@@ -1854,6 +1864,7 @@ def run_gui():
                 # It goes on from where it is the next time.
                 self.job.stop(closing=True)
                 self.job.thread.join(3)
+            ui_samples.stop_for_closing(self)
             self.closing = True
             if self.engine is not None:
                 self.engine.close(timeout=5)

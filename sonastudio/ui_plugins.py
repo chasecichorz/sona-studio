@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, guard, loops, octave, parts, sounds  # noqa: E402
+from . import a11y, guard, loops, octave, parts, sounds, ui_samples  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -228,7 +228,7 @@ class SoundsDialog(Window):
         self.track = win.song.tracks[track_index]
         self.track_index = track_index
         self.plugins = plugins
-        self.kinds = sounds.kinds(self.track["sound"], plugins, win.patches) + [windows_kind()]
+        self.kinds = self.make_kinds()
         self.kind_index = 0
         self.shown = []             # the sounds in the list now
         self.serial = 0             # so an answer for a sound that was left is dropped
@@ -269,6 +269,27 @@ class SoundsDialog(Window):
                       self.cancel_button]
         self.connect("delete-event", lambda *_a: self.leave() or True)
         self.show_kinds(at_current=True)
+
+    def make_kinds(self):
+        return sounds.kinds(self.track["sound"], self.plugins, self.win.patches,
+                            getting=ui_samples.getting(self.win)) + [windows_kind()]
+
+    def samples_changed(self):
+        """A collection of sampled instruments came, or is being got, or
+        stopped: the lists show it, keeping the place."""
+        kind = self.current_kind()
+        label = kind["label"] if kind else ""
+        sound = self.current_sound()
+        at = self.shown.index(sound) if sound in self.shown else 0
+        self.kinds = self.make_kinds()
+        self.kind_index = next((i for i, k in enumerate(self.kinds) if k["label"] == label), self.kind_index)
+        self.kind_index = max(0, min(self.kind_index, len(self.kinds) - 1))
+        had_focus = self.inside(self.kind_list)
+        self.fill(self.kind_list, [(i, kind_text(k)) for i, k in enumerate(self.kinds)])
+        self.select(self.kind_list, self.kind_index, focus=had_focus)
+        if self.current_kind() is not None and self.current_kind()["label"] != label:
+            at = 0
+        self.show_sounds(at)
 
     # ----- the lists -----
     def show_kinds(self, at_current=False):
@@ -419,6 +440,8 @@ class SoundsDialog(Window):
     def hear_now(self):
         self.hear_timer = 0
         sound = self.current_sound()
+        if sound is not None and sound.get("action") == "samples":
+            return False        # a collection to get: nothing to hear
         if sound is not None and not sound.get("action") and not self.left_alone(sound["instrument"]):
             self.with_gain(sound, self.audition)
         return False
@@ -516,6 +539,11 @@ class SoundsDialog(Window):
         if sound.get("action") == "windows":
             self.windows_plugins()
             return
+        if sound.get("action") == "samples":
+            self.stop_hearing()
+            ui_samples.get_or_stop(self.win, sound["collection"])
+            self.samples_changed()
+            return
         if self.left_alone(sound["instrument"]):
             return
         if sounds.same_instrument(sound["instrument"], self.track.get("instrument")):
@@ -554,7 +582,7 @@ class SoundsDialog(Window):
         self.plugins = msg.get("instruments", [])
         kind = self.current_kind()
         label = kind["label"] if kind else ""
-        self.kinds = sounds.kinds(self.track["sound"], self.plugins, self.win.patches) + [windows_kind()]
+        self.kinds = self.make_kinds()
         self.kind_index = next((i for i, k in enumerate(self.kinds) if k["label"] == label), 0)
         had_focus = self.inside(self.kind_list)
         self.fill(self.kind_list, [(i, kind_text(k)) for i, k in enumerate(self.kinds)])
@@ -1157,12 +1185,14 @@ def open_sounds(win):
             win.say("Sona Studio's drum kit is the only drum kit on this computer.")
             return
         dialog = SoundsDialog(win, index, found.get("instruments", []))
+        win.sounds_dialog = dialog      # (told when sampled instruments come: ui_samples.py)
         hint = "" if win.sounds_once else " Up and Down hear each sound with this track's notes. Enter takes one, Escape leaves the track as it was."
         win.sounds_once = True
         # Focus starts on the sound the track has now.
         GLib.idle_add(lambda: (dialog.sound_list.get_selected_row() or dialog.kind_list).grab_focus() and False)
         win.say(f"Sounds for {track['name']}.{hint}", log=False)
         answer = run(win, dialog)
+        win.sounds_dialog = None
         if win.engine is not None:
             # (and the instruments that were only loaded to be heard go)
             win.engine.send("audition_stop", forget=True)

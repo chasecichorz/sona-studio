@@ -14,6 +14,10 @@ Studio's own, loops.SOUNDS). Here a track can be given another one, its
         any instrument plugin; with "program": 3 one of its own programs,
         with "midi_program": 0 (and "midi_bank") a sound chosen the MIDI
         way, as the General MIDI Synth wants it
+    {"kind": "plugin", "plugin": "sfizz", "sfz": "pianos/...sfz",
+     "pack": "salamander", "name": "Salamander grand piano"}
+        a sampled instrument (samples.py): sfizz playing an SFZ file of
+        a downloaded collection, named by where it is in the samples folder
 
 and each may have "gain_db" (what makes it about as loud as the sound it
 took the place of) and "state" (the plugin's whole state, from the engine,
@@ -34,7 +38,7 @@ and return the words to say, and every change can be undone.
 import json
 import os
 
-from . import drums, library, loops
+from . import drums, library, loops, samples
 
 # The plugins Sona Studio knows by name.
 GM_SYNTH = "LV2:http://gareus.org/oss/lv2/gmsynth"
@@ -154,12 +158,20 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
     elif kind == "surge":
         sound = {"kind": "plugin", "plugin": SURGE, "name": SURGE,
                  "patch": surge_patch_path(instrument.get("patch", ""), surge_patches)}
+    elif kind == "plugin" and samples.is_sampled(instrument):
+        path = samples.full_path(instrument["sfz"])
+        if path is None:
+            # Not on this computer (the window says so): its own sound.
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
+        sound = {"kind": "plugin", "plugin": samples.SFIZZ, "name": samples.SFIZZ, "sfz": path}
     elif kind == "plugin":
         sound = {"kind": "plugin", "plugin": instrument.get("plugin", ""),
                  "name": instrument.get("plugin_name") or instrument.get("name") or ""}
         for key in ("program", "midi_program", "midi_bank"):
             if isinstance(instrument.get(key), int):
                 sound[key] = instrument[key]
+        if isinstance(instrument.get("preset"), str):
+            sound["patch"] = instrument["preset"]       # a .vstpreset file (vst3_presets)
     else:
         return loops.engine_sound(track_sound, drums_dir, surge_patches)
     if state and sound.get("kind") == "plugin":
@@ -309,6 +321,8 @@ def other_instruments(plugins, track_family):
         key = p.get("key", "")
         if (p["name"] == SURGE and not p.get("windows")) or key == GM_SYNTH:
             continue
+        if p["name"].lower() in (samples.SFIZZ, samples.SFIZZ + "-multi") and not p.get("windows"):
+            continue    # under "Sampled instruments", each with its file
         if key.startswith(AVL_KITS):
             continue    # under "Drum kits" on drum tracks; not for notes
         out.append(p)
@@ -316,13 +330,67 @@ def other_instruments(plugins, track_family):
     return sorted(out, key=lambda p: (p["name"].lower(), bool(p.get("windows"))))
 
 
+# ----- VST3 presets -----
+
+def vst3_preset_folders():
+    """Where VST3 presets are kept on Linux (Steinberg's own places): the
+    person's own first."""
+    home = os.path.expanduser("~")
+    return [os.path.join(home, ".vst3", "presets"), "/usr/local/share/vst3/presets", "/usr/share/vst3/presets"]
+
+
+def vst3_presets(plugin_name, folders=None):
+    """The .vstpreset files of a plugin: in PLACE/MAKER/PLUGIN NAME/ and the
+    folders under it, [{"name", "path", "group"}], by group and name."""
+    out = []
+    want = plugin_name.lower()
+    for top in folders if folders is not None else vst3_preset_folders():
+        try:
+            makers = sorted(os.listdir(top))
+        except OSError:
+            continue
+        for maker in makers:
+            try:
+                names = os.listdir(os.path.join(top, maker))
+            except OSError:
+                continue
+            for name in names:
+                if name.lower() != want:
+                    continue
+                root = os.path.join(top, maker, name)
+                for where, dirs, files in os.walk(root):
+                    dirs.sort()
+                    group = os.path.relpath(where, root)
+                    for f in sorted(files):
+                        if f.lower().endswith(".vstpreset"):
+                            out.append({"name": f[:-10], "path": os.path.join(where, f),
+                                        "group": "" if group == "." else group.replace(os.sep, ", ")})
+    return out
+
+
+def preset_sounds(plugin, label, folders=None):
+    """A VST3 plugin's preset files as sounds of its kind."""
+    if plugin.get("format") != "VST3":
+        return []
+    return [{"label": (f"{pr['name']}, preset" + (f" in {pr['group']}" if pr["group"] else "")),
+             "kind_label": label,
+             "instrument": {"kind": "plugin", "plugin": plugin["key"], "name": pr["name"],
+                            "plugin_name": plugin["name"], "preset": pr["path"]}}
+            for pr in vst3_presets(plugin["name"], folders)]
+
+
 # ----- the list of sounds to choose from -----
 
-def kinds(track_sound, plugins, surge_patches, user_folder=None):
+def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, getting=None, preset_folders=None):
     """What the Sounds window shows for a track: [{"label", "sounds",
     "plugin" (for a plugin whose programs are asked for when it is
     chosen)}]; each sound is {"label", "instrument", "kind_label"}.
-    instrument None means the track's own sound."""
+    instrument None means the track's own sound. sampled: the sampled
+    instruments there are (samples.installed()); getting: the collection
+    being got now, if one is. The last kind gets the collections that are
+    not here yet: its lines have "action": "samples" and "collection"."""
+    if sampled is None:
+        sampled = samples.installed()
     fam = family(track_sound)
     out = []
 
@@ -340,6 +408,9 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None):
             kits.append({"label": name + ", real recorded drums",
                          "instrument": {"kind": "plugin", "plugin": p["key"], "name": name,
                                         "plugin_name": "AVL Drumkits"}})
+        for s in sampled:
+            if s.get("drums"):
+                kits.append({"label": s["name"] + ", sampled", "instrument": samples.instrument(s)})
         add("Drum kits", kits)
     else:
         own = []
@@ -357,6 +428,11 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None):
                       "instrument": {"kind": "plugin", "plugin": GM_SYNTH, "name": GM_NAMES[n],
                                      "plugin_name": "General MIDI Synth", "midi_program": n}}
                      for n in range(i * 8, i * 8 + 8)])
+        for fam_name in samples.FAMILIES:
+            here = [s for s in sampled if s["family"] == fam_name and not s.get("drums")]
+            if here:
+                add(f"Sampled instruments: {fam_name}",
+                    [{"label": s["name"], "instrument": samples.instrument(s)} for s in here])
         if any(p["name"] == SURGE and not p.get("windows") for p in plugins) or not plugins:
             patches = surge_library(surge_patches, user_folder)
             for category in surge_categories(patches):
@@ -367,9 +443,33 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None):
     for p in other_instruments(plugins, fam):
         add(offered_name(p),
             [{"label": f"{offered_name(p)}, as it comes",
-              "instrument": {"kind": "plugin", "plugin": p["key"], "name": p["name"], "plugin_name": p["name"]}}],
+              "instrument": {"kind": "plugin", "plugin": p["key"], "name": p["name"], "plugin_name": p["name"]}}]
+            + preset_sounds(p, offered_name(p), preset_folders),
             plugin=p)
+    if fam != "audio":
+        add(GET_SAMPLES, get_lines(sampled, getting))
+        out[-1]["action"] = "samples"
     return [k for k in out if k["sounds"]]
+
+
+GET_SAMPLES = "Get sampled instruments"
+
+
+def get_lines(sampled, getting=None):
+    """The collections of sampled instruments that are not here, one line
+    each, with what it is and how big; Enter gets it (or stops it)."""
+    here = {s["collection"] for s in sampled if s.get("collection")}
+    lines = []
+    for c in samples.collections():
+        if c["id"] in here:
+            continue
+        if c["id"] == getting:
+            label = f"{c['name']}: being got now. Enter to stop."
+        else:
+            label = (f"{c['name']}: {c['about']}. A {samples.size_words(samples.download_bytes(c))} download; "
+                     f"about {samples.size_words(samples.kept_bytes(c))} stays. Enter to get it.")
+        lines.append({"label": label, "instrument": None, "action": "samples", "collection": c["id"]})
+    return lines
 
 
 def with_programs(kind, programs):
@@ -377,18 +477,21 @@ def with_programs(kind, programs):
     what they are)."""
     p = kind["plugin"]
     first = kind["sounds"][:1]
+    presets = [s for s in kind["sounds"] if s["instrument"] and s["instrument"].get("preset")]
     # (Names end up in sentences: "Brassy is now Say Again.")
     more = [{"label": str(pr["name"]).strip(), "kind_label": kind["label"],
              "instrument": {"kind": "plugin", "plugin": p["key"], "name": str(pr["name"]).strip().rstrip("."),
                             "plugin_name": p["name"], "program": int(pr["n"])}}
             for pr in programs]
-    kind["sounds"] = first + more
+    kind["sounds"] = first + more + presets
     kind["loaded"] = True
     return kind
 
 
 def kind_label(kind):
     n = len(kind["sounds"])
+    if kind.get("action"):
+        return kind["label"]
     if kind.get("plugin") and not kind.get("loaded"):
         return kind["label"]
     return f"{kind['label']}, {n:,}"
@@ -414,7 +517,8 @@ def same_instrument(a, b):
     def core(i):
         if not i:
             return None
-        return {k: i.get(k) for k in ("kind", "sound", "patch", "plugin", "program", "midi_program", "midi_bank")}
+        return {k: i.get(k) for k in ("kind", "sound", "patch", "plugin", "program", "midi_program", "midi_bank",
+                                      "sfz", "preset")}
     return core(a) == core(b)
 
 
@@ -657,6 +761,9 @@ def read_instrument(data):
             inst["plugin_name"] = data["plugin_name"]
         for key in ("program", "midi_program", "midi_bank"):
             if isinstance(data.get(key), int) and not isinstance(data.get(key), bool):
+                inst[key] = data[key]
+        for key in ("sfz", "pack", "preset"):     # a sampled instrument (samples.py); a .vstpreset
+            if isinstance(data.get(key), str) and data[key]:
                 inst[key] = data[key]
     if isinstance(data.get("gain_db"), (int, float)) and not isinstance(data.get("gain_db"), bool):
         inst["gain_db"] = max(GAIN_LIMITS[0], min(GAIN_LIMITS[1], float(data["gain_db"])))

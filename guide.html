@@ -430,6 +430,12 @@ sounds. <kbd>Tab</kbd> moves between them.</p>
   and more); everything in Surge XT, about 3,000 sounds by kind; and
   every other instrument plugin on the computer, such as Dexed, the DX7
   synthesizer of the 1980s.</li>
+  <li>"Sampled instruments", once you have got them: real recorded
+  instruments, by family (see <a href="#sampled">Sampled instruments</a>
+  below).</li>
+  <li>A plugin's own sounds (its programs or presets) are listed under its
+  name, after "as it comes". VST3 preset files in the usual folders are
+  there too, as "NAME, preset".</li>
   <li><kbd>Up</kbd> and <kbd>Down</kbd> play each sound with the track's
   own notes, so you hear what your song would sound like.
   <kbd>Space</kbd> stops it or plays it again.</li>
@@ -440,8 +446,54 @@ sounds. <kbd>Tab</kbd> moves between them.</p>
   song stays balanced. The track takes the sound's name.</li>
   <li>A drum track is offered drum kits: Sona Studio's own, and five kits
   of real recorded drums (Black Pearl, Red Zeppelin, Blonde Bop, Blonde
-  Bop HotRod, and Buskman's Holiday percussion).</li>
+  Bop HotRod, and Buskman's Holiday percussion). Sampled drum kits are
+  there too once you have got them.</li>
 </ul>
+
+<h3 id="sampled">Sampled instruments: real recorded instruments</h3>
+<p>Sampled instruments are recordings of real instruments, note by note
+and from soft to loud: a concert grand piano, guitars, a drum kit, a
+whole orchestra. They are free for any music, also music you share or
+sell. They are not on the computer at first: you get the ones you want,
+once.</p>
+<ol>
+  <li>Press <kbd>O</kbd> on a track. The last kind of sound before
+  "Windows plugins..." is "Get sampled instruments".</li>
+  <li>Each line there is a collection, with what is in it and how big
+  the download is. <kbd>Enter</kbd> on one asks, then gets it.</li>
+  <li>You can go on making music meanwhile. Progress is said every 5
+  percent. <kbd>Enter</kbd> on the same line again stops it; what came so
+  far is kept. If Sona Studio is closed, it goes on the next time.</li>
+  <li>When it is ready, its instruments are in Sounds as "Sampled
+  instruments: Pianos", "Sampled instruments: Guitars" and so on. Drum
+  kits are offered on drum tracks.</li>
+</ol>
+<p>The collections:</p>
+<ul>
+  <li>Pianos (about 850 MB): the Salamander concert grand piano (a Yamaha
+  C5, 16 layers from soft to loud), an upright piano, an old honky-tonk
+  piano, and two electric pianos.</li>
+  <li>Guitars, basses, organs and drums (about 590 MB): a Spanish
+  classical guitar, three electric guitars (clean, jazz, distorted), a
+  ukulele, two electric basses, four organs, an accordion, a tenor
+  saxophone, a clarinet, and MuldjordKit, a real drum kit.</li>
+  <li>Percussion, world instruments and synthesizers (about 210 MB):
+  bells, xylophone, timpani, glasses of water, hang, kalimba, bagpipe,
+  jaw harp, recorder, ocarina, a world percussion kit, a synthesizer drum
+  kit, and nineteen synthesizer sounds.</li>
+  <li>Orchestra (about 2.2 GB): the Versilian Community Sample Library.
+  Violins, violas, cellos and double basses (solo and section, held,
+  plucked, bounced and tremolo), French horn, trumpet, trombone, tuba,
+  flute, piccolo, oboe, clarinet, bassoon, harp, timpani, mallets, pipe
+  organ and piano. Each way of playing is an instrument of its own, for
+  example "Violin section, plucked".</li>
+</ul>
+<p>Most are given to everyone (CC0). The Salamander piano and MuldjordKit
+ask to be credited when you share a song made with them (CC BY); Sona
+Studio writes that for you when you export (see <a
+href="#credits">Credits</a>). They are kept in
+.local/share/sona-studio/samples in your home folder, and are played by
+sfizz, which comes with Sona Studio.</p>
 
 <h3 id="settings-window">P: the settings of the track's sound</h3>
 <p>Every setting of the sound is a line, for example "A Filters: A
@@ -510,6 +562,30 @@ folders .vst3 and .lv2 in your home folder.</p>
   is left out and named. <kbd>Shift+F5</kbd> tries those again.</li>
   <li>A song that uses a plugin this computer does not have says which
   one when it is opened, and plays the rest.</li>
+  <li>VST3 presets (.vstpreset files) are found in .vst3/presets in your
+  home folder, and in /usr/share/vst3/presets and
+  /usr/local/share/vst3/presets: in the folder of the plugin's maker, then
+  of the plugin. They are listed under the plugin in Sounds. LV2 presets
+  are a plugin's own sounds and are listed with them.</li>
+</ul>
+
+<h3 id="plugins-commercial">Plugins you buy</h3>
+<p>A plugin made for Linux, in the VST3 or LV2 format, usually works. Put
+it in .vst3 or .lv2 in your home folder, then press <kbd>F5</kbd> in
+Sounds. Sona Studio shows its settings as a list, so you never need its
+own window, which a screen reader often cannot read.</p>
+<ul>
+  <li>Pianoteq (Modartt) and the u-he synthesizers (Diva, Hive, Repro,
+  Zebra and others) have Linux versions. Their own sounds are listed under
+  their name in Sounds.</li>
+  <li>Some plugins need their own window to be set up or to unlock them
+  (to enter a licence). Do that once in a program that shows plugin
+  windows, with sighted help if needed; afterwards Sona Studio uses
+  them.</li>
+  <li>Kontakt (Native Instruments) does not work: it is made for Windows
+  and Mac only, and its sounds are chosen and loaded in its own window.
+  Many Kontakt libraries also come in SFZ: such a library can be played
+  by sfizz, the player of the sampled instruments.</li>
 </ul>
 
 <h3 id="plugins-windows">Windows plugins</h3>
@@ -789,9 +865,9 @@ so are muted tracks. Sona Studio says which.</p>
 </ul>
 
 <h3 id="credits">Credits</h3>
-<p>Some recorded loops ask to be credited (CC BY). When you export a song
-that uses them, Sona Studio also writes NAME credits.txt next to the
-sound file. If you share the song, put those credits with it, for example
+<p>Some recorded loops and sampled instruments ask to be credited (CC
+BY). When you export a song that uses them, Sona Studio also writes NAME
+credits.txt next to the sound file. If you share the song, put those credits with it, for example
 in its description. Sona Studio's own loops, sounds and drum kits need no
 credit.</p>
 
@@ -821,8 +897,10 @@ safe." <kbd>Space</kbd> plays on without it.</p>
 </ul>
 
 <h3 id="missing">Something is missing from a song</h3>
-<p>A song from another computer may use recorded loops, plugins or
-recordings this computer does not have. Sona Studio says which when the
+<p>A song from another computer may use recorded loops, sampled
+instruments, plugins or recordings this computer does not have. A track
+whose sampled instrument is missing plays its own sound until you get
+that collection (<kbd>O</kbd>, Get sampled instruments). Sona Studio says which when the
 song is opened, plays the rest, and loses nothing when you save.</p>
 
 <h3 id="common">Common questions</h3>

@@ -1013,6 +1013,53 @@ song.
 annotations.zip` makes the library from a downloaded copy and counts what
 is in it.
 
+## Sampled instruments
+
+`sonastudio/samples.py` (no window) and `ui_samples.py`. Real recorded
+instruments in SFZ, played by sfizz (the VST3 one, `sfizz-ui` in
+nixpkgs, which comes with the package). Nothing is shipped: "Get sampled
+instruments" in the Sounds window downloads a collection on request,
+into `~/.local/share/sona-studio/samples/COLLECTION/PACK`, with a
+`COLLECTION/index.json` of its instruments (name, family, file,
+licence). `SONA_STUDIO_SAMPLES` moves the folder, and
+`SONA_STUDIO_SAMPLES_SOURCE` names a JSON list of collections instead of
+the real ones (the tests).
+
+- The collections (`COLLECTIONS`) are FreePats sets (CC0; the Salamander
+  Grand Piano CC BY 3.0 by Alexander Holm; MuldjordKit CC BY 4.0 by Lars
+  Muldjord), as `.7z` or `.tar.*` files pinned by size and sha256, and
+  VSCO 2 Community Edition (CC0), 2,109 files fetched one by one from
+  its git repository at a pinned commit, each checked the way git checks
+  it (`vsco2-ce.txt`: size, git's sha1, path; only files the SFZ files
+  use). Each pack names its licence, maker and the page where the
+  licence was read. The GPL and CC BY-NC sets on FreePats are left out.
+- The job: room check, download with resume (`library.download`, which
+  now takes `check="sha256"` or `"git"`), unpack (`7zz` for 7z, which is
+  on the wrapper's PATH; `tarfile` with the "data" filter), anything that
+  is not a plain file inside the folder is refused, then the index. Four
+  files at a time for VSCO. Progress said every 5 percent, a state file
+  to go on after closing, one window at a time (a lock), like the loop
+  library.
+- Drum kits on other keys than General MIDI's (FreePats puts the kick on
+  48): `gm_copy` writes "NAME (General MIDI).sfz" beside the original,
+  with every key moved (`"gm"` in the pack).
+- In a song: `{"kind": "plugin", "plugin": "sfizz", "sfz": RELATIVE,
+  "pack": ID, "name": ...}`; `sounds.engine_sound` gives the engine the
+  full path as `"sfz"`, or the track's own sound when the file is not on
+  this computer (`samples.missing_words` says so on open). The engine
+  (`applySfz` in `engine/plugins.h`) puts the file into sfizz's own VST3
+  state (version, then the file as a length and letters, then the rest
+  as it is), also after a whole state from the song, so a song opened
+  on another computer plays the instrument from where that computer has
+  it. CC BY packs go into the credits file on export
+  (`samples.credits_text`).
+- VST3 preset files: `sounds.vst3_presets` looks in `~/.vst3/presets`,
+  `/usr/local/share/vst3/presets` and `/usr/share/vst3/presets`, under
+  MAKER/PLUGIN NAME; they are sounds of the plugin's kind with
+  `"preset": PATH`, given to the engine as `"patch"`, which reads the
+  file's "Comp" and "Cont" chunks (`applyVstPreset`). LV2 presets need
+  nothing: JUCE gives them as the plugin's programs.
+
 ## Song files
 
 `NAME.sona-song` in Music, Sona Studio: JSON with `"format":
@@ -1494,6 +1541,22 @@ nothing behind; and an input 37 ms late with the clock fed as a real
 sound card feeds it. No sound input of the computer is opened: the check
 runs where there is no sound hardware.
 
+Sampled instruments (`samples_model_tests`, in `--model`): the real
+catalogue (every pack pinned, a licence that allows any music, the VSCO
+list and its names); made-up collections from a local web server (a
+tar.gz, a drum kit moved to the General MIDI keys, a pack of single files
+checked the git way that is stopped and gone on with, and a 7z when
+`7zz` is there); a damaged download and a file that tries to leave its
+folder; one window at a time; the Sounds window's lists; a track given
+one, the song file, credits, and a song whose instrument has gone. VST3
+preset files are found where Steinberg's places say. With the engine
+(`sfizz_engine_tests`, when sfizz is among `--plugins`): two made-up SFZ
+files play their recordings at their pitch; a state that names another
+file, and one from a folder that moved, play the file the song names; a
+kit moved to the General MIDI keys plays a drum loop's kick, and as it
+came does not; Dexed's sixth program written as a .vstpreset sounds as
+that program, and a damaged preset file is named.
+
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,
 kind and style; downloading from a local web server (stopped and gone on
@@ -1537,5 +1600,8 @@ any use in music, private or commercial. x42-avldrums is GPL 2 or later;
 the recordings in it are Glen MacArthur's AVL Drumkits, CC BY-SA 3.0, with
 his statement that music made with them may be shared or sold freely and
 without credit (share-alike is for changed or new sample sets). Dexed is
-GPL 3; the Dragonfly reverbs and master_me are GPL 3 or later. The recorded loops are not part of the package: each
+GPL 3; the Dragonfly reverbs and master_me are GPL 3 or later. sfizz is
+BSD 2 (the library) and GPL 3 (its plugins). The sampled instruments are
+not part of the package: each person downloads them, and each keeps its
+own licence (CC0, CC BY 3.0 or CC BY 4.0; see Sampled instruments). The recorded loops are not part of the package: each
 person downloads them, and each keeps its own licence (CC0 or CC BY 3.0).

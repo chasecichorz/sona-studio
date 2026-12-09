@@ -13,7 +13,8 @@
 # the loop library ready (FLAC, loudness) once it is downloaded, and measures
 # the person's own loops (sonastudio/library.py). pactl (from pulseaudio,
 # which talks to PipeWire) names the computer's sound inputs for "Check the
-# microphone" (sonastudio/recordings.py).
+# microphone" (sonastudio/recordings.py). 7zz unpacks the sampled
+# instruments (sonastudio/samples.py), most of which come as 7z files.
 #
 # More instruments and effects come with it, so that nobody has to go
 # looking for sounds before making music (the list "plugins" below, with
@@ -28,8 +29,8 @@
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
-, x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me
-, pulseaudio }:
+, x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me, sfizz-ui
+, pulseaudio, _7zz }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -97,6 +98,9 @@ let
     dexed             # the DX7 FM synthesizer (VST3, GPL 3)
     dragonfly-reverb  # hall, room and plate reverbs (GPL 3 or later)
     master_me         # makes a whole song even and loud enough, by itself (GPL 3 or later)
+    sfizz-ui          # sfizz, the SFZ sampler (VST3 and LV2; the library BSD 2, the
+                      # plugins GPL 3): plays the sampled instruments (sonastudio/
+                      # samples.py), which each person downloads on request
   ];
 in
 stdenv.mkDerivation {
@@ -135,7 +139,7 @@ stdenv.mkDerivation {
       --prefix SONA_STUDIO_PLUGIN_PATH : ${lib.concatStringsSep ":" plugins} \
       --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
-      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio ]}
+      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz ]}
   '';
 
   passthru = { inherit engine tracktion juce surge-xt ffmpeg-headless plugins; };

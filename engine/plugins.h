@@ -241,6 +241,7 @@ private:
 struct InstrumentState
 {
     juce::String patch;             // the Surge XT patch file
+    juce::String sfz;               // the SFZ file sfizz plays (a sampled instrument)
     int program = -1;               // the plugin's own program
     juce::int64 stateHash = 0;      // the whole state last given or handed out
     te::Plugin::Ptr sender;         // the ProgramSender, if a MIDI program is wanted
@@ -633,7 +634,9 @@ public:
     /* Makes the track's instrument what the sound asks for. Sounds:
 
          {"kind": "plugin", "plugin": KEY or name,
-          "patch": "/path/to.fxp"     a Surge XT patch
+          "patch": "/path/to.fxp"     a Surge XT patch, or a .vstpreset
+                                      for any VST3 plugin
+          "sfz": "/path/to.sfz"       the file sfizz plays (also after a state)
           "program": 3                one of the plugin's own programs
           "state": "..."              its whole state (see stateOf), which
                                       then counts instead of patch and program
@@ -681,9 +684,12 @@ public:
         const auto state = sound.getProperty ("state", juce::String()).toString();
         const auto patch = sound.getProperty ("patch", juce::String()).toString();
         const int program = sound.hasProperty ("program") ? static_cast<int> (sound["program"]) : -1;
-        const bool hadSomething = given.stateHash != 0 || given.patch.isNotEmpty() || given.program >= 0;
-        const bool isNew = state.isNotEmpty() ? hashOf (state) != given.stateHash
-                                              : (given.stateHash != 0 || patch != given.patch || program != given.program);
+        const auto sfz = sound.getProperty ("sfz", juce::String()).toString();
+        const bool hadSomething = given.stateHash != 0 || given.patch.isNotEmpty() || given.program >= 0
+                                   || given.sfz.isNotEmpty();
+        const bool isNew = state.isNotEmpty() ? (hashOf (state) != given.stateHash || sfz != given.sfz)
+                                              : (given.stateHash != 0 || patch != given.patch || program != given.program
+                                                 || sfz != given.sfz);
 
         if (isNew)
         {
@@ -728,6 +734,19 @@ public:
                 given.patch = patch;
                 given.program = program;
             }
+
+            // A sampled instrument: the SFZ file sfizz is to play. After a
+            // whole state too, which has a file in it as well: the one
+            // named here is where the instrument is on this computer.
+            if (sfz.isNotEmpty())
+            {
+                const auto why = applySfz (*instrument, juce::File (sfz));
+
+                if (problem.isEmpty())
+                    problem = why;
+            }
+
+            given.sfz = sfz;
         }
 
         // A MIDI program, for instruments that are chosen that way.
@@ -1583,6 +1602,9 @@ private:
         if (pi == nullptr)
             return {};
 
+        if (patch.hasFileExtension ("vstpreset"))
+            return applyVstPreset (*pi, patch);
+
         auto chunk = readFxpChunk (patch);
 
         if (chunk.isEmpty())
@@ -1593,6 +1615,121 @@ private:
         juce::MemoryBlock blob;
         juce::AudioProcessor::copyXmlToBinary (state, blob);
         pi->setStateInformation (blob.getData(), (int) blob.getSize());
+        return {};
+    }
+
+    /* A VST3 preset file (.vstpreset, Steinberg's own format): "VST3", a
+       version, the plugin's class (32 letters), where the list of chunks
+       is; the list: "List", how many, then each chunk's name, place and
+       size. "Comp" is the plugin's own state, "Cont" its controller's;
+       they are given the way JUCE keeps a VST3 plugin's state. */
+    static juce::String applyVstPreset (juce::AudioPluginInstance& pi, const juce::File& file)
+    {
+        const auto name = file.getFileNameWithoutExtension();
+        juce::MemoryBlock data;
+
+        if (! file.loadFileAsData (data) || data.getSize() < 48
+             || juce::String::fromUTF8 (static_cast<const char*> (data.getData()), 4) != "VST3")
+            return "The preset " + name + " could not be read.";
+
+        juce::MemoryInputStream in (data, false);
+        in.setPosition (40);
+        const auto listAt = in.readInt64();
+
+        if (listAt < 48 || listAt + 8 > (juce::int64) data.getSize())
+            return "The preset " + name + " could not be read.";
+
+        in.setPosition (listAt);
+        char tag[4];
+        in.read (tag, 4);
+        const int count = in.readInt();
+
+        if (juce::String::fromUTF8 (tag, 4) != "List" || count < 0 || count > 64)
+            return "The preset " + name + " could not be read.";
+
+        juce::XmlElement state ("VST3PluginState");
+
+        for (int i = 0; i < count; ++i)
+        {
+            in.read (tag, 4);
+            const auto at = in.readInt64();
+            const auto size = in.readInt64();
+            const auto id = juce::String::fromUTF8 (tag, 4);
+
+            if (at < 0 || size < 0 || at + size > (juce::int64) data.getSize())
+                return "The preset " + name + " could not be read.";
+
+            const juce::MemoryBlock chunk (static_cast<const char*> (data.getData()) + at, (size_t) size);
+
+            if (id == "Comp")
+                state.createNewChildElement ("IComponent")->addTextElement (chunk.toBase64Encoding());
+            else if (id == "Cont")
+                state.createNewChildElement ("IEditController")->addTextElement (chunk.toBase64Encoding());
+        }
+
+        if (state.getChildByName ("IComponent") == nullptr)
+            return "The preset " + name + " has no settings in it.";
+
+        juce::MemoryBlock blob;
+        juce::AudioProcessor::copyXmlToBinary (state, blob);
+        pi.setStateInformation (blob.getData(), (int) blob.getSize());
+        return {};
+    }
+
+    /* Gives sfizz (the VST3 one) the SFZ file it is to play: its own state,
+       as sfizz keeps it, with the file put in. sfizz's state begins with
+       its version (8 bytes) and the file (a 4-byte length counting the
+       closing zero, then the letters); the rest (volume, voices, tuning
+       ...) is kept as it is. sfizz loads the file there and then, before
+       this returns. */
+    juce::String applySfz (te::Plugin& plugin, const juce::File& file)
+    {
+        const guard::Scope scope (plugin, "state");         // guard.h
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin);
+        auto* pi = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+        const auto name = file.getFileNameWithoutExtension();
+
+        if (pi == nullptr)
+            return {};
+
+        if (! file.existsAsFile())
+            return "The sampled instrument " + name + " is not on this computer, so it is not heard.";
+
+        juce::MemoryBlock blob;
+        pi->getStateInformation (blob);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (blob.getData(), (int) blob.getSize());
+        auto* component = xml != nullptr && xml->hasTagName ("VST3PluginState") ? xml->getChildByName ("IComponent") : nullptr;
+        juce::MemoryBlock chunk;
+
+        if (component == nullptr || ! chunk.fromBase64Encoding (component->getAllSubText().trim()) || chunk.getSize() < 12)
+            return "The sampled instrument " + name + " could not be given to sfizz.";
+
+        juce::MemoryInputStream in (chunk, false);
+        const auto version = in.readInt64();
+        const int length = in.readInt();
+
+        if (length < 0 || (size_t) length > chunk.getSize() - 12)
+            return "The sampled instrument " + name + " could not be given to sfizz.";
+
+        const auto path = file.getFullPathName();
+        const auto before = juce::String::fromUTF8 (static_cast<const char*> (chunk.getData()) + 12, juce::jmax (0, length - 1));
+
+        if (before == path)
+            return {};
+
+        juce::MemoryOutputStream out;
+        out.writeInt64 (version);
+        const auto utf8 = path.toUTF8();
+        const auto bytes = (int) utf8.sizeInBytes();               // with the closing zero
+        out.writeInt (bytes);
+        out.write (utf8.getAddress(), (size_t) bytes);
+        out.write (static_cast<const char*> (chunk.getData()) + 12 + length, chunk.getSize() - 12 - (size_t) length);
+
+        component->deleteAllTextElements();
+        component->addTextElement (out.getMemoryBlock().toBase64Encoding());
+        juce::MemoryBlock again;
+        juce::AudioProcessor::copyXmlToBinary (*xml, again);
+        pi->setStateInformation (again.getData(), (int) again.getSize());
         return {};
     }
 
