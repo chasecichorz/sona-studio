@@ -1072,7 +1072,15 @@ def choose(win, parent, title, list_name, choices):
 # ----- opening them -----
 
 def with_plugins(win, then):
-    """Asks the engine what plugins there are, then calls then(answer)."""
+    """Asks the engine what plugins there are, then calls then(answer).
+
+    In a new account nothing was ever looked for, and the engine only
+    looks by itself when a song needs a plugin: a first-time user with a
+    drum track was told that Sona Studio's drum kit was the only one, and
+    offered no effects but Sona Studio's own. So when the engine says its
+    lists mean nothing yet ("unlooked"), it is asked to look first, in the
+    background; "Looking for plugins." is said if that takes more than a
+    moment, and then() is called when it is done."""
     if win.engine is None or not win.engine_ok:
         win.say("The sound engine is not running.")
         return
@@ -1081,8 +1089,40 @@ def with_plugins(win, then):
         if not msg.get("ok"):
             win.say(msg.get("error", "The plugins could not be listed."))
             return
+        if msg.get("unlooked"):
+            if getattr(win, "first_look", None) is not None:
+                win.say("Still looking for plugins.", log=False)
+                return
+            first_look(win, then)
+            return
         then(msg)
     win.engine.send("plugins", got)
+
+
+def first_look(win, then):
+    """Has the engine look for plugins, for whoever asked for the lists."""
+    def slow():
+        look["timer"] = 0
+        win.say("Looking for plugins.", log=False)
+        return False
+    look = {"then": then, "timer": GLib.timeout_add(1200, slow)}
+    win.first_look = look
+    win.engine.send("scan", background=True)
+
+
+def looked_first(win, msg=None):
+    """The engine's news that looking has ended (msg), or that the engine
+    stopped (no msg). True if it was the first look that with_plugins
+    asked for: then what asked for the lists gets them now."""
+    look = getattr(win, "first_look", None)
+    if look is None:
+        return False
+    win.first_look = None
+    if look["timer"]:
+        GLib.source_remove(look["timer"])
+    if msg is not None:
+        with_plugins(win, look["then"])
+    return True
 
 
 def run(win, dialog):

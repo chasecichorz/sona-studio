@@ -565,11 +565,14 @@ private:
 
     /* Everything that was found: "instruments" and "effects" (each with
        "key", "name", "maker", "format"), "builtin" (Tracktion's own
-       effects, by type), "failed" (names), "scanning". */
+       effects, by type), "failed" (names), "scanning", and "unlooked":
+       nothing was looked for yet, in a new account or after an update,
+       so the lists are empty or out of date (Plugins::unlooked). */
     juce::var pluginList()
     {
         return plugins->listing().set ("ok", true).set ("builtin", Plugins::builtInEffects())
-                                 .set ("scanning", plugins->scanning()).toVar();
+                                 .set ("scanning", plugins->scanning())
+                                 .set ("unlooked", plugins->unlooked()).toVar();
     }
 
     /* Makes the slot's instrument what the sound asks for (see

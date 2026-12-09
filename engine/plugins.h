@@ -528,6 +528,29 @@ public:
 
     bool scanning() const       { return job != nullptr; }
 
+    /* Whether the lists of plugins mean nothing yet, because nothing was
+       looked for in this run and either no plugin is known at all (a new
+       account: the list that is kept between runs is empty), or a VST3
+       that was known is no longer where it was (after an update every
+       plugin has moved, on NixOS). Whoever wants the lists then asks for
+       a look first ("scan"). True too while that first look is going on. */
+    bool unlooked() const
+    {
+        if (scanned)
+            return false;
+
+        if (job != nullptr)
+            return true;
+
+        const auto known = engine.getPluginManager().knownPluginList.getTypes();
+
+        for (auto& d : known)
+            if (d.pluginFormatName == "VST3" && ! juce::File (d.fileOrIdentifier).exists())
+                return true;
+
+        return known.isEmpty();
+    }
+
     void waitForScan()
     {
         while (job != nullptr && ! job->done)

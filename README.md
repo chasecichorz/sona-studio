@@ -216,7 +216,15 @@ again until `scan` is given `fresh` (Shift+F5). VST3 plugins whose files are gon
 from every folder (after an update, on NixOS) leave the list. The window
 asks for a scan with F5 in the Sounds and Effects windows; the engine
 also looks once by itself when a song first needs a plugin and none is
-known. The list is kept between runs, so usually nothing is looked for at
+known. That is not enough in a new account, where a song with only a
+drum track needs no plugin: the Sounds window then offered Sona Studio's
+drum kit as the only one, and the Effects window only Sona Studio's own
+effects. So `plugins` says `"unlooked": true` when nothing was looked for
+in this run and either no plugin is known at all or a VST3 that was
+known is no longer where it was (after an update), and the window
+(`ui_plugins.with_plugins`) then asks for a look in the background,
+says "Looking for plugins." if that takes more than a moment, and opens
+the Sounds or Effects window when the engine is done. The list is kept between runs, so usually nothing is looked for at
 the start; but JUCE finds an LV2 plugin by its URI among the bundles it
 has read, and reads them only when looking, so before the first LV2
 plugin of a run is loaded the LV2 folders are read once (or no LV2 plugin

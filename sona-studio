@@ -554,8 +554,11 @@ def run_gui():
                 self.say("Sona Studio. F1 says the keys.")
             elif event == "scanned":
                 # Looking for new plugins has ended (asked for with F5 in
-                # the Sounds or Effects window).
-                if self.plugin_window is not None and hasattr(self.plugin_window, "scanned"):
+                # the Sounds or Effects window; or, in a new account, by
+                # the first thing that wanted the lists of plugins).
+                if ui_plugins.looked_first(self, msg):
+                    pass
+                elif self.plugin_window is not None and hasattr(self.plugin_window, "scanned"):
                     self.plugin_window.scanned(msg)
                 else:
                     self.say(ui_plugins.scan_words(msg))

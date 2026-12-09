@@ -14,7 +14,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib  # noqa: E402
 
-from . import guard, windows  # noqa: E402
+from . import guard, ui_plugins, windows  # noqa: E402
 from .engine import Engine  # noqa: E402
 
 
@@ -75,6 +75,7 @@ def gone(win):
     win.midi.sounding.clear()
     if getattr(win, "closing", False):
         return                  # Sona Studio is being closed: the engine was told to stop
+    ui_plugins.looked_first(win)    # (it was looking for plugins for a window, perhaps: that is over)
     again = win.guard.gone(win.song, crash, lost_recording=lost)
     fact = win.guard.news[-1]
     if win.guard.changed_song():
