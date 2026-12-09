@@ -123,26 +123,31 @@ def _number(n):
     return f"{n:g}"
 
 
+_PARTS_OF_A_BEAT = {0: "", 1: " and a quarter", 2: " and a half", 3: " and three quarters"}
+
+
 def length_words(beats):
     """'a quarter note', 'a dotted half note', '2 bars', 'about an eighth
     note': a length the way it is written, as near as it comes."""
     if beats <= 0.19:
         return "very short"
+    value, name = min(_LENGTHS, key=lambda v: abs(v[0] - beats) / v[0])
+    if abs(value - beats) / value < 0.03:
+        return name
     if beats > 4.4:
         bars = beats / BEATS_PER_BAR
         if abs(bars - round(bars)) < 0.06:
             return f"{round(bars)} bars"
         return f"{_number(round(beats * 2) / 2)} beats"
-    value, name = min(_LENGTHS, key=lambda v: abs(v[0] - beats) / v[0])
-    off = abs(value - beats) / value
-    if "triplet" in name and off >= 0.04:
-        # Only a length that really is a triplet's is called one.
-        value, name = min((v for v in _LENGTHS if "triplet" not in v[1]), key=lambda v: abs(v[0] - beats) / v[0])
-        off = abs(value - beats) / value
-    return name if off < 0.13 else f"about {name}"
-
-
-_PARTS_OF_A_BEAT = {0: "", 1: " and a quarter", 2: " and a half", 3: " and three quarters"}
+    sixteenths = round(beats / SIXTEENTH)
+    if abs(beats - sixteenths * SIXTEENTH) < 0.01:
+        # On the sixteenth note, but not a length with a name: in beats.
+        whole, part = divmod(sixteenths, 4)
+        return f"{whole}{_PARTS_OF_A_BEAT[part]} beats"
+    # As it was played: the nearest length with a name (a triplet's only
+    # when it really is one, which was looked for above).
+    value, name = min((v for v in _LENGTHS if "triplet" not in v[1]), key=lambda v: abs(v[0] - beats) / v[0])
+    return name if abs(value - beats) / value < 0.13 else f"about {name}"
 
 
 def place_words(beat, capital=False):
