@@ -360,12 +360,26 @@ Sona Studio is not being closed:
   engine stops (what it showed was in that engine); the Effects window
   stays and shows the effect as "switched off after it crashed".
 
-Not covered: a plugin that never returns while it plays (the sound
-stops, and the engine may stop answering; nothing notices). A plugin's
-own threads and what a plugin does when it is destroyed are not marked,
-so a crash there stops the engine without a name: it is started again
-once all the same. (Except while a plugin is being loaded: then a crash
-on any thread is put down to that plugin, `guard::loading`.)
+**A plugin that never comes back** while it plays. Left alone, the
+sound stops for good, the engine goes on answering (`state` says it is
+playing, at a beat that no longer moves), and nothing would ever be
+said. So each thread that plays plugins notes which plugin it handed a
+block of sound to, and when (`guard::Watch`), and a thread of the guard's
+looks four times a second: a plugin that has held a block for 15 seconds
+(`SONA_STUDIO_HANG_SECONDS`; a block lasts a hundredth of a second) is
+reported like a crash, with `"hung": true` and `"signal": 0`, and the
+engine ends itself (exit code 75). The window does the same as for a
+crash, and says "stopped answering" where it would say "crashed". The
+watch only fires while no thread is doing anything else with a plugin
+(loading one, getting one ready, giving it a state): those may rightly
+take long, and may make the sound thread wait for them.
+
+Not covered: a plugin that hangs while it is loaded, got ready or given
+its state (the engine then does not answer, and the window waits). A
+plugin's own threads and what a plugin does when it is destroyed are not
+marked, so a crash there stops the engine without a name: it is started
+again once all the same. (Except while a plugin is being loaded: then a
+crash on any thread is put down to that plugin, `guard::loading`.)
 
 ## Volume, the click, too loud
 
@@ -673,7 +687,9 @@ nothing to play; and, as its last words when it crashes, `crashed`:
 track's id, "the whole song", or "a sound being heard"), `effect` (the
 effect's uid, when it was an effect), `doing` ("loading", "playing",
 "starting", "settings" or "state") and `signal`. It then ends with exit
-code 128 plus the signal.
+code 128 plus the signal. With `"hung": true` and `"signal": 0` the
+plugin did not crash but never came back with a block of sound while
+playing (exit code 75).
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
@@ -728,11 +744,14 @@ the run's own).
 Plugins that crash (`guard_model_tests`, `crash_tests`). In `--model`:
 what is switched off and how, the words, undo and redo, the song file,
 and when the engine is and is not started again (with a clock of the
-test's own). With the engine and `cc`: four made-up LV2 plugins are
+test's own). With the engine and `cc`: five made-up LV2 plugins are
 built (`CRASH_PLUGIN`): an instrument that crashes 30 blocks after its
 first note, an effect that aborts after 30 blocks of sound, an
 instrument that aborts when it is made, an effect that crashes when it
-is given a state. `Keeper` does what the window does, with no window.
+is given a state, and an effect that never comes back after 30 blocks
+of sound (noticed after the 2 seconds the test allows, while a long
+export is left alone). `Keeper` does what the window does, with no
+window.
 Checked: the engine names each (plugin, track, effect, what it was
 doing, the signal), while playing and while exporting; the engine is
 started again; the song plays on and the track sounds as its own sound

@@ -40,6 +40,17 @@
     write() and _exit(). Should even that get stuck, an alarm ends the
     engine two seconds later.
 
+    A plugin that never comes back. Each thread that plays plugins notes
+    when it handed a plugin a block of sound (guard::Watch). A thread of
+    the guard's own looks four times a second: a block takes a hundredth
+    of a second, so a plugin that has held one for 15 seconds
+    (SONA_STUDIO_HANG_SECONDS) is not coming back, the sound has stopped
+    for good, and the same line is written, with "hung": true and
+    "signal": 0, and the engine ends. It only does this while no thread is
+    doing anything else with a plugin (loading one, getting one ready,
+    its state): those may take long, and may make the sound wait for them.
+    A plugin that hangs while it is loaded or got ready is not noticed.
+
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
 
@@ -85,10 +96,13 @@ namespace guard
     inline int answerTo = 1;
     inline std::atomic_flag reporting = ATOMIC_FLAG_INIT;
     inline const int signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+    inline const char* const playing = "playing";
 
     /* Writes the line and ends the engine. Only what is safe after a
-       crash: bytes copied on the stack, write(), _exit(). */
-    [[noreturn]] inline void report (int sig) noexcept
+       crash: bytes copied on the stack, write(), _exit(). "stuck": the
+       plugin that never came back with its block of sound (then there was
+       no crash, and sig is 0). */
+    [[noreturn]] inline void report (int sig, const CrashNote* stuck = nullptr) noexcept
     {
         // Another thread is already saying so: it ends the engine.
         if (reporting.test_and_set())
@@ -110,8 +124,8 @@ namespace guard
                 line[n++] = *s++;
         };
 
-        const CrashNote* note = running;
-        const char* what = note != nullptr ? doing : "";
+        const CrashNote* note = stuck != nullptr ? stuck : running;
+        const char* what = stuck != nullptr ? playing : (note != nullptr ? doing : "");
 
         if (note == nullptr)
             if ((note = loading.load()) != nullptr)
@@ -129,7 +143,7 @@ namespace guard
 
         add (", \"doing\": \"");
         add (what);
-        add ("\", \"signal\": ");
+        add (stuck != nullptr ? "\", \"hung\": true, \"signal\": " : "\", \"signal\": ");
         char digits[4] = { char ('0' + (sig / 100) % 10), char ('0' + (sig / 10) % 10), char ('0' + sig % 10), 0 };
         add (sig >= 100 ? digits : (sig >= 10 ? digits + 1 : digits + 2));
         add ("}");
@@ -140,7 +154,98 @@ namespace guard
         unused = ::write (STDERR_FILENO, "sona-studio-engine crashed:", 27);
         unused = ::write (STDERR_FILENO, line, n);
         (void) unused;
-        ::_exit (128 + sig);
+        ::_exit (stuck != nullptr ? 75 : 128 + sig);
+    }
+
+    //==========================================================================
+    // A plugin that never comes back with its block of sound.
+
+    /* One for each thread that plays plugins: which plugin it handed a
+       block to, and when. */
+    struct Watch
+    {
+        std::atomic<bool> taken { false };
+        std::atomic<const CrashNote*> note { nullptr };
+        std::atomic<std::int64_t> since { 0 };
+    };
+
+    inline constexpr int maxWatches = 128;
+    inline Watch watches[maxWatches];
+    // Threads that are doing something else with a plugin than playing it,
+    // and when the last of them was done.
+    inline std::atomic<int> otherWork { 0 };
+    inline std::atomic<std::int64_t> otherWorkEnded { 0 };
+
+    inline std::int64_t nowMs() noexcept
+    {
+        timespec t {};
+        ::clock_gettime (CLOCK_MONOTONIC_COARSE, &t);
+        return std::int64_t (t.tv_sec) * 1000 + t.tv_nsec / 1000000;
+    }
+
+    /* This thread's watch (given back when the thread ends: each export
+       runs on a thread of its own). */
+    inline Watch* myWatch() noexcept
+    {
+        struct Holder
+        {
+            Holder() noexcept
+            {
+                for (auto& w : watches)
+                {
+                    bool free = false;
+
+                    if (w.taken.compare_exchange_strong (free, true))
+                    {
+                        watch = &w;
+                        break;
+                    }
+                }
+            }
+
+            ~Holder() noexcept
+            {
+                if (watch != nullptr)
+                {
+                    watch->note = nullptr;
+                    watch->taken = false;
+                }
+            }
+
+            Watch* watch = nullptr;
+        };
+
+        static thread_local Holder holder;
+        return holder.watch;
+    }
+
+    inline void watchForStuckPlugins (int seconds)
+    {
+        std::thread ([limit = std::int64_t (seconds) * 1000]
+        {
+            for (;;)
+            {
+                ::usleep (250000);
+
+                if (otherWork.load() != 0)
+                    continue;
+
+                const auto now = nowMs();
+
+                for (auto& w : watches)
+                {
+                    const auto since = w.since.load();
+                    const auto* note = w.note.load();
+
+                    if (note == nullptr || now - std::max (since, otherWorkEnded.load()) <= limit)
+                        continue;
+
+                    // Still the same block, and nothing else going on?
+                    if (w.since.load() == since && w.note.load() == note && otherWork.load() == 0)
+                        report (0, note);
+                }
+            }
+        }).detach();
     }
 
     inline void onSignal (int sig, siginfo_t*, void*)
@@ -181,6 +286,10 @@ namespace guard
 
         // An exception nobody caught, thrown on a thread of the engine's.
         std::set_terminate ([] { report (SIGABRT); });
+
+        // And a plugin that never comes back while it plays.
+        watchForStuckPlugins (juce::jlimit (1, 3600, juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_HANG_SECONDS", "15")
+                                                           .getIntValue()));
     }
 
     /* While one of these lives, the thread is running that plugin. */
@@ -189,21 +298,53 @@ namespace guard
         Scope (const CrashNote& note, const char* what) noexcept
             : before (running), beforeDoing (doing)
         {
-            ownStack();
-            running = &note;
-            doing = what;
+            begin (note, what);
         }
 
         Scope (te::Plugin&, const char* what) noexcept;     // below: a GuardedPlugin's own note
 
         ~Scope() noexcept
         {
+            if (watch != nullptr)
+            {
+                watch->note = watchBefore;
+            }
+            else if (other)
+            {
+                otherWorkEnded = nowMs();
+                --otherWork;
+            }
+
             running = before;
             doing = beforeDoing;
         }
 
+        void begin (const CrashNote& note, const char* what) noexcept
+        {
+            ownStack();
+            running = &note;
+            doing = what;
+
+            if (what != playing)
+            {
+                // (Something that may take long, and may make the sound
+                // wait: no plugin counts as stuck meanwhile.)
+                other = true;
+                ++otherWork;
+            }
+            else if ((watch = myWatch()) != nullptr)
+            {
+                watchBefore = watch->note.load();
+                watch->since = nowMs();
+                watch->note = &note;
+            }
+        }
+
         const CrashNote* before;
         const char* beforeDoing;
+        Watch* watch = nullptr;
+        const CrashNote* watchBefore = nullptr;
+        bool other = false;
 
         JUCE_DECLARE_NON_COPYABLE (Scope)
     };
@@ -269,7 +410,7 @@ public:
 
     void applyToBuffer (const te::PluginRenderContext& context) override
     {
-        guard::run (note, "playing", [&] { te::ExternalPlugin::applyToBuffer (context); });
+        guard::run (note, guard::playing, [&] { te::ExternalPlugin::applyToBuffer (context); });
     }
 
     void initialise (const te::PluginInitialisationInfo& info) override
@@ -309,9 +450,5 @@ inline guard::Scope::Scope (te::Plugin& plugin, const char* what) noexcept
     : before (running), beforeDoing (doing)
 {
     if (auto* guarded = dynamic_cast<GuardedPlugin*> (&plugin))
-    {
-        ownStack();
-        running = &guarded->note;
-        doing = what;
-    }
+        begin (guarded->note, what);
 }

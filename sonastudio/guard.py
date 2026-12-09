@@ -10,6 +10,9 @@ running (engine/guard.h):
 "where" is a track's id, "the whole song", or "a sound being heard" (the
 Sounds window); "effect" is there for an effect, and not for a track's
 instrument; "plugin" is empty when the engine was not running a plugin.
+With "hung": true the plugin did not crash: it never came back with its
+block of sound while playing, and the engine ended itself (then the words
+are "stopped answering", and all the rest is the same).
 
 The song lives in the window, so nothing of it is lost. What follows is
 here, with no window, so the tests try it all:
@@ -75,7 +78,9 @@ def switch_off(song, crash):
     was done: {"plugin", "kind": "effect" | "instrument" | "heard" |
     "nothing" | "unknown", "name", "track", "plays"}."""
     plugin = str((crash or {}).get("plugin") or "")
-    fact = {"plugin": plugin, "kind": "unknown" if not plugin else "nothing"}
+    # (how: it crashed, or, "hung", it never came back with its sound.)
+    fact = {"plugin": plugin, "kind": "unknown" if not plugin else "nothing",
+            "how": "stopped answering" if (crash or {}).get("hung") else "crashed"}
     if not plugin:
         return fact
     where = crash.get("where")
@@ -135,17 +140,17 @@ def switch_on(song, track_index):
 
 
 def _short(fact):
-    kind, plugin = fact["kind"], fact["plugin"]
+    kind, plugin, how = fact["kind"], fact["plugin"], fact.get("how", "crashed")
     if kind == "unknown":
         return "The sound engine stopped."
     if kind == "effect":
-        return f"The plugin {plugin} crashed, and {fact['name']} is switched off on {fact['track']}."
+        return f"The plugin {plugin} {how}, and {fact['name']} is switched off on {fact['track']}."
     if kind == "instrument":
-        return (f"The plugin {plugin} crashed, and it is switched off on the track {fact['track']}, "
+        return (f"The plugin {plugin} {how}, and it is switched off on the track {fact['track']}, "
                 f"which plays {fact['plays']} for now.")
     if kind == "heard":
-        return f"The plugin {plugin} crashed while it was being heard."
-    return f"The plugin {plugin} crashed."
+        return f"The plugin {plugin} {how} while it was being heard."
+    return f"The plugin {plugin} {how}."
 
 
 def words(news, restarted, row=1, lost_recording=False, cannot=False):
@@ -154,20 +159,20 @@ def words(news, restarted, row=1, lost_recording=False, cannot=False):
     cannot: the engine was to be started again, and could not be."""
     if restarted and len(news) == 1:
         fact = news[0]
-        kind, plugin = fact["kind"], fact["plugin"]
+        kind, plugin, how = fact["kind"], fact["plugin"], fact.get("how", "crashed")
         if kind == "unknown":
             said = "The sound engine stopped. Sona Studio started it again."
         elif kind == "effect":
-            said = (f"The plugin {plugin} crashed. Sona Studio started its sound engine again and switched "
+            said = (f"The plugin {plugin} {how}. Sona Studio started its sound engine again and switched "
                     f"{fact['name']} off on {fact['track']}.")
         elif kind == "instrument":
-            said = (f"The plugin {plugin} crashed. Sona Studio started its sound engine again and switched "
+            said = (f"The plugin {plugin} {how}. Sona Studio started its sound engine again and switched "
                     f"{fact['name']} off on the track {fact['track']}, which plays {fact['plays']} for now.")
         elif kind == "heard":
-            said = (f"The plugin {plugin} crashed while it was being heard. Sona Studio started its sound "
+            said = (f"The plugin {plugin} {how} while it was being heard. Sona Studio started its sound "
                     f"engine again.")
         else:
-            said = f"The plugin {plugin} crashed. Sona Studio started its sound engine again."
+            said = f"The plugin {plugin} {how}. Sona Studio started its sound engine again."
         said += " Your song is safe."
     elif restarted:
         said = " ".join(_short(f) for f in news) + " Sona Studio started its sound engine again. Your song is safe."
