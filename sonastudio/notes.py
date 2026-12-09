@@ -1,0 +1,210 @@
+"""Notes in words, the way musicians say them: "C 4", "C major", "a
+quarter note", "loud". No window here, so the tests can try it all.
+
+Middle C is C 4 (MIDI note 60). Places and lengths are in beats; four
+beats to a bar, a sixteenth note is a quarter of a beat.
+"""
+
+from . import drums
+
+BEATS_PER_BAR = 4
+SIXTEENTH = 0.25
+
+SHARP_NAMES = ["C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B"]
+FLAT_NAMES = ["C", "D flat", "D", "E flat", "E", "F", "G flat", "G", "A flat", "A", "B flat", "B"]
+
+# Keys written with flats (the rest are written with sharps).
+FLAT_KEYS = {"major": {5, 10, 3, 8, 1}, "minor": {2, 7, 0, 5, 10, 3}}
+
+# How hard a key is struck, from softest: the name, and what the
+# computer's keys play for it (1 to 127).
+LEVELS = [("very soft", 30), ("soft", 56), ("medium", 90), ("loud", 108), ("very loud", 124)]
+DEFAULT_LEVEL = 2
+_LEVEL_EDGES = [43, 73, 100, 117]     # where one name ends and the next begins
+
+
+def uses_flats(root, mode):
+    """Whether a song in this key calls the black keys flats."""
+    return root % 12 in FLAT_KEYS["minor" if mode == "minor" else "major"]
+
+
+def pitch_name(pitch, flats=False):
+    """'C', 'F sharp', 'B flat': the note without its octave."""
+    return (FLAT_NAMES if flats else SHARP_NAMES)[int(pitch) % 12]
+
+
+def note_name(pitch, flats=False):
+    """'C 4', 'F sharp 3'. Middle C is C 4."""
+    return f"{pitch_name(pitch, flats)} {int(pitch) // 12 - 1}"
+
+
+_DRUM_NAMES = {note: name for note, name in drums.KIT.values()}
+DRUM_NOTES = sorted(_DRUM_NAMES)
+
+
+def drum_name(pitch):
+    """'kick', 'snare', ...; None for a note the drum kit has nothing on."""
+    return _DRUM_NAMES.get(int(pitch))
+
+
+def level_of(velocity):
+    """Which of LEVELS a velocity (1 to 127) is."""
+    for i, edge in enumerate(_LEVEL_EDGES):
+        if velocity < edge:
+            return i
+    return len(LEVELS) - 1
+
+
+def loudness_words(velocity):
+    """'soft', 'loud', ...: how hard the note is struck."""
+    return LEVELS[level_of(velocity)][0]
+
+
+# ----- chords -----
+
+# The notes of a chord above its root, in semitones, and its name. The
+# fuller chords come first, so that they are found before a part of them.
+_CHORDS = [
+    ((0, 4, 7, 11), "major seventh"), ((0, 4, 7, 10), "seventh"), ((0, 3, 7, 10), "minor seventh"),
+    ((0, 3, 6, 10), "half diminished"), ((0, 3, 6, 9), "diminished seventh"),
+    ((0, 3, 7, 11), "minor, major seventh"), ((0, 4, 7, 9), "sixth"), ((0, 3, 7, 9), "minor sixth"),
+    ((0, 4, 7), "major"), ((0, 3, 7), "minor"), ((0, 3, 6), "diminished"), ((0, 4, 8), "augmented"),
+    ((0, 5, 7), "suspended fourth"), ((0, 2, 7), "suspended second"),
+]
+
+
+def chord_name(pitches, flats=False):
+    """'C major', 'A minor seventh', ... for three or more different
+    notes that make a chord it knows; None otherwise. The lowest note
+    decides between chords with the same notes (C sixth, A minor seventh)."""
+    classes = sorted({int(p) % 12 for p in pitches})
+    if len(classes) < 3:
+        return None
+    lowest = min(int(p) for p in pitches) % 12
+    found = None
+    for shape, name in _CHORDS:
+        if len(shape) != len(classes):
+            continue
+        for root in classes:
+            if sorted((root + step) % 12 for step in shape) == classes:
+                if root == lowest:
+                    return f"{pitch_name(root, flats)} {name}"
+                if found is None:
+                    found = f"{pitch_name(root, flats)} {name}"
+    return found
+
+
+def played_words(pitches, flats=False, drum_track=False):
+    """What to say for the notes held now: one note's name, a chord's
+    name, or the names of the notes."""
+    pitches = sorted({int(p) for p in pitches})
+    if not pitches:
+        return ""
+    if drum_track:
+        return ", ".join(drum_name(p) or note_name(p, flats) for p in pitches[:4])
+    if len(pitches) == 1:
+        return note_name(pitches[0], flats)
+    chord = chord_name(pitches, flats)
+    if chord:
+        return chord
+    return ", ".join(note_name(p, flats) for p in pitches[:5])
+
+
+# ----- lengths and places -----
+
+_LENGTHS = [
+    (0.25, "a sixteenth note"), (1 / 3, "an eighth note of a triplet"), (0.5, "an eighth note"),
+    (2 / 3, "a quarter note of a triplet"), (0.75, "a dotted eighth note"), (1.0, "a quarter note"),
+    (1.5, "a dotted quarter note"), (2.0, "a half note"), (3.0, "a dotted half note"), (4.0, "a whole note"),
+]
+
+
+def _number(n):
+    return f"{n:g}"
+
+
+def length_words(beats):
+    """'a quarter note', 'a dotted half note', '2 bars', 'about an eighth
+    note': a length the way it is written, as near as it comes."""
+    if beats <= 0.19:
+        return "very short"
+    if beats > 4.4:
+        bars = beats / BEATS_PER_BAR
+        if abs(bars - round(bars)) < 0.06:
+            return f"{round(bars)} bars"
+        return f"{_number(round(beats * 2) / 2)} beats"
+    value, name = min(_LENGTHS, key=lambda v: abs(v[0] - beats) / v[0])
+    off = abs(value - beats) / value
+    if "triplet" in name and off >= 0.04:
+        # Only a length that really is a triplet's is called one.
+        value, name = min((v for v in _LENGTHS if "triplet" not in v[1]), key=lambda v: abs(v[0] - beats) / v[0])
+        off = abs(value - beats) / value
+    return name if off < 0.13 else f"about {name}"
+
+
+_PARTS_OF_A_BEAT = {0: "", 1: " and a quarter", 2: " and a half", 3: " and three quarters"}
+
+
+def place_words(beat, capital=False):
+    """'bar 2 beat 3', 'bar 2 beat 3 and a half', 'a little after bar 2
+    beat 3': a place to the nearest sixteenth note, and which side of it
+    when it is not on it."""
+    nearest = round(beat / SIXTEENTH)
+    off = beat - nearest * SIXTEENTH
+    nearest = max(0, nearest)
+    bar, within = divmod(nearest, 16)
+    words = f"bar {bar + 1} beat {within // 4 + 1}{_PARTS_OF_A_BEAT[within % 4]}"
+    if off > 0.04:
+        words = "a little after " + words
+    elif off < -0.04:
+        words = "a little before " + words
+    return words[0].upper() + words[1:] if capital else words
+
+
+def describe(note, part_start=0.0, flats=False, drum_track=False):
+    """A note as a line of the Notes list: 'C 4, bar 1 beat 2, a quarter
+    note, loud'. On a drum track: 'snare, bar 1 beat 2, loud'."""
+    where = place_words(part_start + note["beat"])
+    loud = loudness_words(note.get("velocity", 100))
+    if drum_track:
+        return f"{drum_name(note['pitch']) or note_name(note['pitch'], flats)}, {where}, {loud}"
+    return f"{note_name(note['pitch'], flats)}, {where}, {length_words(note['length'])}, {loud}"
+
+
+# ----- the computer's keys as a piano -----
+
+# The middle row of letters is the white keys from C, the row above it the
+# black keys between them: semitones above the C of the octave chosen.
+PIANO_KEYS = {
+    "a": 0, "w": 1, "s": 2, "e": 3, "d": 4, "f": 5, "t": 6, "g": 7, "y": 8, "h": 9, "u": 10, "j": 11,
+    "k": 12, "o": 13, "l": 14, "p": 15, "semicolon": 16, "apostrophe": 17,
+}
+
+# On a drum track the middle row hits the drums, the most used first.
+DRUM_KEYS = {
+    "a": 36, "s": 38, "d": 42, "f": 46, "g": 39, "h": 45, "j": 48, "k": 49, "l": 51, "semicolon": 37,
+    "apostrophe": 70,
+}
+
+
+def key_pitch(key, octave, drum_track=False):
+    """The note a key of the computer plays (key: its lower-case name);
+    None for a key that plays nothing."""
+    if drum_track:
+        return DRUM_KEYS.get(key)
+    step = PIANO_KEYS.get(key)
+    if step is None:
+        return None
+    pitch = 12 * (octave + 1) + step
+    return pitch if 0 <= pitch <= 127 else None
+
+
+def keys_words(octave, drum_track=False):
+    """What is said when the computer's keys become a piano."""
+    if drum_track:
+        return ("Play notes on. The middle row of letters hits the drums: A kick, S snare, D closed hi-hat, "
+                "F open hi-hat, G clap, H and J toms, K crash, L ride. Comma and period: softer and louder. "
+                "N or Escape leaves.")
+    return (f"Play notes on. The middle row of letters, A to K, is the white keys from C {octave}; "
+            f"W, E, T, Y and U are the black keys. Z and X: an octave down and up. "
+            f"Comma and period: softer and louder. N or Escape leaves.")

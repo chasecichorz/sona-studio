@@ -24,6 +24,15 @@
     moment: the place being made, less the time sound takes to come out.
     So a note played on the click lands on the beat.
 
+    The clock is fed in one of two ways. With the stand-in sound device
+    (the tests) the device itself says when each block began, exactly.
+    With a real sound card the clock plugin notes the time when the block
+    reaches it and takes off how long making the block took so far (the
+    share of the block's time that Tracktion measures), which is right to
+    within the time it takes to make a block. SONA_STUDIO_CLOCK=plugin
+    makes the stand-in device use the second way, so a test can measure
+    it.
+
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
 
@@ -106,19 +115,51 @@ public:
         // Tracktion sometimes makes a block in two pieces (where the song
         // starts, or where a loop of bars goes round): the first piece is
         // the one that starts where the block does.
+        const double song = rc.editTime.getStart().inSeconds();
+
+        if (auto* clock = direct.load (std::memory_order_acquire))
+        {
+            // No one says when the block began, so this works it out.
+            const double now = wallNow();
+            const double block = sampleRate > 0 ? rc.bufferNumSamples / sampleRate : 0.0;
+            const double making = juce::jlimit (0.0, 1.0, (double) engine.getDeviceManager().getCpuUsage()) * block;
+            const double sinceLast = now - lastWall, songSinceLast = song - lastSong;
+
+            // The second piece of a block comes at once after the first
+            // and starts later in the song: it is not a new block.
+            const bool secondPiece = rc.isPlaying && lastPlaying && songSinceLast > 0
+                                       && songSinceLast < 1.0 && sinceLast < 0.5 * songSinceLast;
+
+            if (! secondPiece)
+            {
+                lastWall = now;
+                lastSong = song;
+                lastPlaying = rc.isPlaying;
+                clock->set (now - making, song, rc.isPlaying);
+            }
+
+            return;
+        }
+
         if (! firstPiece.exchange (false, std::memory_order_acq_rel))
             return;
 
-        songSeconds.store (rc.editTime.getStart().inSeconds(), std::memory_order_relaxed);
+        songSeconds.store (song, std::memory_order_relaxed);
         playing.store (rc.isPlaying, std::memory_order_relaxed);
         blocks.fetch_add (1, std::memory_order_release);
     }
 
-    // One engine, one song: the newest block, for MidiRig::blockDone.
+    // One engine, one song. With "direct" set the plugin feeds that clock
+    // itself; otherwise it leaves the newest block for MidiRig::blockDone.
+    static inline std::atomic<SongClock*> direct { nullptr };
     static inline std::atomic<double> songSeconds { 0 };
     static inline std::atomic<bool> playing { false };
     static inline std::atomic<bool> firstPiece { true };
     static inline std::atomic<std::uint64_t> blocks { 0 };
+
+private:
+    double lastWall = 0, lastSong = 0;
+    bool lastPlaying = false;
 };
 
 const char* SongClockPlugin::xmlTypeName = "sonaSongClock";
@@ -132,8 +173,7 @@ struct BlockTap
 
 //==============================================================================
 class MidiRig  : public BlockTap,
-                 private juce::MidiInputCallback,
-                 private juce::AudioIODeviceCallback
+                 private juce::MidiInputCallback
 {
 public:
     /* trackFor: the track with that id in the song, or nothing.
@@ -154,8 +194,8 @@ public:
         // one-bar count-in is asked for.
         edit.setCountInMode (te::Edit::CountIn::oneBar);
 
-        if (! nullAudio)
-            engine.getDeviceManager().deviceManager.addAudioCallback (this);
+        if (! nullAudio || juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_CLOCK", {}) == "plugin")
+            SongClockPlugin::direct = &clock;
 
         recordShift = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_RECORD_SHIFT_MS", "0").getDoubleValue() / 1000.0;
         testing = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_TEST_MIDI", {}).isNotEmpty();
@@ -171,9 +211,7 @@ public:
     {
         *alive = false;
         listWatch.reset();
-
-        if (! nullAudio)
-            engine.getDeviceManager().deviceManager.removeAudioCallback (this);
+        SongClockPlugin::direct = nullptr;
 
         for (auto& [id, device] : devices)
             if (device.input != nullptr)
@@ -347,6 +385,7 @@ public:
 
         endBeat = juce::jmax (recordFrom, now);
         recording = false;
+        clicksToPlay = 0;       // (the tests' player stops with the recording)
 
         for (auto& [pitch, o] : open)
             keep (pitch, o, endBeat);
@@ -386,7 +425,7 @@ public:
     {
         const auto count = SongClockPlugin::blocks.load (std::memory_order_acquire);
 
-        if (count != lastBlockCount)
+        if (count != lastBlockCount && SongClockPlugin::direct.load (std::memory_order_relaxed) == nullptr)
         {
             lastBlockCount = count;
             clock.set (wallAtStart, SongClockPlugin::songSeconds.load (std::memory_order_relaxed),
@@ -735,33 +774,6 @@ private:
             pedalHeld.clear();
         }
     }
-
-    //==============================================================================
-    // A real sound device: JUCE calls this after Tracktion has made each
-    // block (Tracktion was there first), on the sound thread.
-    void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int numOutputs,
-                                           int numSamples, const juce::AudioIODeviceCallbackContext&) override
-    {
-        // What is put here is added to the sound: nothing is.
-        for (int i = 0; i < numOutputs; ++i)
-            if (outputs[i] != nullptr)
-                juce::FloatVectorOperations::clear (outputs[i], numSamples);
-
-        // The block began before Tracktion made it: about as long ago as
-        // the making took, which JUCE measures as a share of the block.
-        const double block = deviceRate > 0 ? numSamples / deviceRate : 0.0;
-        const double making = juce::jlimit (0.0, 1.0, engine.getDeviceManager().deviceManager.getCpuUsage()) * block;
-        blockDone (wallNow() - making, nullptr, numSamples, deviceRate);
-    }
-
-    void audioDeviceAboutToStart (juce::AudioIODevice* device) override
-    {
-        deviceRate = device != nullptr ? device->getCurrentSampleRate() : 0.0;
-    }
-
-    void audioDeviceStopped() override {}
-
-    double deviceRate = 0;
 
     //==============================================================================
     // For the tests: a player who plays a note exactly when each click is
