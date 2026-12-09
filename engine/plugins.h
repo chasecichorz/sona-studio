@@ -509,29 +509,23 @@ public:
         if (kind != "plugin" || instrument == nullptr)
             return {};
 
-        // What the instrument is to be given.
+        // What the instrument is to be given: its whole state if there
+        // is one, else a patch file or one of its own programs.
         const auto state = sound.getProperty ("state", juce::String()).toString();
         const auto patch = sound.getProperty ("patch", juce::String()).toString();
         const int program = sound.hasProperty ("program") ? static_cast<int> (sound["program"]) : -1;
+        const bool hadSomething = given.stateHash != 0 || given.patch.isNotEmpty() || given.program >= 0;
+        const bool isNew = state.isNotEmpty() ? hashOf (state) != given.stateHash
+                                              : (given.stateHash != 0 || patch != given.patch || program != given.program);
 
-        if (state.isNotEmpty())
+        if (isNew)
         {
-            if (hashOf (state) != given.stateHash)
-            {
-                if (! applyState (*instrument, state))
-                    problem = "The settings of " + instrument->getName() + " in this song could not be read, so it sounds as it comes.";
-
-                given.stateHash = hashOf (state);
-                given.patch = {};
-                given.program = -1;
-            }
-        }
-        else if (given.stateHash != 0 || patch != given.patch || program != given.program)
-        {
-            // Back to how it comes, when it had been given something that
-            // is no longer wanted: only a new one is sure to be that.
-            if ((given.stateHash != 0 || given.patch.isNotEmpty() || given.program >= 0)
-                 && patch.isEmpty() && program < 0)
+            // Never on top of what it was given before: a plugin does not
+            // always let go of all of that (Surge XT, given a second patch,
+            // came out about 2 dB louder than given that patch alone, and
+            // a song must sound the same when it is opened again). So it
+            // is made anew first; that takes a fraction of a second.
+            if (hadSomething)
             {
                 removeInstrument (instrument, given);
                 soundKey = {};
@@ -543,17 +537,26 @@ public:
                 soundKey = identity;
             }
 
-            if (patch.isNotEmpty())
-                problem = applyPatch (*instrument, juce::File (patch));
+            if (state.isNotEmpty())
+            {
+                if (! applyState (*instrument, state))
+                    problem = "The settings of " + instrument->getName() + " in this song could not be read, so it sounds as it comes.";
 
-            if (program >= 0)
-                if (auto* ext = dynamic_cast<te::ExternalPlugin*> (instrument.get()))
-                    if (program < ext->getNumPrograms())
-                        ext->setCurrentProgram (program, true);
+                given.stateHash = hashOf (state);
+            }
+            else
+            {
+                if (patch.isNotEmpty())
+                    problem = applyPatch (*instrument, juce::File (patch));
 
-            given.stateHash = 0;
-            given.patch = patch;
-            given.program = program;
+                if (program >= 0)
+                    if (auto* ext = dynamic_cast<te::ExternalPlugin*> (instrument.get()))
+                        if (program < ext->getNumPrograms())
+                            ext->setCurrentProgram (program, true);
+
+                given.patch = patch;
+                given.program = program;
+            }
         }
 
         // A MIDI program, for instruments that are chosen that way.
@@ -686,37 +689,35 @@ public:
 
                 const auto state = s.getProperty ("state", juce::String()).toString();
 
-                if (state.isNotEmpty())
+                if (hashOf (state) != effect.stateHash)
                 {
-                    if (hashOf (state) != effect.stateHash)
+                    // Other settings than it has: on a new one, if it was
+                    // given some before (see ensureInstrument).
+                    if (effect.stateHash != 0)
                     {
-                        if (! applyState (*effect.plugin, state))
-                            problems.add ("The settings of the effect " + effect.plugin->getName()
-                                          + " in this song could not be read, so it is as it comes.");
+                        const int index = list.indexOf (effect.plugin.get());
+                        forget (effect.plugin.get());
+                        effect.plugin->deleteFromParent();
+                        juce::String problem;
+                        effect.plugin = createEffect (list, s, problem);
 
-                        effect.stateHash = hashOf (state);
-                    }
-                }
-                else if (effect.stateHash != 0)
-                {
-                    // Back to how it comes: a new one.
-                    const int index = list.indexOf (effect.plugin.get());
-                    forget (effect.plugin.get());
-                    effect.plugin->deleteFromParent();
-                    juce::String problem;
-                    effect.plugin = createEffect (list, s, problem);
-                    effect.stateHash = 0;
-
-                    if (effect.plugin != nullptr)
-                    {
-                        if (list.indexOf (effect.plugin.get()) != index)
+                        if (effect.plugin != nullptr)
                         {
-                            effect.plugin->removeFromParent();
-                            list.insertPlugin (effect.plugin, index, nullptr);
-                        }
+                            if (list.indexOf (effect.plugin.get()) != index)
+                            {
+                                effect.plugin->removeFromParent();
+                                list.insertPlugin (effect.plugin, index, nullptr);
+                            }
 
-                        effect.plugin->setEnabled (on);
+                            effect.plugin->setEnabled (on);
+                        }
                     }
+
+                    if (effect.plugin != nullptr && state.isNotEmpty() && ! applyState (*effect.plugin, state))
+                        problems.add ("The settings of the effect " + effect.plugin->getName()
+                                      + " in this song could not be read, so it is as it comes.");
+
+                    effect.stateHash = hashOf (state);
                 }
             }
 
@@ -1053,6 +1054,12 @@ private:
 
     std::unique_ptr<Job> job;
 
+    /* "Surge XT" for ".../lib/vst3/Surge XT.vst3". */
+    static juce::String nameOfFile (const juce::String& file)
+    {
+        return juce::File (file).getFileNameWithoutExtension();
+    }
+
     juce::AudioPluginFormat* formatNamed (const juce::String& name)
     {
         for (auto* format : engine.getPluginManager().pluginFormatManager.getFormats())
@@ -1116,7 +1123,7 @@ private:
             for (auto& file : files)
             {
                 if (list.getBlacklistedFiles().contains (file))
-                    job->failed.add (vst3->getNameOfPluginFromIdentifier (file));
+                    job->failed.add (nameOfFile (file));
                 else if (! list.isListingUpToDate (file, *vst3))
                     job->files.add (file);
             }
@@ -1141,11 +1148,11 @@ private:
                             // right for the next plugin (and the second
                             // process, still busy, is stopped).
                             list.scanFinished();
-                            j->failed.add (vst3->getNameOfPluginFromIdentifier (file) + " (it did not answer)");
+                            j->failed.add (nameOfFile (file) + " (it did not answer)");
                         }
                         else if (found.isEmpty())
                         {
-                            j->failed.add (vst3->getNameOfPluginFromIdentifier (file));
+                            j->failed.add (nameOfFile (file));
                         }
                     }
 
