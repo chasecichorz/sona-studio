@@ -12,7 +12,7 @@ other modules without a display.
 
 import os
 
-from . import recordings
+from . import library, recordings
 from .song import BEATS_PER_BAR, MAX_BARS
 
 try:                                    # (lists whose letter keys stay Sona Studio's)
@@ -61,8 +61,18 @@ class MicUI:
             return True
         if self.starting:
             return True                 # a moment: the recording is about to begin
-        if not ctrl or alt or lower != "r" or typing or win.midi.recording:
+        if alt or lower != "r" or typing or win.midi.recording:
             return False
+        if not ctrl:
+            # R records notes. On a track of recorded sound there are none
+            # to record: the key that is meant there is Control+R.
+            track = win.current_track()
+            if (shift or win.midi.mode or track is None or track["sound"] not in library.AUDIO_SOUNDS
+                    or not win.focus_in(win.track_list)):
+                return False
+            win.say(f"{track['name']} is a track of recorded sound. Control+R records from the microphone; "
+                    f"R records notes, on a track that has an instrument.")
+            return True
         if shift:
             self.open_check()
         elif win.focus_in(win.track_list):
@@ -327,7 +337,8 @@ class MicWindow:
                 self.say("Your choice could not be kept for next time.")
             self.relabel()
         self.listening = row
-        self.say(f"Listening to {row['name']}: speak or play now.")
+        # Short: with speakers, the microphone hears the screen reader too.
+        self.say("Listening: speak or play now.")
         engine.send("input_check", self.on_listening, input=row["id"], seconds=recordings.CHECK_SECONDS,
                     skip=recordings.CHECK_SKIP)
 
