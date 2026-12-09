@@ -66,6 +66,9 @@ Keys:
     I                   about the loop at the playhead (in Song)
     F4                  say each note or chord as it is played, on or off
     Control+M           which MIDI keyboards are connected
+    Control+Shift+M     MIDI controls: the buttons of a MIDI controller for
+                        play and stop, record, the click and go to the
+                        start, and the knobs set in this song
     Minus, Plus         tempo 5 slower or faster
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
@@ -89,7 +92,9 @@ track in Song. F1 in each of them says its keys.
     P   Settings of the track's sound, each as "Name: value". Left and
         Right change it, Page Down and Page Up more, Home and End go to the
         lowest and the highest, Enter types a value, Backspace puts it
-        back. Escape closes; the settings are kept with the song.
+        back. L learns a knob or slider of a MIDI controller for the
+        setting: press L, then move the knob. Escape closes; the settings
+        are kept with the song.
     E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
         settings, B switches it off or on, Alt+Up and Alt+Down move it
         earlier or later, Delete takes it away.
@@ -201,6 +206,7 @@ def run_gui():
     gi.require_version("Gdk", "3.0")
     from gi.repository import GLib, Gdk, Gtk
     from sonastudio import ui_plugins      # the Sounds, Settings and Effects windows
+    from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -347,6 +353,7 @@ def run_gui():
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
+            self.controls = ui_controls.ControlsUI(self)    # the knobs and buttons of a MIDI controller
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.midi.window_left() and False)
@@ -530,6 +537,8 @@ def run_gui():
                 self.engine_ok = False
                 self.playing = self.auditioning = False
                 self.say("The sound engine stopped. Save your song, then close Sona Studio and open it again.")
+            elif self.controls.on_event(msg):
+                pass                    # a knob or a button of a MIDI controller (ui_controls.py)
             else:
                 self.midi.on_event(msg)
 
@@ -541,6 +550,7 @@ def run_gui():
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
                              effects=self.song.engine_effects(), tracks=tracks)
             self.midi.retarget()
+            self.controls.sync()        # the knobs and buttons that have a job
 
         def on_synced(self, msg):
             if not msg.get("ok"):
@@ -1574,6 +1584,8 @@ def run_gui():
                 print(f"key {key} ctrl={ctrl} playing={self.playing} auditioning={self.auditioning}",
                       file=sys.stderr, flush=True)
             lower = key.lower() if len(key) == 1 else key
+            if not alt and self.controls.key_press(key, lower, ctrl, shift, typing):
+                return True             # Control+Shift+M (ui_controls.py)
             if not alt and self.midi.key_press(key, lower, ctrl, shift, typing):
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:

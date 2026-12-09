@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import library, loops, octave, sounds
+from . import controls, library, loops, octave, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -440,6 +440,10 @@ class Song:
                 out["effects"] = sounds.write_effects(t["effects"])
             if octave.of(t):
                 out["octave"] = octave.of(t)
+            if t.get("controls"):
+                # MIDI knobs that turn the instrument's settings (controls.py);
+                # those of an effect are written with the effect.
+                out["controls"] = copy.deepcopy(t["controls"])
         if self.effects:
             data["effects"] = sounds.write_effects(self.effects)
         return data
@@ -474,6 +478,7 @@ class Song:
             song.follow_key = bool(data.get("follow_key", True))
             song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
             song.effects = sounds.read_effects(data.get("effects"), song)
+            controls.read_effects(song.effects, data.get("effects"))
             for t in data.get("tracks", []):
                 sound = t.get("sound")
                 if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
@@ -485,6 +490,9 @@ class Song:
                 if sounds.family(sound) != "audio":
                     track["instrument"] = sounds.read_instrument(t.get("instrument"))
                 track["effects"] = sounds.read_effects(t.get("effects"), song)
+                controls.read_effects(track["effects"], t.get("effects"))
+                if sounds.family(sound) != "audio" and controls.read_list(t.get("controls")):
+                    track["controls"] = controls.read_list(t.get("controls"))
                 if octave.read(t.get("octave"), sound):
                     track["octave"] = octave.read(t.get("octave"), sound)
                 for i in t.get("items", []):

@@ -51,6 +51,11 @@ Build and try it with:
   - `ui_plugins.py`: the Sounds, Settings and Effects windows and a
     track's menu (GTK; only lists and keys, the rest is in `sounds.py`).
   - `octave.py`: a track's octave (below). No window.
+  - `controls.py`: the knobs and buttons of a MIDI controller that were
+    given a job (below): what the song keeps, the program's own buttons
+    and their file, the words. No window.
+  - `ui_controls.py`: L in the Settings window, the MIDI controls window,
+    and what happens when a knob is turned or a button pressed (GTK).
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -58,7 +63,8 @@ Build and try it with:
   rendering and the commands; `plugins.h` (which it includes) is looking
   for plugins, instruments, effects, their settings and their state;
   `midi.h` (which it includes too) is MIDI keyboards, playing a track
-  live and recording.
+  live and recording; `controls.h` is the knobs and buttons of a MIDI
+  controller that were given a job.
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.
@@ -238,6 +244,68 @@ Notes are named as they sound: the Notes window (`parts.Notes.sounding`),
 track's octave in. The Sounds window plays the track's notes in the
 track's octave.
 
+## The knobs and buttons of a MIDI controller ("MIDI learn")
+
+A control is known by what it sends: `{"kind": "cc", "channel", "number",
+"device"}` for a knob, a slider or a button that sends a controller
+number, `{"kind": "note", ...}` for a key or a pad (buttons only).
+`device` is the name of the controller it was learned on and is only
+there for the words: the same number on the same channel does the job
+whichever controller sends it. A control has one job, and a setting one
+knob.
+
+**Knobs for settings** are kept with the song, on what they turn:
+`track["controls"]` for the track's instrument, `effect["controls"]` for
+an effect of a track or of the whole song; each entry is the control with
+`"param"` (the setting's own id, which the engine gives in `params` as
+`id`: the VST3 parameter id, the LV2 symbol, Tracktion's own name for it;
+it stays the same from one run to the next, which a setting's place in
+the list need not) and `"name"` (for the words). They live in the track
+and effect, so undo, deleting a track and removing an effect all carry
+them along. In the Settings window L starts learning
+(`ControlsUI.learn_setting`): the engine is asked to `learn`, the next
+controller moved comes back as `learned`, and `controls.bind` gives it
+the setting. A setting that has a knob says so in its line (", knob 74").
+
+**Buttons for what the program does** (play and stop, record, the click,
+go to the start) are the person's, not the song's: `controls.Program`
+keeps them in `~/.config/sona-studio/midi-controls.json` (`{"format":
+"sona-studio-midi-controls", "version": 1, "actions": {"play_stop":
+{control}, ...}}`), so they work in every song. They are learned in the
+MIDI controls window (Control+Shift+M), which also lists the song's
+knobs. A control that is one of these buttons is that in every song: it
+is not taken for a setting, and a song's knob with the same number is
+left to the button.
+
+**In the engine** (`controls.h`). The window tells the engine the whole
+list after every change (`controls`, sent right after `song`), the way it
+tells it the whole song. `MidiRig::deliver` shows every message from a
+keyboard to `Controls::incoming` first (its `intercept`); a control with
+a job does it and is not passed on to the instrument. A knob sets its
+setting at once, over the setting's whole range (a setting with places
+goes to the nearest place), on the main thread, as the Settings window
+does. Where the setting is (the plugin and its parameter) is looked for
+once and remembered until that plugin goes away (`Plugins::forget` tells
+it), since instruments are made anew when they are given another state.
+When a knob has not moved for 350 ms the engine sends one `control` event
+with what the setting is now, so speech is not flooded; the window says
+it, changes the line if that Settings window is open, and otherwise asks
+for the plugin's state and keeps it with the song
+(`controls.keep_knob_state`: knob after knob on the same instrument is
+one thing to undo), so a song sounds the way the knobs left it when it is
+opened again. A button's job is not done by the engine: it sends
+`control_action` and the window does what its own key would
+(`ControlsUI.do`). A button counts when it goes down (a value above 0;
+its letting go, value 0, is passed over).
+
+Controllers that send MIDI Machine Control for their transport buttons
+(a system exclusive message, `F0 7F device 06 command F7`) work without
+learning: play, stop, record and rewind come as `control_action` with
+`play`, `stop`, `record` and `start`.
+
+Not there: knobs that send relative steps instead of a position, and
+recording a knob's moves over time.
+
 ## Volume, the click, too loud
 
 A track's volume and the whole song's are whole decibels away from
@@ -393,6 +461,12 @@ track's octave"). It is only written when it is not 0, so other songs are
 the same files as before; an older Sona Studio does not know it and plays
 the track as it comes.
 
+A track whose instrument has MIDI knobs has `"controls"`, and so has an
+effect (inside its entry in `"effects"`): `[{"kind": "cc", "channel",
+"number", "device", "param", "name"}]`, as in "The knobs and buttons of a
+MIDI controller". Only written when there are any; an older Sona Studio
+leaves them out.
+
 A track that was given another sound has `"instrument"`, and a track or
 the song with effects has `"effects"` (both as in "Another sound for a
 track, settings, effects" above; effects are written without their
@@ -491,7 +565,8 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   - `programs`: the plugin's own programs, `[{"n", "name"}]`, if it has
     more than one.
   - `params`: `[{"n", "name", "group", "text", "value", "default" (-1: the
-    plugin does not say), "steps" (0: it moves smoothly)}]`.
+    plugin does not say), "steps" (0: it moves smoothly), "id" (the
+    plugin's own name for the setting, the same in every run)}]`.
   - `param` `n` and one of `value` (0 to 1), `text` (typed), `step` (1,
     -1, 10, -10), `to` ("lowest", "highest", "default"): answers `text`,
     `value`, `changed`, `understood` (false: the text was not), `no_default`
@@ -532,9 +607,26 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   notes away.
 - `midi_test`, only when `SONA_STUDIO_TEST_MIDI` is set (the tests):
   `connect`/`disconnect` a keyboard that is not there, `message` ([status,
-  data, data], as if it had just arrived from a keyboard), and
+  data, data], as if it had just arrived from a keyboard; more numbers for
+  a system exclusive message; `from`: the keyboard it is said to come
+  from, else the made-up one that is plugged in), and
   `play_on_clicks` (a note) `count` `ms`: a player who plays that note at
   the very moment each click is heard in the stand-in sound device.
+- `controls` `bindings`: every knob and button that has a job, the whole
+  list each time: `{"id", "kind": "cc", "channel", "number", "track" (a
+  track's id), "effect" (an effect's uid; left out: the track's
+  instrument; with no `track`: an effect of the whole song), "param" (a
+  setting's `id`)}` for a knob, `{"id", "kind": "cc" or "note", "channel",
+  "number", "action": "play_stop", "record", "click" or "start"}` for a
+  button. The answer has `bound` and `unresolved` (the ids of knobs whose
+  plugin or setting is not there now; they are looked for again when the
+  knob moves, and the knob is still not passed on to the instrument).
+- `learn` `on` `what` ("knob": a controller number; "button": that, when
+  pressed, or a key or pad): the next such control is told in a `learned`
+  event and not used for anything else, also not afterwards, until
+  `controls` is sent again. Bank select, data entry and the channel's own
+  commands (controllers 0, 6, 32, 38, 96 to 101, 120 to 127) are never
+  learned.
 - `quit`.
 
 Besides answers the engine sends lines of its own, with `"event"`:
@@ -544,7 +636,14 @@ there when the engine starts and whenever one is plugged in or taken out;
 `note` (`on`, `pitch`, `velocity`) for each note a keyboard plays, while
 `midi_echo` is on; `midi_unused` (`reason`: "no track" or "no
 instrument"), once for a track, when a keyboard is played and there is
-nothing to play.
+nothing to play; `learned` (`kind`, `channel`, `number`, `value`,
+`device`: the keyboard's name) for the control that was moved while
+`learn` was on (`kind` "mmc" for a button that sends MIDI Machine
+Control); `control` (`id`, `track`, `effect`, `n`, `name`, `text`,
+`value`) when a knob that turns a setting has stopped moving;
+`control_action` (`action`: "play_stop", "record", "click", "start" for a
+button that was given that job; "play", "stop", "record", "start" for
+MIDI Machine Control) when a button was pressed.
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
@@ -625,6 +724,21 @@ which has a sound on some notes only (a key that is silent as it comes
 hits the snare an octave lower); a recording keeps the keys that were
 played, and plays the snare on the beats when it is moved as the track is;
 a key held while the octave changes stops when it is let go.
+
+MIDI controls (`controls_model_tests`, `controls_engine_tests`): in
+`--model`, the words, a knob moved from one setting to another, knobs of
+effects, undo, the song file (and that a song without knobs is written as
+before), the program's buttons and their file. With the engine (the MIDI
+tests' engine and its made-up keyboard): learning passes over keys and
+bank select and tells the first knob moved; the knob sets Surge XT's
+Global Volume over its whole range and the rendered song is 24 dB quieter
+with it half way down; fifteen moves in a row are told once; the song
+saved and opened again sounds as the knob left it and the knob still
+turns the setting on the new instrument; the pedal (controller 64) holds
+a note as it comes and no longer does when it was given a setting, which
+shows that a control with a job does not reach the instrument; a knob on
+another channel turns a setting of one of Tracktion's effects; buttons
+are told once for each press; MIDI Machine Control.
 
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,

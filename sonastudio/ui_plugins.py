@@ -42,6 +42,9 @@ Backspace, Delete    back to where the setting starts (or, when the plugin
                      does not say where that is, to how it was when this
                      window was opened)
 Control+Home, Control+End   the first and the last setting
+L                    learn a knob or slider of a MIDI controller for this
+                     setting: press L, then move the knob. L again, or
+                     Shift+Delete, takes the knob away
 Space                play the song, or stop
 F5                   read the settings again
 Escape               close; the settings are kept with the song"""
@@ -596,7 +599,8 @@ class SettingsDialog(Window):
 
     def words(self, p):
         head = f"{p['group']}: {p['name']}" if p.get("group") else p["name"]
-        return f"{head}: {p['text']}"
+        # (ui_controls.py: ", knob 74" when a MIDI knob turns it.)
+        return f"{head}: {p['text']}" + self.win.controls.suffix(self.where, p)
 
     def show_params(self, at_n=None):
         wanted = [w for w in self.search.get_text().lower().split() if w]
@@ -734,6 +738,9 @@ class SettingsDialog(Window):
     def on_key(self, key, ctrl, shift, alt, typing):
         if alt:
             return False
+        # MIDI controls (ui_controls.py): L learns a knob for the setting.
+        if self.win.controls.settings_key(self, key, ctrl, shift):
+            return True
         if typing:
             if key in ("Down", "Return", "KP_Enter") and not ctrl:
                 if self.search_timer:
