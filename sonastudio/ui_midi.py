@@ -9,7 +9,7 @@ other modules without a display.
 
 import os
 
-from . import loops, notes as words, parts
+from . import loops, notes as words, octave, parts
 from .song import BEATS_PER_BAR, MAX_BARS, is_audio
 
 # For the tests of the window only: with this set, F9 to F12 stand in for a
@@ -178,7 +178,10 @@ class MidiUI:
 
     def say_played(self):
         self.say_timer = 0
-        said = words.played_words(self.fresh | self.sounding, self.flats(), self.is_drums())
+        # (Named as they sound: moved by the track's octave.)
+        by = octave.semitones(self.track())
+        said = words.played_words({octave.shifted(p, by) for p in self.fresh | self.sounding}, self.flats(),
+                                  self.is_drums())
         self.fresh.clear()
         if said:
             self.win.say(said, log=False)
@@ -201,7 +204,7 @@ class MidiUI:
             return
         self.retarget()
         self.mode = True
-        win.say(words.keys_words(self.octave, self.is_drums()))
+        win.say(words.keys_words(self.octave, self.is_drums()) + octave.keys_words(track))
 
     def leave_mode(self, say=True):
         if not self.mode:
@@ -227,11 +230,11 @@ class MidiUI:
         win = self.win
         drums = self.is_drums()
         if name in ("z", "x") and not drums:
-            octave = self.octave + (1 if name == "x" else -1)
-            if 0 <= octave <= 7:
+            keys = self.octave + (1 if name == "x" else -1)
+            if 0 <= keys <= 7:
                 self.all_up()
-                self.octave = octave
-                win.say(f"Octave {octave}: the A key is C {octave}.", log=False)
+                self.octave = keys
+                win.say(f"Octave {keys}: the A key is C {keys}." + octave.keys_words(self.track()), log=False)
             else:
                 win.say(f"Octave {self.octave} is as {'high' if name == 'x' else 'low'} as the keys go.", log=False)
             return True

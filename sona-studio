@@ -43,6 +43,8 @@ Keys:
                         list to read, hear and change
     Control+C           copy the loop or part at the playhead on this track
     Control+Up, Control+Down  this track louder, quieter (a decibel a press)
+    Shift+Up, Shift+Down  this track an octave higher, lower: its loops, its
+                        parts and what you play on it (not a drum track)
     O                   another sound for this track: Sona Studio's own,
                         real instruments, Surge XT's library, other plugins
     P                   the settings of this track's sound, as a list
@@ -123,7 +125,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import drums, library, loops, parts, sounds  # noqa: E402
+from sonastudio import drums, library, loops, octave, parts, sounds  # noqa: E402
 from sonastudio.engine import Engine  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -1064,6 +1066,13 @@ def run_gui():
             self.volume_changed()
             self.changed(self.song.step_song_volume(step))
 
+        def step_octave(self, step):
+            """This track an octave higher or lower (sonastudio/octave.py)."""
+            if not self.song.tracks:
+                self.say("The song is empty.")
+                return
+            self.changed(octave.step(self.song, self.track_index, step))
+
         def toggle_click(self):
             self.click = not self.click
             if self.engine is not None and self.engine_ok:
@@ -1520,8 +1529,11 @@ def run_gui():
                 return True
             if ctrl:
                 return False
-            # Sounds, settings, effects, and the track's menu (ui_plugins.py).
             shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+            if key in ("Up", "Down", "KP_Up", "KP_Down") and shift:
+                self.step_octave(1 if key.endswith("Up") else -1)      # the track's octave
+                return True
+            # Sounds, settings, effects, and the track's menu (ui_plugins.py).
             if key in ("Menu", "Return", "KP_Enter") or (key == "F10" and shift):
                 row = self.track_list.get_selected_row()
                 ui_plugins.track_menu(self, row or self.track_list)

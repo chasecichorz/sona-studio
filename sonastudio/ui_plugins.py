@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import loops, parts, sounds  # noqa: E402
+from . import loops, octave, parts, sounds  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -382,10 +382,11 @@ class SoundsDialog(Window):
         win = self.win
         item = win.song.item_at(self.track, win.playhead) or (self.track["items"][0] if self.track["items"] else None)
         if item is not None:
-            clip = win.song.engine_clip(item, win.resolve)
+            clip = win.song.engine_clip(item, win.resolve, self.track)     # (in the track's octave)
             if clip and clip.get("notes"):
                 return clip["notes"], clip["length"]
-        return sounds.phrase(self.track["sound"])
+        phrase, beats = sounds.phrase(self.track["sound"])
+        return octave.notes(phrase, octave.semitones(self.track)), beats
 
     def engine_sound(self, instrument):
         return sounds.engine_sound(instrument, self.track["sound"], self.win.drums, self.win.patches)
@@ -1139,6 +1140,10 @@ def track_menu(win, widget):
     item("Solo off (S)" if has and track.get("solo") else "Solo (S)", lambda: win.toggle("solo"), has)
     item("Louder (Control+Up)", lambda: win.step_volume(1), has)
     item("Quieter (Control+Down)", lambda: win.step_volume(-1), has)
+    # The track's octave (octave.py): tracks of notes, not drums.
+    pitched = has and sounds.family(track["sound"]) == "notes"
+    item("An octave higher (Shift+Up)", lambda: win.step_octave(1), pitched)
+    item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
     menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
     menu.show_all()

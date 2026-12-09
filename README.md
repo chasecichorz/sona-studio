@@ -50,6 +50,7 @@ Build and try it with:
     played. No window. Its functions take the song and return words.
   - `ui_plugins.py`: the Sounds, Settings and Effects windows and a
     track's menu (GTK; only lists and keys, the rest is in `sounds.py`).
+  - `octave.py`: a track's octave (below). No window.
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -204,6 +205,39 @@ the song is sent (not at every change), the rest plays, and it is tried
 again after the next scan. A plugin that crashes while it plays still
 takes the engine with it: only looking at plugins is safe from that.
 
+## A track's octave
+
+Shift+Up and Shift+Down in Song (`octave.step`) move the track the person
+is on an octave higher or lower, three at most each way: `track["octave"]`,
+-3 to 3, no key for "as it comes". Drum tracks have none (their notes are
+drums) and tracks of recorded sound have none; `octave.why_not` says so in
+plain words.
+
+Nothing that is kept is changed by it. A loop keeps its steps of the
+scale and a part keeps the keys that were played; the move is made each
+time notes go to the engine (`Song.engine_clip`, which is given the track)
+or into a MIDI file. Notes played live are moved by the engine: the track
+is sent with `"transpose"` (semitones) and `MidiRig::deliver` moves each
+note from a keyboard or the computer's keys by that much before the
+instrument gets it, while recording keeps the key as it was played. So a
+part recorded on a track that is an octave lower holds the keys that were
+pressed, plays an octave lower, as it sounded while it was played, and
+comes back up with the track. A key that is held while the octave changes
+is let go as the note it began as (the engine remembers which note each
+held key sounds). A note that would leave the range of MIDI notes stays in
+the highest or lowest octave there is, the same way in `octave.shifted`
+and in `MidiRig::soundingNote`.
+
+When a recording can't go on the track it was played on (a loop is in the
+way) and lands on another, it must still sound as it did: a track made for
+it takes the octave, and on a track that was there already with another
+octave the part's notes are moved by the difference (`octave.landed`).
+
+Notes are named as they sound: the Notes window (`parts.Notes.sounding`),
+"say notes" (F4) and what N says about the computer's keys all count the
+track's octave in. The Sounds window plays the track's notes in the
+track's octave.
+
 ## Volume, the click, too loud
 
 A track's volume and the whole song's are whole decibels away from
@@ -354,6 +388,11 @@ loops (where each starts, in beats, and
 a copy of the loop's notes, so a song sounds the same when the loops that
 come with Sona Studio change).
 
+A track that was moved an octave or more has `"octave"` (-3 to 3; see "A
+track's octave"). It is only written when it is not 0, so other songs are
+the same files as before; an older Sona Studio does not know it and plays
+the track as it comes.
+
 A track that was given another sound has `"instrument"`, and a track or
 the song with effects has `"effects"` (both as in "Another sound for a
 track, settings, effects" above; effects are written without their
@@ -407,8 +446,10 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
 - `song`: `bpm`, `master_db` (the level of everything together; -6 when
   never given), `effects` (the whole song's; they stay as they are when it
   is left out), and `tracks`, each `{"id", "sound", "gain_db", "audible",
-  "effects", "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
-  clip's start), "length", "velocity"}]}]}`. A sound is
+  "effects", "transpose", "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
+  clip's start), "length", "velocity"}]}]}`. `transpose` (semitones, 0
+  when left out) moves the notes played live on the track, not its clips:
+  their notes come moved already. A sound is
   `{"kind": "plugin", "plugin": "Surge XT", "patch": "/path.fxp"}`,
   `{"kind": "sampler", "samples": [{"path", "note", "gain_db"}]}`,
   `{"kind": "synth"}` (Tracktion's own, when Surge XT is missing) or
@@ -573,6 +614,17 @@ plays exactly on the clicks while recording, whose notes must be within
 before the start of the song; and the recorded part played back and
 exported. No MIDI device is needed or used, and the check runs where
 there is no sound hardware at all.
+
+A track's octave (`octave_model_tests`, `octave_engine_tests`): in
+`--model`, the words, the limits, undo, the song file, drum tracks and
+tracks of recorded sound, and a recording that lands on another track.
+With the engine: one long C 4 is rendered as it comes, an octave lower and
+an octave higher, and its pitch measured in the sound file (261.2, 130.7
+and 523.0 Hz); live notes on a moved track are told apart on the drum kit,
+which has a sound on some notes only (a key that is silent as it comes
+hits the snare an octave lower); a recording keeps the keys that were
+played, and plays the snare on the beats when it is moved as the track is;
+a key held while the octave changes stops when it is let go.
 
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,
