@@ -981,6 +981,13 @@ not when the engine quits or is killed while one is stuck in a plugin,
 and not at the end of the whole run (`scan_processes` only ever counts
 the run's own).
 
+A new account (`first_look_tests`): with a new `XDG_CONFIG_HOME` the
+engine's lists are empty and it says `"unlooked": true`; asked to look in
+the background it then has the plugins (with `--plugins`, five kits of
+real drums and the sixteen families of real instruments for the Sounds
+window); started again it knows them and does not look; and when a VST3
+it knew has gone from where it was, it says `unlooked` again.
+
 Plugins that crash (`guard_model_tests`, `crash_tests`). In `--model`:
 what is switched off and how, the words, undo and redo, the song file,
 and when the engine is and is not started again (with a clock of the
