@@ -214,6 +214,20 @@ struct Param
         return outer != nullptr ? outer->getName (200) : inner->getParameterName();
     }
 
+    /* What the plugin itself calls the setting, which stays the same from
+       one run to the next (its name and its place in the list may not):
+       a MIDI knob is tied to a setting by this (controls.h). */
+    juce::String id() const
+    {
+        if (outer == nullptr)
+            return inner->paramID;
+
+        if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (outer))
+            return hosted->getParameterID();
+
+        return "#" + juce::String (outer->getParameterIndex());
+    }
+
     float value() const
     {
         return juce::jlimit (0.0f, 1.0f, outer != nullptr ? outer->getValue() : inner->getCurrentNormalisedValue());
@@ -788,7 +802,8 @@ public:
             const auto text = p.text();
             seen.push_back (name + "\n" + text);
             out.add (Reply().set ("n", i).set ("name", name).set ("group", p.group).set ("text", text)
-                            .set ("value", p.value()).set ("default", p.standard()).set ("steps", p.steps()).toVar());
+                            .set ("value", p.value()).set ("default", p.standard()).set ("steps", p.steps())
+                            .set ("id", p.id()).toVar());      // "id": see Param::id
         }
 
         return Reply().set ("ok", true).set ("name", plugin.getName()).set ("params", out).toVar();
@@ -1000,7 +1015,31 @@ public:
     void forget (te::Plugin* plugin)
     {
         snapshots.erase (plugin);
+
+        if (onForget != nullptr)
+            onForget (plugin);      // controls.h: knobs that turn its settings
     }
+
+    /* For controls.h: the setting of a plugin with that id (Param::id),
+       and its place in the list that "params" gives. */
+    bool findParam (te::Plugin& plugin, const juce::String& id, Param& found, int& n)
+    {
+        auto list = paramsOf (plugin);
+
+        for (int i = 0; i < (int) list.size(); ++i)
+        {
+            if (list[(size_t) i].id() == id)
+            {
+                found = list[(size_t) i];
+                n = i;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    std::function<void (te::Plugin*)> onForget;
 
 private:
     te::Engine& engine;
