@@ -1006,6 +1006,7 @@ private:
     te::Engine& engine;
     te::Edit& edit;
     bool scanned = false;
+    bool lv2Read = false;           // the LV2 folders were read in this run (see loadExternal)
     int scans = 0;                  // how many times plugins were looked for
     int scanTimeoutMs = 40000;
     juce::Array<juce::var> lastSearched;
@@ -1108,6 +1109,7 @@ private:
         {
             auto path = searchPathFor (*lv2);
             lastSearched.add ("LV2: " + path.toString());
+            lv2Read = true;
 
             for (auto& d : list.getTypes())
                 if (d.pluginFormatName == "LV2")
@@ -1331,6 +1333,19 @@ private:
        finish loading a moment later, on this thread: that is waited for. */
     te::Plugin::Ptr loadExternal (te::PluginList& list, int index, const juce::PluginDescription& desc, juce::String& problem)
     {
+        // An LV2 plugin is found by its name (a URI) among the bundles that
+        // were read, and those are only read when plugins are looked for.
+        // When the list of plugins was kept from last time and nothing was
+        // looked for yet, the folders are read now, or a plugin outside
+        // the usual places (all of them, on NixOS) would not load.
+        if (desc.pluginFormatName == "LV2" && ! lv2Read)
+        {
+            if (auto* lv2 = formatNamed ("LV2"))
+                lv2->searchPathsForPlugins (searchPathFor (*lv2), true, false);
+
+            lv2Read = true;
+        }
+
         auto plugin = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, desc);
 
         if (plugin == nullptr)

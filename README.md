@@ -31,6 +31,16 @@ Build and try it with:
   - `drums.py`: Sona Studio's own drum kit, worked out from numbers when
     the package is built (no samples of anyone else's).
   - `engine.py`: talks to the engine.
+  - `notes.py`: notes in words, the way musicians say them ("C 4", "C
+    major", "a quarter note", "bar 2 beat 3 and a half", "loud"), and
+    which note each key of the computer plays.
+  - `parts.py`: parts (what someone recorded, or notes changed by hand):
+    making one from a recording, tidying its timing, changing its notes.
+  - `ui_midi.py`: the window's side of MIDI keyboards, Play notes,
+    recording and the Notes window. The window makes one `MidiUI` and
+    calls it from a few places (keys first, engine events, when the
+    track or the song changes). GTK is handed to it, so the modules
+    above load with no display.
   - `library.py`: the loop library of recorded loops (below), the
     person's own loops in Music, Sona Studio, My loops, finding loops,
     and the credits written next to an exported song.
@@ -43,9 +53,11 @@ Build and try it with:
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
-  prints goes to standard error. `main.cpp` is the song, playing and
-  rendering; `plugins.h` (included by it) is looking for plugins,
-  instruments, effects, their settings and their state.
+  prints goes to standard error. `main.cpp` is the song, playing,
+  rendering and the commands; `plugins.h` (which it includes) is looking
+  for plugins, instruments, effects, their settings and their state;
+  `midi.h` (which it includes too) is MIDI keyboards, playing a track
+  live and recording.
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.
@@ -149,6 +161,18 @@ is Tracktion's bypass. The built-in ones are Tracktion's reverb, delay,
 4-band equaliser, compressor, chorus, phaser and low-pass filter, under
 plain names (`sounds.BUILTIN_EFFECTS`).
 
+**With MIDI and recording** (`midi.h`, `ui_midi.py`). Live notes go into
+the track in front of its plugins, so they pass the `ProgramSender` and
+play the instrument the track was given, through its effects; they never
+carry a program change, and the one set stays. A recorded part takes the
+track's `sound` (not its instrument), so it lands on the same track and
+is played by whatever the track has. The recording clock is a plugin of
+the MIDI side on the master's plugin list, where the whole song's effects
+are too: `setEffects` only ever touches the effects it made itself. The
+track's menu (`ui_plugins.track_menu`) has both sides' actions. While Play
+notes is on, its letters win (`MidiUI.key_press` sees every key first):
+E plays a note and does not open Effects; O and P are not notes.
+
 **Looking for plugins.** LV2 plugins are described by text files and are
 read in the engine, all of them each time. VST3 plugins must be loaded to
 be asked what they are, which is done in a second process: the engine's
@@ -162,7 +186,11 @@ again until `scan` is given `fresh` (Shift+F5). VST3 plugins whose files are gon
 from every folder (after an update, on NixOS) leave the list. The window
 asks for a scan with F5 in the Sounds and Effects windows; the engine
 also looks once by itself when a song first needs a plugin and none is
-known. A plugin that is not there, or does not load, is said once when
+known. The list is kept between runs, so usually nothing is looked for at
+the start; but JUCE finds an LV2 plugin by its URI among the bundles it
+has read, and reads them only when looking, so before the first LV2
+plugin of a run is loaded the LV2 folders are read once (or no LV2 plugin
+outside the usual places, which is all of them on NixOS, would load). A plugin that is not there, or does not load, is said once when
 the song is sent (not at every change), the rest plays, and it is tried
 again after the next scan. A plugin that crashes while it plays still
 takes the engine with it: only looking at plugins is safe from that.
@@ -192,6 +220,72 @@ and the most it was over, once; it may say it again only after a volume,
 mute or solo changed. The first two answers after such a change are passed
 over: they still hold sound from before it. `render` reads the file it
 made and says how loud it got.
+
+## MIDI keyboards, playing notes, recording
+
+Keyboards. Tracktion's own search for MIDI devices stays off (it rebuilds
+its devices when the list changes, which stops a playing song). `MidiRig`
+in `midi.h` opens the keyboards itself with JUCE, which tells it when the
+list changes (on Linux through the ALSA sequencer's announcements), so a
+keyboard plugged in is found at once, nothing is polled, and the song
+goes on. The kernel's "Midi Through" is not taken for a keyboard. Nothing
+is ever sent to a MIDI output.
+
+Playing live. A message from a keyboard is handed from JUCE's MIDI thread
+to the main thread, with the moment it arrived, and given to the track
+that `live` named with `AudioTrack::injectLiveMidiMessage`; it sounds
+from the start of the next block of sound. Notes, pitch bend, aftertouch,
+the pedals and the modulation wheel are passed on, all on channel 1 (as
+the song's own notes are). Program changes, bank select (controllers 0
+and 32), volume and pan (7 and 10), data entry and "reset all controllers"
+are not passed on: which sound a track has and how loud it is are the
+song's business, and whoever makes a track's instrument sets its program.
+When the track changes, what was held on the one before is let go (note
+offs, and the pedal up if it was down), nothing more. Notes from the
+window (`note`) take the same way.
+
+Recording. The window asks for `record` with the beat to start from (a
+bar's first beat). The engine starts playing four and a half beats before
+it (before the start of the song, for bar 1: Tracktion allows that once a
+one-bar count-in is asked for) and sets Tracktion's click range, inside
+which the click sounds even when it is off, to the four beats of the
+count-in. While recording, each note is put where the song was heard when
+it arrived: the place being made at that moment, less the time sound
+takes to come out (`MidiRig::songBeatHeardAt`). For that the engine keeps
+a clock (`SongClock`): when the newest block of sound began, and where in
+the song it starts. Where it starts comes from `SongClockPlugin`, a plugin
+that changes nothing and sits on the master, so Tracktion hands it every
+block with its place in the song. When the block began comes from the
+stand-in sound device itself in the tests (exactly), and with a real
+sound card from the plugin: the time it is reached, less the share of
+the block's time that making it took so far (which Tracktion measures).
+`SONA_STUDIO_CLOCK=plugin` makes the stand-in device use that second way,
+so the test can measure it too. Played exactly on the clicks of the
+stand-in device, notes land within a millisecond of the beat, either way.
+
+How long sound takes to come out (`outputDelaySeconds`, also in the
+answer to `midi`): nothing for the stand-in device; for a real one what
+the device reports, one block more for ALSA (which plays a block after
+what it already holds), and the delay of plugins that need time. Through
+PipeWire the real delay is longer than ALSA reports, and nobody has
+measured it: `SONA_STUDIO_RECORD_SHIFT_MS` adds to it (notes land that
+much earlier), for trying on a real sound card.
+
+A note that begins up to a quarter of a beat before the place (someone
+coming in early on the first beat) begins at the place; notes played
+earlier, in the count-in, are left out. With the pedal down a note lasts
+until the pedal comes up. Only notes and how hard they were struck are
+kept: no pitch bend, no controllers.
+
+In the window (`ui_midi.py`): N turns Play notes on for the track (GDK
+reports a held key once, then only repeats of the press, so a key that is
+already down is passed over and its release ends the note); R records
+and Space or R ends it; while recording every other key but the piano's,
+C and F4 is swallowed; what comes back from `record_stop` goes through
+`parts.from_recording`, which places the part as pasting would (on the
+track if there is room, else another with the same sound, else a new
+one). The engine is told the track to play (`live`) whenever the track
+or the song changes.
 
 ## The loop library
 
@@ -271,6 +365,16 @@ songs open as before; an older Sona Studio skips recorded loops.
 Exporting a song with recorded loops also writes `NAME credits.txt`: the
 CC BY loops (title, creator, Freesound page, licence), then the CC0 ones
 with thanks.
+
+A part (something recorded, or notes changed by hand) is kept like one of
+the loops written as notes, with `"kind": "part"`: `"name"` ("Part 3"),
+`"sound"`, `"bars"`, and `"notes"`, each `{"pitch" (the real MIDI note),
+"beat" (from the part's start), "length", "velocity"}`. Its notes are not
+steps of the scale, so a part does not follow the song's key; its places
+are beats, so it follows the tempo. The version of the song file is still
+2: an older Sona Studio opens a part as a loop written as notes and plays
+it right (its drum loops already had real notes), it only has no keys to
+record or change one.
 
 ## Engine commands
 
@@ -357,7 +461,40 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   file that is already there (the old one stays, and it reports nothing),
   so the song is rendered to `.NAME.PID-N.part.wav` beside it, which then
   takes its place.
+- `live` `track` (a track's id, or null): the track that keyboards and
+  `note` play from now on. Keys still held on the track before are let
+  go. The answer has `instrument`: whether that track has one.
+- `note` `on` `pitch` `velocity`: a note from the window (the computer's
+  keys), as if played on a keyboard. With `ms` it is let go by itself
+  after that long (to hear one note). An error when there is no track to
+  play or it has no instrument. `notes_off`: lets go of everything held
+  live.
+- `midi`: looks for keyboards again and answers with `keyboards` (their
+  names), `track`, `recording` and `output_delay_ms`.
+- `midi_echo` `on`: the window is told each note a keyboard plays (to
+  say its name, or to add it to a list).
+- `record` `from` (a beat) `count_in` (beats, 4): records what is played
+  on the track `live` named, while the song plays along, after a count-in
+  that clicks whether the click is on or not. `record_stop`: stops, and
+  answers with `notes` (`[{"pitch", "beat" (from the start of the song),
+  "length", "velocity"}]`), `from` and `end`. `state` has `recording`.
+  `play`, `stop`, `audition` and `render` end a recording and throw its
+  notes away.
+- `midi_test`, only when `SONA_STUDIO_TEST_MIDI` is set (the tests):
+  `connect`/`disconnect` a keyboard that is not there, `message` ([status,
+  data, data], as if it had just arrived from a keyboard), and
+  `play_on_clicks` (a note) `count` `ms`: a player who plays that note at
+  the very moment each click is heard in the stand-in sound device.
 - `quit`.
+
+Besides answers the engine sends lines of its own, with `"event"`:
+`ready`; `midi_connected` and `midi_disconnected` (`name`, and
+`keyboards`: all that are connected now), once for each keyboard that is
+there when the engine starts and whenever one is plugged in or taken out;
+`note` (`on`, `pitch`, `velocity`) for each note a keyboard plays, while
+`midi_echo` is on; `midi_unused` (`reason`: "no track" or "no
+instrument"), once for a track, when a keyboard is played and there is
+nothing to play.
 
 With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
@@ -366,8 +503,12 @@ each command (engine) and each key (window) on standard error.
 
 Tracktion looks for new MIDI devices every few seconds and, when the list
 changes, rebuilds its devices, which stops a playing song; on PipeWire the
-list changes once just after starting. Sona Studio uses no MIDI devices
-yet, so the engine turns that looking off.
+list changes once just after starting. So the engine turns that looking
+off, and finds MIDI keyboards itself (above).
+
+The engine looks for the next command every 2 milliseconds (it was 10): a
+note from the computer's keys waits there. Each line is given the moment
+it arrived, which is when a `note` is taken to have been played.
 
 ## Tests
 
@@ -401,6 +542,28 @@ on the PATH two made-up VST3 plugins are built, one that aborts when it is
 loaded and one that never returns: a second engine must name both, go on
 playing a song meanwhile and answer within a second, and not try them
 again.
+
+The two together (`joined_tests`, in the MIDI tests' engine, which has
+looked for no plugins itself and uses the list the first engine kept): a
+part recorded on a track that was given a sound plays with that sound and
+through the track's effects; the computer's keys play it; on the General
+MIDI Synth a held key on the church organ holds and on the piano dies
+away, and after live notes the recorded part is still the organ; a key
+hits the snare of an AVL drum kit; and with the clock fed the way a real
+sound card feeds it, recording stays on the beats with two effects on the
+whole song, and after they were moved and taken away.
+MIDI (`midi_model_tests`, `midi_engine_tests`): in `--model`, the words
+for notes, chords, lengths, places and loudness, parts made from a
+recording, copy and paste, tidying, and changing notes. With the engine
+(a second one, started with `SONA_STUDIO_TEST_MIDI=1`): a made-up
+keyboard plugged in and taken out while a song plays, which must go on;
+live notes on a track, how soon they sound, and that it is that track
+which plays them; the pedal; a track with no instrument; a player who
+plays exactly on the clicks while recording, whose notes must be within
+3 ms of the beats (with both ways of feeding the clock); the count-in
+before the start of the song; and the recorded part played back and
+exported. No MIDI device is needed or used, and the check runs where
+there is no sound hardware at all.
 
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,

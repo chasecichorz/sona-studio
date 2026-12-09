@@ -20,9 +20,11 @@
     Commands (see the README for the full list and answers):
         hello, scan, instruments, plugins, song, audition, audition_stop,
         play, stop, click, state, render, measure, programs, params,
-        param, plugin_state, quit
+        param, plugin_state, quit,
+        midi, live, note, notes_off, midi_echo, record, record_stop
 
-    Instruments, effects and their settings are in plugins.h.
+    Instruments, effects and their settings are in plugins.h; MIDI
+    keyboards, playing live and recording in midi.h.
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
@@ -97,13 +99,15 @@ juce::var okReply()
     return Reply().set ("ok", true).toVar();
 }
 
+#include "midi.h"
+
 //==============================================================================
 // The lines that arrive on standard input, read on their own thread and
 // handled on the message thread, one at a time.
 struct InputQueue
 {
     std::mutex mutex;
-    std::deque<std::string> lines;
+    std::deque<std::pair<std::string, double>> lines;   // each with the moment it arrived
     std::atomic<bool> finished { false };
 
     void start()
@@ -115,21 +119,22 @@ struct InputQueue
             while (std::getline (std::cin, line))
             {
                 const std::lock_guard<std::mutex> lock (mutex);
-                lines.push_back (line);
+                lines.emplace_back (line, wallNow());
             }
 
             finished = true;
         }).detach();
     }
 
-    bool pop (std::string& line)
+    bool pop (std::string& line, double& arrived)
     {
         const std::lock_guard<std::mutex> lock (mutex);
 
         if (lines.empty())
             return false;
 
-        line = std::move (lines.front());
+        line = std::move (lines.front().first);
+        arrived = lines.front().second;
         lines.pop_front();
         return true;
     }
@@ -186,7 +191,11 @@ struct NullAudio
         {
             buffer.clear();
             midi.clear();
+            const double began = wallNow();
             hosted.processBlock (buffer, midi);
+
+            if (auto* t = tap.load())
+                t->blockDone (began, &buffer, blockSize, sampleRate);
 
             auto level = buffer.getMagnitude (0, blockSize);
 
@@ -203,6 +212,7 @@ struct NullAudio
     const double sampleRate = 44100.0;
     const int blockSize = 512;
     std::atomic<bool> running { true };
+    std::atomic<BlockTap*> tap { nullptr };     // told about every block (midi.h)
     std::atomic<float> peak { 0.0f };
     std::atomic<std::int64_t> samples { 0 };
     std::thread thread;
@@ -307,6 +317,22 @@ public:
         edit->clickTrackEmphasiseBars = true;
         edit->clickTrackGain = clickGain;
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
+
+        midi = std::make_unique<MidiRig> (engine, *edit, nullAudio != nullptr,
+            [this] (const juce::String& id) -> te::AudioTrack*
+            {
+                auto found = slots.find (id);
+                return found != slots.end() && ! found->second.audition ? found->second.track.get() : nullptr;
+            },
+            [this] (const juce::String& id)
+            {
+                auto found = slots.find (id);
+                return found != slots.end() && found->second.instrument != nullptr;
+            });
+
+        if (nullAudio != nullptr)
+            nullAudio->tap = midi.get();
+
         edit->getTransport().ensureContextAllocated();
     }
 
@@ -321,6 +347,7 @@ public:
         // The stand-in sound device stops asking for sound before the song
         // and its instruments go away.
         nullAudio.reset();
+        midi.reset();
         slots.clear();
         plugins.reset();
         edit.reset();
@@ -329,7 +356,7 @@ public:
             stretchFolder.deleteRecursively();
     }
 
-    juce::var handle (const juce::var& msg)
+    juce::var handle (const juce::var& msg, double arrived)
     {
         const auto cmd = msg["cmd"].toString();
 
@@ -356,6 +383,14 @@ public:
         if (cmd == "click")          return click (msg);
         if (cmd == "state")          return state();
         if (cmd == "render")         return render (msg);
+        if (cmd == "note")           return midi->note (msg, arrived);
+        if (cmd == "notes_off")      return midi->notesOff();
+        if (cmd == "live")           return midi->live (msg);
+        if (cmd == "midi")           return midi->midi (msg);
+        if (cmd == "midi_echo")      return midi->echo (msg);
+        if (cmd == "midi_test")      return midi->test (msg);
+        if (cmd == "record")         return record (msg);
+        if (cmd == "record_stop")    return recordStop();
 
         return fail ("Unknown command: " + cmd);
     }
@@ -373,6 +408,7 @@ private:
     std::unique_ptr<te::Edit> edit;
     std::unique_ptr<Plugins> plugins;       // plugins.h
     EffectChain songEffects;                // plugins.h: the effects of the whole song
+    std::unique_ptr<MidiRig> midi;      // MIDI keyboards, playing live, recording
 
     /* One track of the song, or one used to hear a loop on its own ("audition"
        tracks, one for each sound, kept so moving through loops is quick). */
@@ -1211,6 +1247,7 @@ private:
         }
 
         applyMutes();
+        midi->songChanged();
         auto reply = Reply().set ("ok", true).set ("tracks", (int) wanted.size()).set ("notes", notes);
 
         if (! problems.isEmpty())
@@ -1228,6 +1265,7 @@ private:
     {
         auto& transport = edit->getTransport();
         transport.stop (false, false);
+        giveUpRecording();
 
         // One track for each instrument, kept so moving through loops and
         // sounds is quick; the patch or program is given to the one there.
@@ -1328,6 +1366,7 @@ private:
     {
         auto& transport = edit->getTransport();
         transport.stop (false, false);
+        giveUpRecording();
         auditioning = {};
 
         for (auto& [id, slot] : slots)
@@ -1364,7 +1403,82 @@ private:
     juce::var stop()
     {
         edit->getTransport().stop (false, false);
+        giveUpRecording();
         return state();
+    }
+
+    //==============================================================================
+    /* Records what is played, on the track that "live" named, while the
+       song plays along: {"from": beat, "count_in": beats (4 if left out)}.
+       Playing starts "count_in" beats before "from" (before the start of
+       the song, for bar 1), with a click on each of those beats whether
+       the click is on or not; from "from" on the click is as "click" set
+       it. Notes are kept from "from" on (midi.h), until "record_stop". */
+    juce::var record (const juce::var& msg)
+    {
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+        giveUpRecording();
+        auditioning = {};
+
+        for (auto& [id, slot] : slots)
+            if (slot.audition)
+                clearSlot (slot);
+
+        applyMutes();
+        const double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
+        const double countIn = juce::jlimit (0.0, 4.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
+        transport.looping = false;
+        edit->clickTrackEnabled = clickWanted;
+        transport.ensureContextAllocated();
+
+        // Half a beat more than the count-in, as Tracktion's own count-in
+        // has: a click right at the place playing starts from is not
+        // always heard.
+        transport.setPosition (beatToTime (from - countIn - (countIn > 0 ? 0.5 : 0.0)));
+        takePeakDb();
+        midi->startRecording (from);
+        transport.play (false);
+
+        // Tracktion's click sounds inside this range even when it is off,
+        // and never before it. (Starting to play clears the range, so it
+        // is set afterwards.)
+        if (countIn > 0)
+            edit->setClickTrackRange ({ beatToTime (from - countIn - 0.25), beatToTime (from - 0.25) });
+
+        return state();
+    }
+
+    /* Ends the recording and stops the song. The answer has "notes":
+       [{"pitch", "beat" (from the start of the song), "length",
+       "velocity"}], "from" and "end" (the beat it was stopped at). */
+    juce::var recordStop()
+    {
+        if (! midi->isRecording())
+            return fail ("Nothing is being recorded.");
+
+        double end = 0;
+        const double from = midi->recordingFrom();
+        auto notes = midi->finishRecording (end);
+        edit->getTransport().stop (false, false);
+        edit->setClickTrackRange ({});
+
+        auto reply = state();
+        reply.getDynamicObject()->setProperty ("notes", notes);
+        reply.getDynamicObject()->setProperty ("from", from);
+        reply.getDynamicObject()->setProperty ("end", end);
+        return reply;
+    }
+
+    void giveUpRecording()
+    {
+        if (midi != nullptr && midi->isRecording())
+        {
+            double end = 0;
+            midi->finishRecording (end);
+        }
+
+        edit->setClickTrackRange ({});
     }
 
     /* {"on": true}: a click on each beat while the song plays, a higher
@@ -1394,6 +1508,7 @@ private:
                             .set ("bar", int (beats / 4.0) + 1)
                             .set ("seconds", pos.inSeconds())
                             .set ("click", clickWanted)
+                            .set ("recording", midi != nullptr && midi->isRecording())
                             .set ("peak_db", takePeakDb());
 
         if (auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
@@ -1535,6 +1650,7 @@ private:
 
         auto& transport = edit->getTransport();
         transport.stop (false, false);
+        giveUpRecording();
         auditioning = {};
         applyMutes();
 
@@ -1674,8 +1790,9 @@ int main (int argc, char* argv[])
     while (! quit)
     {
         std::string line;
+        double arrived = 0;
 
-        while (! quit && input.pop (line))
+        while (! quit && input.pop (line, arrived))
         {
             if (juce::String (line).trim().isEmpty())
                 continue;
@@ -1695,7 +1812,7 @@ int main (int argc, char* argv[])
             {
                 try
                 {
-                    reply = studio->handle (msg);
+                    reply = studio->handle (msg, arrived);
                 }
                 catch (const std::exception& e)
                 {
@@ -1712,16 +1829,18 @@ int main (int argc, char* argv[])
         if (input.finished && ! quit)
         {
             std::string rest;
+            double when = 0;
 
-            if (! input.pop (rest))
+            if (! input.pop (rest, when))
                 break;
 
             const std::lock_guard<std::mutex> lock (input.mutex);
-            input.lines.push_front (rest);
+            input.lines.emplace_front (rest, when);
             continue;
         }
 
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        // Not long: a note from the computer's keys waits here.
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (2);
         studio->tick();
     }
 
