@@ -72,8 +72,12 @@ Keys:
     Minus, Plus         tempo 5 slower or faster
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
-    Control+O, Control+N  open a song, start a new one
+    Control+O, Control+N  open a song (or a MIDI file, as a new song), start
+                        a new one
     Control+E           export the song as a sound file (WAV)
+    Control+Shift+O     import a MIDI file (.mid) into this song, from the
+                        bar of the playhead: a track for each of its tracks
+    Control+Shift+E     export the song's notes as a MIDI file
     F1                  these keys
     Control+Q           quit
 
@@ -207,6 +211,7 @@ def run_gui():
     from gi.repository import GLib, Gdk, Gtk
     from sonastudio import ui_plugins      # the Sounds, Settings and Effects windows
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
+    from sonastudio import ui_midifile     # MIDI files: import, open, export
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -353,7 +358,7 @@ def run_gui():
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
-            self.controls = ui_controls.ControlsUI(self)    # the knobs and buttons of a MIDI controller
+            self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.midi.window_left() and False)
@@ -1386,8 +1391,9 @@ def run_gui():
             os.makedirs(studio_folder(), exist_ok=True)
             dialog.set_current_folder(studio_folder())
             songs = Gtk.FileFilter()
-            songs.set_name("Sona Studio songs")
+            songs.set_name("Sona Studio songs and MIDI files")
             songs.add_pattern("*" + EXTENSION)
+            ui_midifile.add_patterns(songs)     # a MIDI file is opened as a new song
             dialog.add_filter(songs)
             answer = dialog.run()
             path = dialog.get_filename()
@@ -1397,6 +1403,9 @@ def run_gui():
             self.open_path(path)
 
         def open_path(self, path):
+            if ui_midifile.is_midi(path):
+                ui_midifile.open_as_song(self, path)    # a MIDI file, as a new song
+                return
             try:
                 song = Song.load(path)
             except ValueError as e:

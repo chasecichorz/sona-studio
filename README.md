@@ -56,6 +56,10 @@ Build and try it with:
     and their file, the words. No window.
   - `ui_controls.py`: L in the Settings window, the MIDI controls window,
     and what happens when a knob is turned or a button pressed (GTK).
+  - `midifile.py`: Standard MIDI Files (below): reading and writing them,
+    a file into a song, a song into a file. No window.
+  - `ui_midifile.py`: choosing a MIDI file to import or open, the
+    question about the tempo, and writing the export (GTK).
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
   with no window. It reads one JSON object per line on standard input and
   answers each with one JSON line on standard output. Everything else it
@@ -305,6 +309,64 @@ learning: play, stop, record and rewind come as `control_action` with
 
 Not there: knobs that send relative steps instead of a position, and
 recording a knob's moves over time.
+
+## MIDI files
+
+`midifile.py`, in Python and with no window, so the tests read files made
+by hand.
+
+**Reading** (`read`, `parse`). Formats 0, 1 and 2, running status, a
+note-on with no velocity as a note-off, times of any length, and the
+tempo, time signature, key, track name and instrument name events; other
+events are passed over, and a file inside a wrapper (RIFF) is found by its
+header. A track that stops early gives the notes it has; a file that is
+not one, or has no tracks, is `NotMidi`, whose words are said. `parse`
+gives what a song needs: for each MIDI track, or for each channel when a
+track holds several (a format 0 file always does), its notes with their
+places in beats (quarter notes: ticks divided by the file's division; a
+file that counts in parts of a second is taken at 120 beats a minute), its
+General MIDI program (the first one, from its own track, else from
+anywhere in the file), its volume (controller 7) and its name; the first
+tempo and how often the file goes to another; every time signature; the
+key. A note that is held by the pedal (controller 64) lasts until the
+pedal comes up, as when notes are recorded.
+
+**Into a song** (`into_song`; Control+Shift+O, and Control+O for a new
+song). Each part of the file gets a new track with one part on it
+(`parts.make`, named for the file), which begins with the bar of its
+first note and ends with the bar of its last, counted from the bar the
+playhead is in, so a track's line says "nothing here" until its
+instrument comes in. Channel 10 is a drum track with Sona Studio's drum
+kit; drums the kit has no sound for are played by the nearest it has
+(`DRUM_NEAREST`). Every other track has the one of Sona Studio's own
+sounds nearest to its program's family as its `sound`
+(`sound_for`), and, when the General MIDI Synth is on the computer (the
+window asks the engine), that synth with the file's program as its
+instrument, at one gain for all (`GM_GAIN_DB`, 0: measured the way the
+Sounds window measures, 25 of its instruments were in the middle as loud
+as the sounds they stand in for, and one gain keeps the balance the
+file's maker heard). The volumes the file gives its channels set the
+tracks apart: the loudest is normal volume, the others as much quieter.
+Tracks are named by the file, else for the instrument. The song takes
+the file's first tempo and its key when it was empty; when it has notes
+the window asks about the tempo. Everything is one thing to undo. At most
+32 tracks are taken, and what goes past bar 999 is cut off; both are
+said, as are a change of tempo in the file (all of it plays at the first)
+and a time signature other than 4/4 (bars are counted in fours).
+
+**Out of a song** (`from_song`; Control+Shift+E). A format 1 file at 480
+ticks to the beat: a first track with the song's name, 4/4, its key and
+its tempo, then one track for each track of the song that has notes and
+can be heard, with its name, a General MIDI program (the one it plays on
+the General MIDI Synth, else the nearest to its sound: `SOUND_PROGRAMS`),
+its volume as controller 7, and its notes as they sound
+(`track_notes`: loops in the song's key, each note cut off where its loop
+ends and moved by the track's octave). Drum tracks go on channel 10, the
+others get a channel each; a song with more than 15 of them shares
+channels, which is said. Tracks of recorded sound have no notes and are
+left out; so are tracks that are not heard (muted, or not solo), as in
+the sound file. A song exported and imported again has the same notes at
+the same places to within a tick (a 480th of a beat).
 
 ## Volume, the click, too loud
 
@@ -739,6 +801,23 @@ a note as it comes and no longer does when it was given a setting, which
 shows that a control with a job does not reach the instrument; a knob on
 another channel turns a setting of one of Tracktion's effects; buttons
 are told once for each press; MIDI Machine Control.
+
+MIDI files (`midifile_model_tests`, `midifile_engine_tests`): two files
+written by hand, byte for byte, are in the test (`MIDI_FORMAT_0`: one
+track with two channels, running status, note-ons with no velocity, a
+time of two bytes; `MIDI_FORMAT_1`: a track of tempo, 3/4 and key, a
+flute with the pedal, and a track with two channels). In `--model`: what
+is read from them, files that are damaged or not MIDI files, the import
+into an empty song and into one with notes, the names, the volumes, undo,
+a file that is too long, and a song written as a MIDI file and read back
+(109 notes, the bass an octave lower, a part with notes off the beat: the
+same notes at the same places). With the engine: the hand-made file's
+piano plays C 4 at the start (261.6 Hz) and E 4 on the second beat
+(329.6 Hz), its two bass drums are heard at 0.751 and 1.480 seconds (one
+of them is a drum the kit has not), the General MIDI Synth's electric
+piano is another sound than Sona Studio's own, and a song of Sona
+Studio's loops written as a MIDI file and read back renders the same (the
+beginnings of its sounds within 0.02 ms, the level within 0.01 dB).
 
 The loop library is tried on a tiny made-up dataset the test makes (with a
 CC BY-NC and a Sampling+ loop that must be left out): choosing tempo, key,

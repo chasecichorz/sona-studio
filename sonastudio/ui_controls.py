@@ -16,7 +16,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import controls, ui_plugins  # noqa: E402
+from . import controls, ui_midifile, ui_plugins  # noqa: E402
 
 # For the tests of the window only: with this set, F6 to F8 stand in for
 # the knobs and buttons of a MIDI controller that is not there (test_key).
@@ -36,8 +36,9 @@ effect: L on the setting, then move the knob."""
 
 
 class ControlsUI:
-    def __init__(self, win):
+    def __init__(self, win, folder):
         self.win = win
+        self.folder = folder            # gives the folder songs are kept in (Music, Sona Studio)
         self.program = controls.Program(controls.program_path())
         self.learning = None            # {"what", "done", "owner"} while a control is being learned
         self.once = False
@@ -76,12 +77,17 @@ class ControlsUI:
         win = self.win
         if TESTING and not ctrl and self.test_key(key, shift):
             return True
-        if not (ctrl and shift) or typing or win.midi.recording:
+        if not (ctrl and shift) or win.midi.recording:
             return False
         if lower == "m":
             self.open()
-            return True
-        return False
+        elif lower == "o":
+            ui_midifile.import_file(win, self.folder())     # a MIDI file into this song
+        elif lower == "e":
+            ui_midifile.export_song(win, self.folder())     # the song as a MIDI file
+        else:
+            return False
+        return True
 
     def test_key(self, key, shift):
         """Tests only: F7 turns knob 74 of a made-up controller up (with
