@@ -11,7 +11,9 @@
 # below. Surge XT (GPL 3) comes with it and plays the loops; the drum kit is
 # Sona Studio's own, worked out from numbers when this is built. ffmpeg makes
 # the loop library ready (FLAC, loudness) once it is downloaded, and measures
-# the person's own loops (sonastudio/library.py).
+# the person's own loops (sonastudio/library.py). pactl (from pulseaudio,
+# which talks to PipeWire) names the computer's sound inputs for "Check the
+# microphone" (sonastudio/recordings.py).
 #
 # More instruments and effects come with it, so that nobody has to go
 # looking for sounds before making music (the list "plugins" below, with
@@ -26,7 +28,8 @@
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
-, x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me }:
+, x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me
+, pulseaudio }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -131,7 +134,7 @@ stdenv.mkDerivation {
       --prefix SONA_STUDIO_PLUGIN_PATH : ${lib.concatStringsSep ":" plugins} \
       --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
-      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless ]}
+      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio ]}
   '';
 
   passthru = { inherit engine tracktion juce surge-xt ffmpeg-headless plugins; };

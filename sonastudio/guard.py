@@ -153,10 +153,12 @@ def _short(fact):
     return f"The plugin {plugin} {how}."
 
 
-def words(news, restarted, row=1, lost_recording=False, cannot=False):
+def words(news, restarted, row=1, lost_recording=False, cannot=False, recording_words=""):
     """What is said after the engine stopped by itself. news: what
     switch_off returned, once for each time since something was last said.
-    cannot: the engine was to be started again, and could not be."""
+    cannot: the engine was to be started again, and could not be.
+    lost_recording: notes were being recorded. recording_words: what
+    became of a recording from the microphone (ui_mic.py), said last."""
     if restarted and len(news) == 1:
         fact = news[0]
         kind, plugin, how = fact["kind"], fact["plugin"], fact.get("how", "crashed")
@@ -187,6 +189,8 @@ def words(news, restarted, row=1, lost_recording=False, cannot=False):
         said += "save it with Control+S, then close Sona Studio and open it again."
     if lost_recording:
         said += " What you were recording is lost."
+    if recording_words:
+        said += " " + recording_words
     return said
 
 
@@ -204,21 +208,26 @@ class Guard:
         self.started = None     # when the engine was last started again
         self.row = 0            # times in a row it stopped soon after being started
         self.news = []          # what happened and has not been said yet
-        self.lost = False       # a recording was lost
+        self.lost = False       # a recording of notes was lost
+        self.recording_words = []   # what became of a recording from the microphone
         self.restarting = False
         self.gave_up = False
         self.cannot = False     # it was to be started again, and could not be
         self.heard = set()      # plugins that crashed while being heard: the Sounds window leaves them alone
 
-    def gone(self, song, crash=None, lost_recording=False):
+    def gone(self, song, crash=None, lost_recording=False, recording_words=""):
         """The engine stopped by itself. crash: its "crashed" line, if it
-        sent one. True if the engine is to be started again."""
+        sent one. lost_recording: notes were being recorded, and are lost.
+        recording_words: what became of a recording from the microphone
+        that was going. True if the engine is to be started again."""
         now = self.clock()
         soon = self.started is not None and now - self.started < SOON
         self.row = self.row + 1 if soon else 1
         fact = switch_off(song, crash)
         self.news.append(fact)
         self.lost = self.lost or bool(lost_recording)
+        if recording_words:
+            self.recording_words.append(recording_words)
         # Started again, unless it stopped again within a short time and
         # nobody knows why, or for the third time in a row.
         self.gave_up = (soon and not fact["plugin"]) or self.row >= ROW
@@ -238,8 +247,9 @@ class Guard:
         """The words for what happened since the last time, once."""
         if not self.news:
             return ""
-        text = words(self.news, self.restarting, self.row, self.lost, self.cannot)
+        text = words(self.news, self.restarting, self.row, self.lost, self.cannot, " ".join(self.recording_words))
         self.news, self.lost, self.restarting, self.cannot = [], False, False, False
+        self.recording_words = []
         return text
 
 

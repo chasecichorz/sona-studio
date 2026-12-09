@@ -1299,6 +1299,11 @@ def track_menu(win, widget):
     item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
     menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
+    # The microphone (ui_mic.py): a group of its own, at the end, where Up
+    # from the first line of the menu reaches it at once.
+    menu.append(Gtk.SeparatorMenuItem())
+    item("Record from the microphone (Control+R)", win.mic.start_recording)
+    item("Check the microphone... (Control+Shift+R)", win.mic.open_check)
     menu.show_all()
     menu.attach_to_widget(widget, None)
     menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)

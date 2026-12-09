@@ -302,6 +302,16 @@ class ControlsUI:
         would. "play" and "stop" (controllers that send the standard
         messages have a button for each) only do that."""
         win = self.win
+        mic = getattr(win, "mic", None)
+        if mic is not None and (mic.recording or mic.starting):
+            # The microphone is recording (ui_mic.py): Record, Stop and
+            # Play/stop end that, the click still works, and nothing else
+            # happens (a recording of notes started now would end it).
+            if action == "click":
+                win.toggle_click()
+            elif action in ("record", "stop", "play_stop") and mic.recording:
+                mic.stop_recording()
+            return
         if action == "click":
             win.toggle_click()
         elif action == "start":

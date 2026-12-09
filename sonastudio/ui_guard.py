@@ -68,6 +68,8 @@ def gone(win):
     crash, win.crash = getattr(win, "crash", None), None
     win.engine_ok = False
     lost = bool(win.midi.recording)
+    mic_recording = win.mic.recording
+    win.mic.recording = win.mic.starting = False
     win.playing = win.auditioning = False
     win.stop_polling()
     win.midi.recording = False
@@ -78,8 +80,18 @@ def gone(win):
     ui_plugins.looked_first(win)    # (it was looking for plugins for a window, perhaps: that is over)
     again = win.guard.gone(win.song, crash, lost_recording=lost)
     fact = win.guard.news[-1]
-    if win.guard.changed_song():
+    # A recording from the microphone that was going: kept up to there if
+    # its sound file can be, else lost; either way said last, in the one
+    # sentence (ui_mic.py). After the plugin was switched off, so that
+    # Control+Z first takes out the take, the last thing said. This also
+    # ends a check of the microphone that was listening.
+    mic_words = win.mic.engine_gone(mic_recording)
+    if mic_words:
+        win.guard.recording_words.append(mic_words)
+    if win.guard.changed_song() or win.mic.rescued:
         win.refresh_tracks()
+        if win.mic.rescued:
+            win.select_track(win.track_index)
     else:
         win.update_status()
     for dialog in list(open_windows(win)):
@@ -101,6 +113,9 @@ def ready_again(win):
         return False
     if win.click:
         win.engine.send("click", on=True)
+    # (The microphone: the chosen input and "Hear yourself" are not kept by
+    # the engine; they go with each check and each recording
+    # (recordings.load_choice), so nothing about them is sent again here.)
     win.update_status()
     win.say(win.guard.said())
     return True

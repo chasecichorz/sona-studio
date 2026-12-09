@@ -504,6 +504,9 @@ public:
             playOnClicks (wallAtStart, *sound, numSamples, sampleRate);
     }
 
+    /* audioin.h: recording from a microphone reads the same clock. */
+    const SongClock& songClock() const      { return clock; }
+
     /* How long after a block is begun its sound is heard, as recording
        counts it. */
     double outputDelaySeconds() const
