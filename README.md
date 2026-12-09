@@ -868,7 +868,12 @@ With `SONA_STUDIO_AUDIO=null` the engine uses no sound card: a stand-in
 device runs in real time and throws the sound away, and `state` tells how
 loud it was (`null_peak`, and each side on its own: `null_left` and
 `null_right`). The tests use it. `SONA_STUDIO_DEBUG=1` prints
-each command (engine) and each key (window) on standard error.
+each command (engine) on standard error. The window prints on standard
+output (where the engine writes nothing, so the lines of the two never
+run into each other): each key that reaches it (`key NAME ...`, with
+`lag`: the milliseconds from the key going down to the window having it,
+and `at`: the time of day in seconds) and each thing it has the screen
+reader say (`say WORDS`).
 
 Tracktion looks for new MIDI devices every few seconds and, when the list
 changes, rebuilds its devices, which stops a playing song; on PipeWire the
@@ -1002,6 +1007,27 @@ loops, missing ones and credits (all in `--model`); and with the engine,
 making the library with ffmpeg, a 2-bar loop at 90 lasting 2 bars in a
 song at 120 with every beat within a few milliseconds, a loop in A minor
 sounding in C in a C minor song, and loudness.
+
+The keys, with the screen reader running (`checks/studio-keys-test.py`,
+the flake output `sona-studio-keys-test`; several minutes, not run by
+GitHub): a whole Sona in a virtual machine nobody sees, Linda running,
+and every key typed on the machine's own keyboard, so that it goes the
+way a person's key goes, through Linda first. Sona Studio runs with
+`SONA_STUDIO_DEBUG=1` and `SONA_STUDIO_AUDIO=null`; for each key the test
+looks in Sona Studio's own log for the key (it arrived) and for what was
+said (it did what it is for), and in Linda's log for Linda speaking it.
+The tests of the window on a private display read it with no screen
+reader running, and so cannot see a key the screen reader keeps: Linda
+searches a GTK 3 list box by first letter and takes every letter typed
+on its rows, which is why the lists here have the plain role "list"
+(`sonastudio/a11y.py`). The test also runs Sona Studio as it was before
+that, where the letters must be lost, and measures how long a key takes
+with and without Linda. Run it before a release and after any change to
+keys or lists:
+
+    nix build -L .#sona-studio-keys-test
+
+A new key in a list belongs in that test.
 
 ## Licences
 
