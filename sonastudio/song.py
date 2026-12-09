@@ -238,7 +238,7 @@ class Song:
         of recorded loops. Where that track already has a loop, the paste
         goes on after it, so pasting again and again carries the track on.
         A loop the track can't play goes on a track with the loop's own
-        sound and room there, or on a new track, and the words say why;
+        sound and room there, or on a new track, and the words end with why;
         with new_track it always goes on a new track with its own sound.
         Returns (index of the track it went on, words to say)."""
         times = max(1, min(64, int(times)))
@@ -291,12 +291,11 @@ class Song:
             item = {"start": beat + n * length, "loop": copy.deepcopy(loop)}
             track["items"].append(item)
         track["items"].sort(key=lambda i: i["start"])
-        if why:
-            # "A drum loop can't go on Electric piano: it has no drums.
-            # It went on Drum kit, a new track, bars 5 to 8."
-            how_often = "" if times == 1 else f" {times} times"
-            return index, f"{why} It went on {track['name']}{note}{how_often}, {where}."
-        return index, f"Pasted {what} on {track['name']}{note}, {where}."
+        # Where it went comes first, always in the same words; then why,
+        # when it is not the track the person was on: "Pasted Basic beat
+        # on Drum kit, a new track, bars 5 to 8. A drum loop can't go on
+        # Electric piano: it has no drums."
+        return index, f"Pasted {what} on {track['name']}{note}, {where}.{' ' + why if why else ''}"
 
     @staticmethod
     def takes(track, loop):

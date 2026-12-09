@@ -244,6 +244,59 @@ def _make_room(song, at, beats):
     return split, moved
 
 
+def _joined(items):
+    """After bars were taken out: two pieces of one recorded loop that
+    now lie one after the other, the second going on in the sound exactly
+    where the first stops, are one piece again (and the whole loop, when
+    nothing of it is missing). Pieces of loops written as notes are left
+    as they are: they play the same either way."""
+    out = []
+    for item in items:
+        last = out[-1] if out else None
+        one = _one_piece(last, item) if last is not None else None
+        if one is not None:
+            out[-1] = one
+        else:
+            out.append(item)
+    return out
+
+
+def _one_piece(first, second):
+    a, b = first["loop"], second["loop"]
+    ca, cb = a.get("cut"), b.get("cut")
+    if not (is_audio(a) and is_audio(b) and isinstance(ca, dict) and isinstance(cb, dict)):
+        return None
+    if abs(first["start"] + loop_beats(a) - second["start"]) > EPS:
+        return None
+    same = all(a.get(k) == b.get(k) for k in ("id", "file", "source", "name", "sound", "stretch"))
+    if not same or ("round" in ca) != ("round" in cb):
+        return None
+    loop = copy.deepcopy(a)
+    cut = dict(ca)
+    if "round" in ca:
+        if ca["round"] != cb["round"] or abs(float(ca.get("from", 0)) + loop_beats(a) - float(cb.get("from", 0))) > EPS:
+            return None
+        loop["beats"] = _whole(loop_beats(a) + loop_beats(b))
+        whole = float(cut.get("from", 0)) < EPS and abs(loop["beats"] - float(cut["round"])) < EPS
+    else:
+        if not ca.get("end") or abs(float(ca.get("from_seconds", 0)) + float(a.get("seconds") or 0)
+                                    - float(cb.get("from_seconds", 0))) > 0.0005:
+            return None
+        loop["beats"] = _whole(loop_beats(a) + loop_beats(b))
+        loop["seconds"] = round(float(a.get("seconds") or 0) + float(b.get("seconds") or 0), 6)
+        cut.pop("end", None)
+        if cb.get("end"):
+            cut["end"] = True
+        whole = float(cut.get("from_seconds", 0)) < 0.0005 and not cut.get("end")
+    if whole:
+        loop.pop("cut", None)
+    else:
+        loop["cut"] = cut
+    if "bars" in loop:
+        loop["bars"] = loop["beats"] / BEATS_PER_BAR
+    return {"start": first["start"], "loop": loop}
+
+
 def _loops_words(count, partly, tracks):
     """'6 loops on 2 tracks'; 'or parts of loops' when some were only
     partly inside."""
@@ -335,7 +388,7 @@ def delete(song, beat, bars):
                     items.append({"start": _whole(a), "loop": rest})
                     after = True
                 partly += 1 if (first is not None or rest is not None) else 0
-        track["items"] = sorted(items, key=lambda i: i["start"])
+        track["items"] = _joined(sorted(items, key=lambda i: i["start"]))
         tracks_hit += 1 if hit else 0
     names = _delete_sections(song, a, b, end)
     _note_moved(song, "delete", a, shift)
@@ -400,8 +453,11 @@ def copy_bars(song, beat, bars):
         if items:
             loops_n += len(items)
             partly += cut_n
-            tracks.append({"id": track["id"], "name": track["name"], "sound": track["sound"],
-                           "instrument": copy.deepcopy(track.get("instrument")), "items": items})
+            # (What the track is like goes along: if it is gone when the
+            # bars are pasted, it is made again as it was.)
+            tracks.append({"id": track["id"], "name": track["name"], "sound": track["sound"], "items": items,
+                           "settings": {k: copy.deepcopy(v) for k, v in track.items()
+                                        if k not in ("id", "name", "sound", "items", "mute", "solo")}})
     sections = [{"beat": s["beat"] - a, "name": s["name"]} for s in song.sections if a - EPS <= s["beat"] < b - EPS]
     if not tracks:
         return None, f"{which[0].upper() + which[1:]} {'is' if bars == 1 else 'are'} empty, so nothing was copied."
@@ -436,8 +492,13 @@ def paste_bars(song, clip, beat):
     for source in clip["tracks"]:
         track = next((t for t in song.tracks if t["id"] == source["id"]), None)
         if track is None:
+            # As it was when the bars were copied: its sound, its volume,
+            # its place between left and right, its effects.
             track = song.new_track(source["sound"])
-            track["instrument"] = copy.deepcopy(source.get("instrument"))
+            track.update(copy.deepcopy(source.get("settings") or {}))
+            for effect in track.get("effects") or []:
+                effect["uid"] = f"e{song.next_effect}"
+                song.next_effect += 1
             names = {t["name"] for t in song.tracks if t is not track}
             name, n = source["name"], 2
             while name in names:
