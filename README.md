@@ -82,6 +82,17 @@ Build and try it with:
     level, where takes go, a take as an item of the song.
   - `ui_mic.py`: the window's side of it: Control+R, Control+Shift+R and
     the "Check the microphone" window.
+  - `clips.py`: the clip at the playhead: the next and previous one,
+    moving it, splitting it, and a clip of sound's own volume, normalizing
+    and fades (kept in its loop as "clip": {"db", "fade_in", "fade_out"},
+    fades in beats). No window.
+  - `levels.py`: how loud the song or a track is, in words. No window.
+  - `templates.py`: a song's tracks kept as a template, and a new song
+    from one. No window.
+  - `ui_edit.py`: the window's side of those three: Page Down and Up,
+    Shift and the arrows, Control+K, Shift+Enter (the clip's menu),
+    Shift+Space, Control+L, and the Song menu's lines for how loud,
+    exporting the marked bars or each track, and templates.
 - `windows-plugins.nix` is the optional program "Windows plugins for Sona
   Studio" (yabridge and the Wine it needs).
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
@@ -95,7 +106,9 @@ Build and try it with:
   and the Auto pan effect; `controls.h` is the knobs and buttons of a
   MIDI controller that were given a job; `audioin.h` is recording from a
   microphone; `guard.h` is what makes a plugin that crashes say its
-  name.
+  name; `levels.h` measures a sound file: its loudest sample and where it
+  is, and its loudness in LUFS (ITU-R BS.1770), for "render" with
+  "measure" and for "file_peak".
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.

@@ -132,6 +132,7 @@ def piece(loop, a, b, tempo):
             new["seconds"] = round(last - first, 6)
         new["cut"] = cut
         new["beats"] = _whole(length)
+        _keep_fades(new, a > EPS, b <= total - EPS)
         if "bars" in new:
             new["bars"] = length / BEATS_PER_BAR
         return new
@@ -151,6 +152,21 @@ def piece(loop, a, b, tempo):
         new["bars"] = max(1, math.ceil(bars - EPS))
         new["beats"] = _whole(length)
     return new
+
+
+def _keep_fades(loop, cut_before, cut_after):
+    """A piece keeps the fades the person gave the clip (clips.py) only at
+    the ends that were the clip's own: the fade in stays with the first
+    piece, the fade out with the last."""
+    own = loop.get("clip")
+    if not isinstance(own, dict):
+        return
+    if cut_before:
+        own.pop("fade_in", None)
+    if cut_after:
+        own.pop("fade_out", None)
+    if not own:
+        loop.pop("clip", None)
 
 
 def engine_clip(clip, item, tempo):

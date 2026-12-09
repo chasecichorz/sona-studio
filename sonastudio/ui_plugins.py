@@ -1301,6 +1301,8 @@ def track_menu(win, widget):
     item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
     menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
+    if has:
+        win.edit.add_to_track_menu(menu)            # the clip at the playhead (ui_edit.py)
     # The microphone (ui_mic.py): a group of its own, near the end, just
     # before the whole song's menu (F10), the last line.
     menu.append(Gtk.SeparatorMenuItem())

@@ -294,7 +294,11 @@ the one the track started with:</p>
 <!-- ================================================================ -->
 <h2 id="listening">5. Playing and listening</h2>
 <ul>
-  <li><kbd>Space</kbd> plays from the playhead, and stops.</li>
+  <li><kbd>Space</kbd> plays from the playhead, and stops. The playhead
+  goes back to where playing began.</li>
+  <li><kbd>Shift+Space</kbd>, while the song plays, stops it and leaves
+  the playhead where it stopped, on that beat: "Stopped. The playhead is
+  at bar 9 beat 3". Use it to find a place by ear, and work there.</li>
   <li><kbd>M</kbd> mutes the track you are on. <kbd>S</kbd> plays it
   alone (solo). Press again to undo.</li>
   <li><kbd>C</kbd> turns a click on each beat on and off, with a higher
@@ -366,6 +370,26 @@ the whole song, every track at once, at the bar the playhead is in.
   deleted. All of it is undone with <kbd>Control+Z</kbd>.</li>
 </ul>
 
+<h3 id="clips">Clips: going from one to the next, moving and splitting</h3>
+<p>A clip is one thing on a track: a loop, a part you played, or a
+recording. These keys work on the track you are on in Song, at the
+playhead. <kbd>Shift+Enter</kbd> opens the clip's own menu, which has all
+of them; the track's menu has it too, as its line "The clip here".</p>
+<ul>
+  <li><kbd>Page Down</kbd> and <kbd>Page Up</kbd> go to the next and the
+  previous clip on the track, and say its name, its bar and which of how
+  many it is: "Pop bass, bar 9, clip 3 of 5".</li>
+  <li><kbd>Shift+Left</kbd> and <kbd>Shift+Right</kbd> move the clip a
+  beat earlier or later; <kbd>Control+Shift+Left</kbd> and
+  <kbd>Control+Shift+Right</kbd> a bar. The playhead goes with it. A clip
+  never goes over another one or before the start: Sona Studio says what
+  is in the way.</li>
+  <li><kbd>Control+K</kbd> splits the clip in two at the playhead. Both
+  halves are clips of their own. <kbd>Delete</kbd> then takes away the
+  half at the playhead: that is how you trim the start or the end of a
+  recording, or take a part out of a loop.</li>
+</ul>
+
 <!-- ================================================================ -->
 <h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
 
@@ -387,6 +411,40 @@ so once while it plays, with the bar and by about how much, for example
 that much with <kbd>Control+Shift+Down</kbd>, or one track with
 <kbd>Control+Down</kbd>. It speaks again only if it is still too loud
 after you changed something. Exporting checks the sound file too.</p>
+
+<h3 id="how-loud">How loud is it?</h3>
+<p>Sighted people watch meters. In Sona Studio you ask:</p>
+<ul>
+  <li><kbd>Control+L</kbd> measures the whole song, as you hear it (muted
+  tracks are left out), in a moment and without playing it aloud. It says
+  where the loudest moment is and how far below the top that is (at the
+  top the sound distorts), and the song's loudness in LUFS, the measure
+  streaming services use: "The whole song: loudest at bar 17 beat 2, 1.5
+  decibels below the top. Loudness minus 11 LUFS: streaming services play
+  songs at about minus 14, so they would turn it down by 3 decibels."</li>
+  <li><kbd>Control+Shift+L</kbd> measures the track you are on, alone.
+  Use it to compare tracks, or to find which one is too loud.</li>
+</ul>
+<p>Both are in the Song menu (<kbd>F10</kbd>) too.</p>
+
+<h3 id="clip-volume">A recording's own volume, normalizing and fades</h3>
+<p>A clip of recorded sound (a microphone recording, a recorded loop, one
+of My loops) can have a volume of its own, apart from its track's, and
+can fade in and out. In Song, at the clip, press <kbd>Shift+Enter</kbd>
+for its menu:</p>
+<ul>
+  <li>Its own volume louder, quieter: a decibel each time.</li>
+  <li>Normalize: its loudest moment is made a decibel below the top. Good
+  for a recording that came out too quiet.</li>
+  <li>Fade in, Fade out: each opens a short list: none, over a sixteenth
+  note, 1 or 2 beats, 1, 2 or 4 bars. A fade out at the end of the last
+  recording is a gentle ending.</li>
+  <li>As it came: its own volume and fades are taken away.</li>
+</ul>
+<p>Each is undone with <kbd>Control+Z</kbd>, saved with the song, and
+goes with the clip when you copy and paste it. <kbd>I</kbd> on the clip
+says them. A loop of notes has none of these: its track's volume and its
+notes (<kbd>F2</kbd>) change how it sounds.</p>
 
 <h3 id="pan">Left and right (pan)</h3>
 <ul>
@@ -775,6 +833,14 @@ so are muted tracks. Sona Studio says which.</p>
   <li><kbd>Control+N</kbd> starts a new song.</li>
   <li><kbd>Control+E</kbd> exports the whole song as a sound file (WAV),
   to share or to play anywhere.</li>
+  <li>In the Song menu (<kbd>F10</kbd>): Export the marked bars, the bars
+  marked with <kbd>[</kbd> and <kbd>]</kbd>, as a sound file of their
+  own ("SONG, bars 9 to 16.wav").</li>
+  <li>In the Song menu: Export each track as a sound file of its own.
+  They go in a folder "SONG tracks", numbered, each as long as the song,
+  so that they line up when someone mixes them in another program. Muted
+  tracks are left out. Each has the song's own effects and volume on
+  it.</li>
   <li><kbd>Control+Q</kbd> quits. Sona Studio asks first if there are
   changes not saved.</li>
 </ul>
@@ -786,7 +852,18 @@ so are muted tracks. Sona Studio says which.</p>
   <li>Music, Sona Studio, My loops: your own loops.</li>
   <li>Music, Sona Studio, Recordings: microphone recordings, a folder for
   each song.</li>
+  <li>Music, Sona Studio, Templates: your templates.</li>
 </ul>
+
+<h3 id="templates">Templates: starting a song with your own tracks</h3>
+<p>If you start most songs with the same tracks (your drum kit, your
+bass sound, your effects), keep them as a template. In the Song menu
+(<kbd>F10</kbd>), Save as a template asks for a name, and keeps the
+tracks with their sounds, settings, effects, volume, pan and octave, and
+the tempo and key, with nothing on them. Then, in the Song menu, New song
+from a template lists your templates: Enter on one starts a new song
+from it. Templates are in Music, Sona Studio, Templates; they are song
+files, so Control+O can open one too.</p>
 
 <h3 id="credits">Credits</h3>
 <p>Some recorded loops ask to be credited (CC BY). When you export a song
@@ -848,6 +925,8 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Tab</kbd>, <kbd>Shift+Tab</kbd>: the next or the previous part
   of the window</li>
   <li><kbd>Space</kbd>: play from the playhead, or stop</li>
+  <li><kbd>Shift+Space</kbd>: while playing, stop and leave the playhead
+  there</li>
   <li><kbd>Escape</kbd>: stop what plays</li>
   <li><kbd>Control+V</kbd>: paste the copied loop at the playhead</li>
   <li><kbd>Control+Shift+V</kbd>: paste it a number of times</li>
@@ -863,6 +942,9 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   whole song louder or quieter</li>
   <li><kbd>F4</kbd>: say notes as they are played, on or off</li>
   <li><kbd>F10</kbd>: the Song menu</li>
+  <li><kbd>Control+L</kbd>: how loud the whole song is</li>
+  <li><kbd>Control+Shift+L</kbd>: how loud the track you are on is,
+  alone</li>
   <li><kbd>Control+M</kbd>: which MIDI keyboards are connected</li>
   <li><kbd>Control+Shift+M</kbd>: MIDI controls</li>
   <li><kbd>Control+Shift+R</kbd>: check the microphone</li>
@@ -901,7 +983,19 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Home</kbd>, <kbd>End</kbd>: the start, the end</li>
   <li><kbd>H</kbd>, <kbd>Shift+H</kbd>: the next section, the one
   before</li>
+  <li><kbd>Page Down</kbd>, <kbd>Page Up</kbd>: the next clip on this
+  track, the one before</li>
   <li><kbd>I</kbd>: about the loop at the playhead</li>
+</ul>
+<p>The clip at the playhead:</p>
+<ul>
+  <li><kbd>Shift+Enter</kbd>: the clip's menu (its own volume, normalize
+  and fades, for recordings and recorded loops)</li>
+  <li><kbd>Shift+Left</kbd>, <kbd>Shift+Right</kbd>: a beat earlier,
+  later</li>
+  <li><kbd>Control+Shift+Left</kbd>, <kbd>Control+Shift+Right</kbd>: a
+  bar earlier, later</li>
+  <li><kbd>Control+K</kbd>: split it in two here</li>
 </ul>
 <p>The track you are on:</p>
 <ul>
@@ -973,6 +1067,21 @@ In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
   drums, the bass, the piano.</li>
   <li><strong>Part</strong>: notes you recorded, imported or changed,
   sitting on a track like a loop.</li>
+  <li><strong>Clip</strong>: one thing on a track: a loop, a part or a
+  recording, from where it starts to where it ends.</li>
+  <li><strong>Split</strong>: cutting a clip in two where you are, so
+  that each half can be moved or taken away.</li>
+  <li><strong>Fade in, fade out</strong>: a sound that comes in from
+  silence, or goes out to silence, over a while.</li>
+  <li><strong>Normalize</strong>: making a recording as loud as it can
+  be without distorting: its loudest moment just below the top.</li>
+  <li><strong>LUFS</strong>: how loud a whole song sounds to the ear, as
+  streaming services measure it. Minus 14 is about what they play songs
+  at; minus 8 is very loud, minus 20 quiet.</li>
+  <li><strong>Template</strong>: a song with tracks and sounds but
+  nothing on them yet, to start new songs from.</li>
+  <li><strong>Stems</strong>: each track of a song as a sound file of its
+  own, for mixing elsewhere.</li>
   <li><strong>Playhead</strong>: the place in the song you are at.</li>
   <li><strong>Section</strong>: a named stretch of the song, such as
   intro, verse or chorus.</li>
