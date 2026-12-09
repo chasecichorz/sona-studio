@@ -20,9 +20,9 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from . import ui_plugins, windows  # noqa: E402
 
-KEYS = """Windows plugins: instruments and effects made for Windows (VST3).
+KEYS = """Windows plugins: instruments and effects made for Windows (VST3 or VST2).
 Up, Down      the Windows plugins there are
-A, Insert     add one: with its installer (.exe or .msi), from a zip file, or from a folder
+A, Insert     add one: with its installer (.exe or .msi), from a zip file, a .dll, or a folder
 Delete        remove the one that is chosen
 F5            make them ready again and look for them
 Escape        close"""
@@ -30,7 +30,7 @@ Escape        close"""
 AGAIN = 77      # the answer of the window when it is to be opened anew (the program was installed meanwhile)
 
 SOURCES = [
-    ("file", "An installer (.exe or .msi), or a zip file with the plugin in it"),
+    ("file", "An installer (.exe or .msi), a zip file with the plugin in it, or a VST2 plugin (.dll)"),
     ("window", "An installer, going through its own window (when the first way found nothing)"),
     ("folder", "A folder with the plugin in it"),
 ]
@@ -177,7 +177,7 @@ class WindowsDialog(ui_plugins.Window):
         name = os.path.basename(path.rstrip("/"))
         lower = name.lower()
         first_time = not os.path.isfile(os.path.join(self.tools.prefix, "system.reg"))
-        if how == "folder" or lower.endswith((".zip", ".vst3")):
+        if how == "folder" or lower.endswith((".zip", ".vst3", ".dll")):
             if how == "window":
                 self.say("That is not an installer. Choose a file whose name ends in .exe or .msi.")
                 return
@@ -198,7 +198,7 @@ class WindowsDialog(ui_plugins.Window):
             return
         if not lower.endswith((".exe", ".msi")):
             self.say(f"{name} is not something Sona Studio can add: it takes an installer (.exe or .msi), a zip "
-                     "file, or a folder with a .vst3 in it.")
+                     "file, a VST2 plugin (.dll), or a folder with a .vst3 or a VST2 .dll in it.")
             return
         kind = windows.installer_kind(path)
         quiet = how == "file" and windows.can_be_quiet(kind)
@@ -229,8 +229,8 @@ class WindowsDialog(ui_plugins.Window):
             dialog.set_current_folder(downloads)
         if not folder:
             wanted = Gtk.FileFilter()
-            wanted.set_name("Installers, zip files and VST3 plugins")
-            for pattern in ("*.exe", "*.msi", "*.zip", "*.vst3", "*.EXE", "*.MSI", "*.ZIP", "*.VST3"):
+            wanted.set_name("Installers, zip files, VST3 plugins and VST2 plugins")
+            for pattern in ("*.exe", "*.msi", "*.zip", "*.vst3", "*.dll", "*.EXE", "*.MSI", "*.ZIP", "*.VST3", "*.DLL"):
                 wanted.add_pattern(pattern)
             dialog.add_filter(wanted)
         answer = dialog.run()

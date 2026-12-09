@@ -3,7 +3,9 @@
 # of JSON at a time on its standard input and output.
 #
 # JUCE_DIR and TRACKTION_DIR are the two source trees; package.nix pins
-# both by commit.
+# both by commit. FST_DIR is FST, the free VST2 header (package.nix says
+# why): JUCE wants it as <pluginterfaces/vst2.x/aeffect.h>, so a folder of
+# that shape is made here.
 
 cmake_minimum_required(VERSION 3.22)
 project(sona-studio-engine VERSION 0.1)
@@ -25,8 +27,27 @@ juce_add_console_app(sona-studio-engine
 
 target_sources(sona-studio-engine PRIVATE main.cpp)
 
+set(VST2_HEADERS ${CMAKE_CURRENT_BINARY_DIR}/vst2-headers)
+file(MAKE_DIRECTORY ${VST2_HEADERS}/pluginterfaces/vst2.x)
+foreach(header aeffect.h aeffectx.h)
+    configure_file(${FST_DIR}/fst/${header} ${VST2_HEADERS}/pluginterfaces/vst2.x/${header} COPYONLY)
+endforeach()
+# One change to fst.h. FST leaves the size of a speaker arrangement's list
+# of speakers open ("speakers[]"); JUCE counts on room for eight in it, as
+# hosts give it, and asks for less memory than it then writes: every VST2
+# plugin was a crash in the scan. With eight, the sizes are as JUCE thinks.
+file(READ ${FST_DIR}/fst/fst.h FST_TEXT)
+string(FIND "${FST_TEXT}" "t_fstSpeakerProperties speakers[];" FST_AT)
+if(FST_AT EQUAL -1)
+    message(FATAL_ERROR "fst.h has changed: look again at its speaker arrangement (CMakeLists.txt)")
+endif()
+string(REPLACE "t_fstSpeakerProperties speakers[];" "t_fstSpeakerProperties speakers[8];" FST_TEXT "${FST_TEXT}")
+file(WRITE ${VST2_HEADERS}/pluginterfaces/vst2.x/fst.h "${FST_TEXT}")
+target_include_directories(sona-studio-engine PRIVATE ${VST2_HEADERS})
+
 target_compile_definitions(sona-studio-engine PRIVATE
     JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_VST=1
     JUCE_PLUGINHOST_LV2=1
     JUCE_PLUGINHOST_LADSPA=0
     JUCE_PLUGINHOST_AU=0

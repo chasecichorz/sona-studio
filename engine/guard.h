@@ -8,7 +8,7 @@
     which plugin it was, so that the window can start the engine again,
     switch that plugin off in the song and say so (sonastudio/guard.py).
 
-    How it is known. Every VST3 and LV2 plugin is a GuardedPlugin:
+    How it is known. Every VST3, VST2 and LV2 plugin is a GuardedPlugin:
     Tracktion's ExternalPlugin, with a note of who it is (its name, the
     track it is on, which effect it is). Whenever the engine hands the
     plugin something to do (a block of sound to make, while playing or
@@ -382,7 +382,9 @@ namespace guard
 }
 
 //==============================================================================
-/* A VST3 or LV2 plugin, with its note. Tracktion makes its own
+inline juce::String plainName (const juce::PluginDescription& d);      // plugins.h
+
+/* A VST3, VST2 or LV2 plugin, with its note. Tracktion makes its own
    ExternalPlugin for the type "vst"; this one is made under a type of its
    own (Plugins registers it), from the same description. */
 class GuardedPlugin  : public te::ExternalPlugin
@@ -407,6 +409,9 @@ public:
     }
 
     juce::String getPluginType() override   { return xmlTypeName; }
+
+    /* A VST2 plugin by its own name, not its file's (plugins.h). */
+    juce::String getName() const override   { return plainName (desc); }
 
     void applyToBuffer (const te::PluginRenderContext& context) override
     {
