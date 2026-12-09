@@ -1,0 +1,606 @@
+"""Bars and sections: room for a new part in the middle of a song, bars
+taken out, bars of the whole song copied and pasted, and names for the
+parts of a song ("Verse", "Chorus"). No window here, so the tests try it
+all. Every function that changes the song returns the words to say, and
+every change can be undone.
+
+Places are beats from the start of the song (song.py); all of this works
+in whole bars, from the first beat of the bar the playhead is in.
+
+Insert bars. Everything from that bar on moves later, on every track, and
+the song carries on as before, only later. A loop that began before the
+bar and runs across it is cut in two there: what was heard before the bar
+stays, what was heard from the bar on moves with the rest. Nothing is lost
+and nothing is heard twice.
+
+Delete bars. The bars are taken out on every track and what came after
+moves earlier to close the gap. A loop that is only partly inside loses
+that part.
+
+Copy bars and Paste bars. So many bars of every track are kept; pasting
+makes room at the playhead (as Insert bars does) and puts them there, each
+on the track it came from.
+
+A piece of a loop (piece()) is a loop of its own, so everything that
+handles loops handles it: it can be copied, pasted and deleted, and an
+older Sona Studio plays it. A piece of a loop written as notes has the
+notes that begin in it; one that is not a whole number of bars has
+"beats" besides "bars". A piece of a recorded loop keeps its file and has
+"cut", which says where in the sound it begins:
+
+    {"round": 8, "from": 4}         a loop that follows the tempo: it is 8
+                                    beats once round, and this piece
+                                    begins 4 beats in
+    {"from_seconds": 1.5, "end": true}
+                                    a sound played as it is: this piece
+                                    begins 1.5 seconds in, and ("end") is
+                                    cut off where its "seconds" are over
+
+Sections. song.sections is a list of {"beat", "name"}, in order: each
+names the bar it is at, and its section runs to the next one (or to the
+end of the song). They are kept in the song file as {"bar", "name"}, only
+when there are any. They move with inserted and deleted bars.
+
+What moved. The window keeps things of its own that are places in the
+song (the bars marked with [ and ]). After a change here, and after it is
+undone or redone, song.moved says how places moved: ("insert", beat,
+beats) or ("delete", beat, beats); moved_place() gives a place its new
+value.
+"""
+
+import copy
+import math
+
+BEATS_PER_BAR = 4
+EPS = 1e-6
+DEFAULT_BARS = 8
+MOST_BARS = 256         # asked for at a time
+
+
+def _song():
+    from . import song      # (song.py brings this module in: not at the top)
+    return song
+
+
+def loop_beats(loop):
+    return loop.get("beats") or loop["bars"] * BEATS_PER_BAR
+
+
+def is_audio(loop):
+    return loop.get("kind") == "audio"
+
+
+def bar_start(beat):
+    """The first beat of the bar a beat is in."""
+    return float(math.floor(beat / BEATS_PER_BAR + EPS) * BEATS_PER_BAR)
+
+
+def bar_number(beat):
+    return int(math.floor(beat / BEATS_PER_BAR + EPS)) + 1
+
+
+def end_bar(song):
+    """The number of the song's last bar (0 for an empty song)."""
+    return int(math.ceil(song.end() / BEATS_PER_BAR - EPS))
+
+
+def bars_of(n):
+    return f"{n} bar{'s' if n != 1 else ''}"
+
+
+def _whole(x):
+    """4.0 as 4, so song files stay tidy."""
+    return int(round(x)) if abs(x - round(x)) < EPS else x
+
+
+# ----- a piece of a loop -----
+
+def _follows_tempo(loop):
+    """Whether a recorded loop is stretched to the song's tempo and goes
+    round (as library.engine_audio decides)."""
+    return bool(loop.get("stretch", True) and loop.get("file_bpm") and loop.get("beats"))
+
+
+def piece(loop, a, b, tempo):
+    """The part of a loop from beat a to beat b, counted from the loop's
+    start, as a loop of its own. None when nothing is left of it."""
+    total = float(loop_beats(loop))
+    a, b = max(0.0, float(a)), min(total, float(b))
+    if b - a < EPS:
+        return None
+    new = copy.deepcopy(loop)
+    if a < EPS and b > total - EPS:
+        return new
+    length = b - a
+    if is_audio(loop):
+        cut = dict(new.get("cut") or {})
+        if _follows_tempo(loop):
+            cut.setdefault("round", _whole(total))
+            cut["from"] = _whole(float(cut.get("from", 0)) + a)
+        else:
+            # Played as it is: its place in the sound is counted in
+            # seconds, which a change of tempo does not move.
+            per_beat = 60.0 / tempo
+            seconds = float(new.get("seconds") or total * per_beat)
+            first = min(seconds, a * per_beat)
+            last = seconds if b > total - EPS else min(seconds, b * per_beat)
+            if last - first < 0.001:
+                return None         # the sound was over before this piece
+            cut["from_seconds"] = round(float(cut.get("from_seconds", 0.0)) + first, 6)
+            if b <= total - EPS:
+                cut["end"] = True
+            new["seconds"] = round(last - first, 6)
+        new["cut"] = cut
+        new["beats"] = _whole(length)
+        if "bars" in new:
+            new["bars"] = length / BEATS_PER_BAR
+        return new
+    notes = []
+    for n in loop.get("notes", []):
+        if a - EPS <= n["beat"] < b - EPS:
+            m = dict(n)
+            m["beat"] = max(0.0, n["beat"] - a)
+            m["length"] = min(n["length"], b - n["beat"])     # a note held across the cut ends at it
+            notes.append(m)
+    new["notes"] = notes
+    bars = length / BEATS_PER_BAR
+    if abs(bars - round(bars)) < EPS and round(bars) >= 1:
+        new["bars"] = int(round(bars))
+        new.pop("beats", None)
+    else:
+        new["bars"] = max(1, math.ceil(bars - EPS))
+        new["beats"] = _whole(length)
+    return new
+
+
+def engine_clip(clip, item, tempo):
+    """What the engine is given for a piece of a recorded loop: where in
+    the sound it begins ("offset", in seconds), and that it comes in or
+    goes out quickly where it was cut, not at once, so a cut does not
+    click. Called last in Song.engine_clip. A sound file may begin a
+    moment before its place in the song (the loop's "lead", in seconds):
+    a piece cut from further in has none of that."""
+    if not clip or "audio" not in clip:
+        return clip
+    loop = item["loop"]
+    cut = loop.get("cut")
+    if not isinstance(cut, dict):
+        return clip
+    audio = clip["audio"]
+    per_beat = 60.0 / tempo
+    length = float(loop_beats(loop))
+    if "round" in cut:
+        once_round = float(cut["round"])
+        begin = float(cut.get("from", 0))
+        audio["beats"] = cut["round"]
+        if begin > EPS:
+            audio["offset"] = begin * per_beat
+            audio["fade_in"] = True
+        if begin + length < once_round - EPS:
+            audio["fade_out"] = True
+        return clip
+    begin = float(cut.get("from_seconds", 0.0))
+    end = float(clip["start"]) + float(clip["length"])
+    if begin > EPS:
+        clip["start"] = item["start"]
+        audio["offset"] = float(loop.get("lead") or 0.0) + begin
+        audio["fade_in"] = True
+    if cut.get("end"):
+        end = min(end, item["start"] + min(length, float(loop.get("seconds") or 0.0) / per_beat))
+        audio["fade_out"] = True
+    clip["length"] = max(EPS, end - float(clip["start"]))
+    return clip
+
+
+# ----- moving what is in the song -----
+
+def _cut(track, a, b, tempo):
+    """The loops of a track between beats a and b: [{"start" (from a),
+    "loop"}], pieces where a loop is only partly inside. The track is not
+    changed. Also how many were only partly inside."""
+    found, partly = [], 0
+    for item in track["items"]:
+        start, end = item["start"], item["start"] + loop_beats(item["loop"])
+        if end <= a + EPS or start >= b - EPS:
+            continue
+        part = piece(item["loop"], a - start, b - start, tempo)
+        if part is None:
+            continue
+        if start < a - EPS or end > b + EPS:
+            partly += 1
+        found.append({"start": _whole(max(start, a) - a), "loop": part})
+    return found, partly
+
+
+def _make_room(song, at, beats):
+    """Everything from beat "at" on moves later by "beats"; a loop that
+    runs across "at" is cut in two there. Returns the loops that were cut:
+    [(track's name, loop's name)], and whether anything moved."""
+    split, moved = [], False
+    for track in song.tracks:
+        items = []
+        for item in track["items"]:
+            start, end = item["start"], item["start"] + loop_beats(item["loop"])
+            if end <= at + EPS:
+                items.append(item)
+            elif start >= at - EPS:
+                item["start"] = _whole(start + beats)
+                items.append(item)
+                moved = True
+            else:
+                first = piece(item["loop"], 0, at - start, song.tempo)
+                second = piece(item["loop"], at - start, end - start, song.tempo)
+                if first is not None:
+                    items.append({"start": start, "loop": first})
+                if second is not None:
+                    items.append({"start": _whole(at + beats), "loop": second})
+                split.append((track["name"], item["loop"]["name"]))
+                moved = True
+        track["items"] = sorted(items, key=lambda i: i["start"])
+    for section in song.sections:
+        if section["beat"] >= at - EPS:
+            section["beat"] += beats
+            moved = True
+    return split, moved
+
+
+def _loops_words(count, partly, tracks):
+    """'6 loops on 2 tracks'; 'or parts of loops' when some were only
+    partly inside."""
+    loops = f"{count} loop{'s' if count != 1 else ''}"
+    if partly:
+        loops += " or parts of loops" if count != 1 else ", a part of it"
+    return f"{loops} on {tracks} track{'s' if tracks != 1 else ''}"
+
+
+def _split_words(split, bar):
+    if not split:
+        return ""
+    if len(split) == 1:
+        return f" {split[0][1]} on {split[0][0]} ran across bar {bar} and was cut in two there."
+    return f" {len(split)} loops ran across bar {bar} and were cut in two there."
+
+
+def _note_moved(song, kind, at, beats):
+    """Says how places moved with the change just made, for the window and
+    for undo and redo (Song.undo)."""
+    song.moved = (kind, at, beats)
+    if song.undo_stack:
+        song.undo_stack[-1][1]["moved"] = (kind, at, beats)
+
+
+def last_place(song):
+    """Where the song ends, counting a section's name after the last loop."""
+    return max([song.end()] + [s["beat"] + BEATS_PER_BAR for s in song.sections])
+
+
+def insert(song, beat, bars):
+    """So many empty bars at the bar of "beat": what was there, on every
+    track, moves later."""
+    S = _song()
+    bars = max(1, min(MOST_BARS, int(bars)))
+    at, shift = bar_start(beat), bars * BEATS_PER_BAR
+    bar = bar_number(at)
+    if at >= last_place(song) - EPS:
+        if not song.end():
+            return "The song is empty, so there is nothing to move. Paste a loop first."
+        return (f"Bar {bar} is after the end of the song, which ends with bar {end_bar(song)}: there is nothing "
+                f"to move. Just paste here.")
+    if last_place(song) + shift > S.MAX_BARS * BEATS_PER_BAR:
+        return f"That would move the end of the song past bar {S.MAX_BARS}, the last there is."
+    song.change(f"insert {bars_of(bars)} at bar {bar}")
+    split, _moved = _make_room(song, at, shift)
+    _note_moved(song, "insert", at, shift)
+    return (f"Inserted {bars} empty bar{'s' if bars != 1 else ''} at bar {bar}. What was there now starts at "
+            f"bar {bar + bars}.{_split_words(split, bar)}")
+
+
+def delete(song, beat, bars):
+    """So many bars taken out at the bar of "beat", on every track; what
+    came after moves earlier."""
+    bars = max(1, min(MOST_BARS, int(bars)))
+    a = bar_start(beat)
+    b = a + bars * BEATS_PER_BAR
+    bar = bar_number(a)
+    end = last_place(song)
+    if a >= end - EPS:
+        if not song.end():
+            return "The song is empty, so there are no bars to delete."
+        return f"There is nothing at bar {bar} to delete: the song ends with bar {end_bar(song)}."
+    # No more than there is: the bars after the end are not counted.
+    b = min(b, math.ceil(end / BEATS_PER_BAR - EPS) * BEATS_PER_BAR)
+    shift = b - a
+    count = int(round(shift / BEATS_PER_BAR))
+    which = f"bar {bar}" if count == 1 else f"bars {bar} to {bar + count - 1}"
+    song.change(f"delete {which}")
+    gone, partly, tracks_hit, after = 0, 0, 0, False
+    for track in song.tracks:
+        items, hit = [], False
+        for item in track["items"]:
+            start, end_ = item["start"], item["start"] + loop_beats(item["loop"])
+            if end_ <= a + EPS:
+                items.append(item)
+            elif start >= b - EPS:
+                item["start"] = _whole(start - shift)
+                items.append(item)
+                after = True
+            else:
+                gone += 1
+                hit = True
+                first = piece(item["loop"], 0, a - start, song.tempo) if start < a - EPS else None
+                rest = piece(item["loop"], b - start, end_ - start, song.tempo) if end_ > b + EPS else None
+                if first is not None:
+                    items.append({"start": start, "loop": first})
+                if rest is not None:
+                    items.append({"start": _whole(a), "loop": rest})
+                    after = True
+                partly += 1 if (first is not None or rest is not None) else 0
+        track["items"] = sorted(items, key=lambda i: i["start"])
+        tracks_hit += 1 if hit else 0
+    names = _delete_sections(song, a, b, end)
+    _note_moved(song, "delete", a, shift)
+    them = "them" if count != 1 else "it"
+    if gone:
+        what = f" with what was in {them}: {_loops_words(gone, partly, tracks_hit)}"
+    else:
+        what = ", which were empty" if count != 1 else ", which was empty"
+    words = f"Deleted {which}{what}."
+    if names:
+        words += (f" The section {names[0]} went with {them}." if len(names) == 1
+                  else f" The sections {', '.join(names[:-1])} and {names[-1]} went with {them}.")
+    if after:
+        words += f" What came after now starts at bar {bar}."
+    return words
+
+
+def _delete_sections(song, a, b, old_end):
+    """Section names when the beats from a to b are taken out of a song
+    that ended at old_end. Those after move earlier. One inside goes,
+    unless its section runs on past b: then its name moves to a, where
+    what is left of it begins now. Returns the names that went."""
+    inside = [s for s in song.sections if a - EPS <= s["beat"] < b - EPS]
+    at_b = any(abs(s["beat"] - b) < EPS for s in song.sections)
+    runs_on = bool(inside) and not at_b and old_end > b + EPS
+    kept, gone = [], []
+    for s in song.sections:
+        if s["beat"] < a - EPS:
+            kept.append(s)
+        elif s["beat"] >= b - EPS:
+            s["beat"] -= b - a
+            kept.append(s)
+        elif runs_on and s is inside[-1]:
+            s["beat"] = a
+            kept.append(s)
+        else:
+            gone.append(s["name"])
+    kept.sort(key=lambda s: s["beat"])
+    # Where the song closes up: a section that goes on there under the
+    # name of the one before it is that section going on, not a new one.
+    here = next((s for s in kept if abs(s["beat"] - a) < EPS), None)
+    before = [s for s in kept if s["beat"] < a - EPS]
+    if here is not None and before and before[-1]["name"] == here["name"]:
+        kept.remove(here)
+    song.sections = kept
+    return gone
+
+
+# ----- copying bars of the whole song -----
+
+def copy_bars(song, beat, bars):
+    """So many bars of every track, from the bar of "beat". Returns (what
+    was copied, or None when the bars are empty; words to say)."""
+    bars = max(1, min(MOST_BARS, int(bars)))
+    a = bar_start(beat)
+    b = a + bars * BEATS_PER_BAR
+    bar = bar_number(a)
+    which = f"bar {bar}" if bars == 1 else f"bars {bar} to {bar + bars - 1}"
+    tracks, loops_n, partly = [], 0, 0
+    for track in song.tracks:
+        items, cut_n = _cut(track, a, b, song.tempo)
+        if items:
+            loops_n += len(items)
+            partly += cut_n
+            tracks.append({"id": track["id"], "name": track["name"], "sound": track["sound"],
+                           "instrument": copy.deepcopy(track.get("instrument")), "items": items})
+    sections = [{"beat": s["beat"] - a, "name": s["name"]} for s in song.sections if a - EPS <= s["beat"] < b - EPS]
+    if not tracks:
+        return None, f"{which[0].upper() + which[1:]} {'is' if bars == 1 else 'are'} empty, so nothing was copied."
+    clip = {"beats": bars * BEATS_PER_BAR, "bars": bars, "from_bar": bar, "tracks": tracks, "sections": sections}
+    return clip, f"Copied {which}: {_loops_words(loops_n, partly, len(tracks))}."
+
+
+def clip_words(clip):
+    """'8 bars, copied from bar 17'."""
+    return f"{bars_of(clip['bars'])}, copied from bar {clip['from_bar']}"
+
+
+def paste_bars(song, clip, beat):
+    """Puts copied bars in at the bar of "beat": what was there moves
+    later to make room, and each track's bars go on the track they came
+    from (a track that is gone is made again)."""
+    S = _song()
+    at, shift = bar_start(beat), clip["beats"]
+    bar, bars = bar_number(at), clip["bars"]
+    if max(last_place(song), at) + shift > S.MAX_BARS * BEATS_PER_BAR:
+        return f"That would move the end of the song past bar {S.MAX_BARS}, the last there is."
+    which = f"bar {bar}" if bars == 1 else f"bars {bar} to {bar + bars - 1}"
+    # The section these bars interrupt goes on after them under its name.
+    before = section_at(song, at - EPS) if at > 0 else None
+    cuts_section = (before is not None and bool(clip["sections"]) and at < last_place(song) - EPS
+                    and not any(abs(s["beat"] - at) < EPS for s in song.sections)
+                    and clip["sections"][-1]["name"] != before["name"])
+    song.change(f"paste {bars_of(bars)} at bar {bar}")
+    split, moved = _make_room(song, at, shift)
+    _note_moved(song, "insert", at, shift)
+    made = []
+    for source in clip["tracks"]:
+        track = next((t for t in song.tracks if t["id"] == source["id"]), None)
+        if track is None:
+            track = song.new_track(source["sound"])
+            track["instrument"] = copy.deepcopy(source.get("instrument"))
+            names = {t["name"] for t in song.tracks if t is not track}
+            name, n = source["name"], 2
+            while name in names:
+                name = f"{source['name']} {n}"
+                n += 1
+            track["name"] = name
+            made.append(name)
+        for item in source["items"]:
+            track["items"].append({"start": _whole(at + item["start"]), "loop": copy.deepcopy(item["loop"])})
+        track["items"].sort(key=lambda i: i["start"])
+    for s in clip["sections"]:
+        song.sections.append({"beat": at + s["beat"], "name": s["name"]})
+    if cuts_section:
+        song.sections.append({"beat": at + shift, "name": before["name"]})
+    song.sections.sort(key=lambda s: s["beat"])
+    words = f"Pasted {bars_of(bars)} at bar {bar}: {which}."
+    if moved:
+        words += f" What was there now starts at bar {bar + bars}."
+    words += _split_words(split, bar)
+    if made:
+        words += (f" {made[0]} is a new track: the one these bars came from is gone." if len(made) == 1
+                  else f" {len(made)} new tracks were made: the ones these bars came from are gone.")
+    return words
+
+
+# ----- how places moved -----
+
+def moved_place(moved, beat):
+    """Where a place in the song is after bars were inserted or deleted.
+    A place inside deleted bars is where they were."""
+    kind, at, beats = moved
+    if kind == "insert":
+        return beat + beats if beat >= at - EPS else beat
+    if beat <= at + EPS:
+        return beat
+    return max(at, beat - beats)
+
+
+def moved_range(moved, a, b):
+    """A range of bars (the ones marked with [ and ]) after bars were
+    inserted or deleted; None when nothing is left of it. A range that
+    bars were inserted into grows by them."""
+    kind, at, beats = moved
+    if kind == "insert":
+        new_a = a + beats if a >= at - EPS else a
+        new_b = b + beats if b > at + EPS else b
+    else:
+        new_a, new_b = moved_place(moved, a), moved_place(moved, b)
+    return (new_a, new_b) if new_b - new_a > EPS else None
+
+
+def undone(moved):
+    """The move that puts things back."""
+    kind, at, beats = moved
+    return ("delete" if kind == "insert" else "insert", at, beats)
+
+
+def carry(song, snap, now, back):
+    """Song.undo and Song.redo: "snap" is what the song goes back (or on)
+    to, "now" what is kept to come back from. The note of how places moved
+    goes along, and song.moved says how they move this time."""
+    moved = snap.get("moved")
+    if moved is None:
+        song.moved = None
+        return
+    now["moved"] = moved
+    song.moved = undone(tuple(moved)) if back else tuple(moved)
+
+
+# ----- sections -----
+
+def section_at(song, beat):
+    """The section a place is in: the last name at or before it."""
+    found = None
+    for s in song.sections:
+        if s["beat"] <= beat + EPS:
+            found = s
+    return found
+
+
+def section_end(song, section):
+    """Where a section ends: where the next one starts, or the end of the
+    song."""
+    later = [s["beat"] for s in song.sections if s["beat"] > section["beat"] + EPS]
+    return min(later) if later else max(song.end(), section["beat"] + BEATS_PER_BAR)
+
+
+def section_words(song, section):
+    """'Chorus: bars 17 to 24'."""
+    S = _song()
+    end = math.ceil(section_end(song, section) / BEATS_PER_BAR - EPS) * BEATS_PER_BAR
+    return f"{section['name']}: {S.bars_words(section['beat'], end)}"
+
+
+def name_section(song, beat, name):
+    """Names the bar of "beat": a section starts there. No name takes the
+    name away."""
+    at = bar_start(beat)
+    bar = bar_number(at)
+    name = " ".join(str(name or "").split())[:60]
+    had = next((s for s in song.sections if abs(s["beat"] - at) < EPS), None)
+    if not name:
+        if had is None:
+            return f"Bar {bar} has no name."
+        song.change(f"take the name {had['name']} from bar {bar}")
+        song.sections = [s for s in song.sections if abs(s["beat"] - at) >= EPS]
+        return f"Bar {bar} is no longer the start of {had['name']}."
+    if had is not None and had["name"] == name:
+        return f"Bar {bar} is already the start of {name}."
+    if had is not None:
+        song.change(f"name bar {bar} {name}, not {had['name']}")
+        old = had["name"]
+        song.sections = [dict(s, name=name) if abs(s["beat"] - at) < EPS else s for s in song.sections]
+        return f"{old}, from bar {bar}, is now called {name}."
+    song.change(f"name bar {bar} {name}")
+    song.sections = sorted(song.sections + [{"beat": at, "name": name}], key=lambda s: s["beat"])
+    return f"{name} starts at bar {bar}."
+
+
+def next_section(song, beat, direction):
+    """The section after the place (direction 1) or the one whose start is
+    before it (-1): (its beat, its words), or (None, why not)."""
+    if not song.sections:
+        return None, "No sections are named yet. Control+H names the bar at the playhead."
+    if direction > 0:
+        later = [s for s in song.sections if s["beat"] > beat + EPS]
+        if not later:
+            return None, "There is no section after this one."
+        section = later[0]
+    else:
+        earlier = [s for s in song.sections if s["beat"] < beat - EPS]
+        if not earlier:
+            return None, "There is no section before this one."
+        section = earlier[-1]
+    return section["beat"], f"{section['name']}, bar {bar_number(section['beat'])}"
+
+
+def entered(song, old_beat, new_beat):
+    """The name of the section the playhead came into, going from one
+    place to another; None when it is still in the same one (or in none)."""
+    now = section_at(song, new_beat)
+    if now is None:
+        return None
+    was = section_at(song, old_beat) if old_beat is not None else None
+    if was is not None and abs(was["beat"] - now["beat"]) < EPS:
+        return None
+    return now["name"]
+
+
+def read_sections(data):
+    """Sections from a song file: [{"bar", "name"}]."""
+    S = _song()
+    out, seen = [], set()
+    for s in data if isinstance(data, list) else []:
+        if not isinstance(s, dict) or not isinstance(s.get("name"), str) or not s["name"].strip():
+            continue
+        bar = s.get("bar")
+        if isinstance(bar, bool) or not isinstance(bar, int) or not 1 <= bar <= S.MAX_BARS or bar in seen:
+            continue
+        seen.add(bar)
+        out.append({"beat": float((bar - 1) * BEATS_PER_BAR), "name": " ".join(s["name"].split())[:60]})
+    return sorted(out, key=lambda s: s["beat"])
+
+
+def write_sections(sections):
+    return [{"bar": bar_number(s["beat"]), "name": s["name"]} for s in sections]

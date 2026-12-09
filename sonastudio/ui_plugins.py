@@ -1110,6 +1110,7 @@ def open_effects(win, whole_song=False):
 
 def track_menu(win, widget):
     """The menu of a track in Song: Menu key, Shift+F10, or Enter."""
+    from . import ui_arrange        # (it uses this module's windows: not at the top)
     track = win.current_track()
     menu = Gtk.Menu()
 
@@ -1134,14 +1135,16 @@ def track_menu(win, widget):
     item("Notes... (F2)", win.midi.open_notes, notes)
     item("Tidy the timing (Q)", lambda: win.changed(parts.tidy(win.song, win.track_index, win.playhead)), notes)
     item("Copy (Control+C)", win.copy_loop, has)
-    item("Paste on a new track", lambda: win.paste(new_track=True), win.clipboard is not None)
+    item("Paste on a new track (Control+T)", lambda: win.paste(new_track=True), win.clipboard is not None)
     menu.append(Gtk.SeparatorMenuItem())
     item("Plays again (M)" if has and track.get("mute") else "Mute (M)", lambda: win.toggle("mute"), has)
     item("Solo off (S)" if has and track.get("solo") else "Solo (S)", lambda: win.toggle("solo"), has)
     item("Louder (Control+Up)", lambda: win.step_volume(1), has)
     item("Quieter (Control+Down)", lambda: win.step_volume(-1), has)
+    ui_arrange.track_menu_pan(win, item, has)       # left, right, back to the centre (ui_arrange.py)
     menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
+    win.arrange.add_to_track_menu(menu)             # the whole song: bars and sections (ui_arrange.py)
     menu.show_all()
     menu.attach_to_widget(widget, None)
     menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)

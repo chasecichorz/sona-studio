@@ -74,7 +74,8 @@ GM_NAMES = [
     "Gunshot",
 ]
 
-# Tracktion's own effects, by the names they are offered under.
+# The effects that are always there (Tracktion's own, and Sona Studio's
+# Auto pan), by the names they are offered under.
 BUILTIN_EFFECTS = [
     ("reverb", "Reverb (the sound of a room)"),
     ("delay", "Echo"),
@@ -83,6 +84,7 @@ BUILTIN_EFFECTS = [
     ("chorus", "Chorus"),
     ("phaser", "Phaser"),
     ("lowpass", "Low-pass filter"),
+    ("autopan", "Auto pan (moves the sound left and right by itself)"),     # Sona Studio's own (engine/pan.h)
 ]
 BUILTIN_NAMES = dict(BUILTIN_EFFECTS)
 

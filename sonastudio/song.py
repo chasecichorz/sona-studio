@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import library, loops, sounds
+from . import bars, library, loops, pan, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -90,6 +90,8 @@ class Song:
         self.volume = 0             # the whole song, decibels from normal
         self.volume_run = None      # (whose, from): volume steps that undo as one
         self.effects = []           # the effects of the whole song (sounds.py)
+        self.sections = []          # names for parts of the song: [{"beat", "name"}] (bars.py)
+        self.moved = None           # how places moved with the last change of bars (bars.py)
         self.next_effect = 1
         self.tracks = []
         self.next_track = 1
@@ -143,6 +145,8 @@ class Song:
         """A track as its line in Song says it: with its volume, when that
         is not the normal one."""
         words = self.track_words(track)
+        if pan.of(track):
+            words += f", {pan.words(pan.of(track))}"       # left or right of the centre (pan.py)
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
         return words
@@ -159,6 +163,7 @@ class Song:
     def _snapshot(self):
         return {"tempo": self.tempo, "root": self.root, "mode": self.mode, "volume": self.volume,
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
+                "sections": copy.deepcopy(self.sections),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
 
     def _restore(self, snap):
@@ -166,6 +171,7 @@ class Song:
         self.volume = snap.get("volume", 0)
         self.effects = copy.deepcopy(snap.get("effects", []))
         self.next_effect = max(self.next_effect, snap.get("next_effect", 1))
+        self.sections = copy.deepcopy(snap.get("sections", []))
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
         self.volume_run = None
 
@@ -182,6 +188,7 @@ class Song:
             return "Nothing to undo."
         words, snap = self.undo_stack.pop()
         self.redo_stack.append((words, self._snapshot()))
+        bars.carry(self, snap, self.redo_stack[-1][1], back=True)      # how places moved, for the window
         self._restore(snap)
         self.changed = True
         return f"Undid: {words}."
@@ -191,6 +198,7 @@ class Song:
             return "Nothing to redo."
         words, snap = self.redo_stack.pop()
         self.undo_stack.append((words, self._snapshot()))
+        bars.carry(self, snap, self.undo_stack[-1][1], back=False)     # how places moved, for the window
         self._restore(snap)
         self.changed = True
         return f"Redid: {words}."
@@ -224,12 +232,15 @@ class Song:
 
     def paste(self, loop, beat, track_index, times=1, new_track=False):
         """Puts the loop at the beat, "times" times one after another, on
-        the track the person is on if that track can play it. Where that
-        track already has a loop, the paste goes on after it, so pasting
-        again and again carries the track on. Otherwise (another sound) it
-        goes on another track with that sound and room, or on a new track;
-        with new_track always on a new track. Returns (index of the track
-        it went on, words to say)."""
+        the track the person is on if that track can play it (takes()):
+        any loop of notes on any track of notes, played by that track's
+        sound; any drum loop on a drum track; any recorded loop on a track
+        of recorded loops. Where that track already has a loop, the paste
+        goes on after it, so pasting again and again carries the track on.
+        A loop the track can't play goes on a track with the loop's own
+        sound and room there, or on a new track, and the words say why;
+        with new_track it always goes on a new track with its own sound.
+        Returns (index of the track it went on, words to say)."""
         times = max(1, min(64, int(times)))
         loop = song_copy(loop)
         if is_audio(loop) and not loop.get("stretch", True):
@@ -251,12 +262,15 @@ class Song:
             if start != beat:
                 before = self.item_at(here, start - 0.001)
                 note = f", after {before['loop']['name']}" if before else ""
+            if here["sound"] != loop["sound"] and sounds.family(loop["sound"]) == "notes":
+                note += ", played by this track's sound"
             beat = start
         where = bars_words(beat, beat + total)
         self.change(f"paste {what} at {place_words(beat, False)}")
 
         fits = [i for i, t in enumerate(self.tracks)
                 if t["sound"] == loop["sound"] and self.is_free(t, beat, total)]
+        why = ""
         if here is not None and not new_track and self.takes(here, loop):
             index = track_index
         elif new_track:
@@ -271,23 +285,40 @@ class Song:
                 index = len(self.tracks) - 1
                 note = ", a new track"
             if here is not None:
-                note += f", because {here['name']} has another sound"
+                why = self.why_not(here, loop)
         track = self.tracks[index]
         for n in range(times):
             item = {"start": beat + n * length, "loop": copy.deepcopy(loop)}
             track["items"].append(item)
         track["items"].sort(key=lambda i: i["start"])
+        if why:
+            # "A drum loop can't go on Electric piano: it has no drums.
+            # It went on Drum kit, a new track, bars 5 to 8."
+            how_often = "" if times == 1 else f" {times} times"
+            return index, f"{why} It went on {track['name']}{note}{how_often}, {where}."
         return index, f"Pasted {what} on {track['name']}{note}, {where}."
 
     @staticmethod
     def takes(track, loop):
-        """Whether a loop can go on a track: one of the track's own sound,
-        or, on a track that was given a sound by hand (sounds.py), any
-        loop of notes (not drums, not recorded): that sound plays it."""
-        if track["sound"] == loop["sound"]:
-            return True
-        return bool(track.get("instrument")) and sounds.family(track["sound"]) == "notes" \
-            and not is_audio(loop) and sounds.family(loop["sound"]) == "notes"
+        """Whether a loop can go on a track: both are notes (the track's
+        sound plays the loop, whatever sound the loop was written for),
+        both are drums, or both are recorded sound."""
+        return sounds.family(track["sound"]) == sounds.family(loop["sound"])
+
+    @staticmethod
+    def why_not(track, loop):
+        """Why a loop can't go on a track, in plain words."""
+        kinds = {"notes": "A loop of notes", "drums": "A drum loop", "audio": "A recorded loop"}
+        lacks = {
+            ("drums", "notes"): "it has no drums",
+            ("drums", "audio"): "it plays recorded sound, and has no drums",
+            ("notes", "drums"): "it only has drums",
+            ("notes", "audio"): "it plays recorded sound, and has no instrument",
+            ("audio", "notes"): "it plays notes, not recorded sound",
+            ("audio", "drums"): "it plays drums, not recorded sound",
+        }
+        loop_kind, track_kind = sounds.family(loop["sound"]), sounds.family(track["sound"])
+        return f"{kinds[loop_kind]} can't go on {track['name']}: {lacks.get((loop_kind, track_kind), 'it is another kind of track')}."
 
     def delete_at(self, track_index, beat):
         if not 0 <= track_index < len(self.tracks):
@@ -418,7 +449,7 @@ class Song:
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
         else:
             clip["notes"] = loops.realise(lp, self.root, self.mode)
-        return clip
+        return bars.engine_clip(clip, item, self.tempo)     # a piece of a recorded loop that was cut (bars.py)
 
     def engine_tracks(self, drums_dir, surge_patches, resolve=None):
         """resolve(loop) gives the full path of a recorded loop's sound."""
@@ -439,6 +470,8 @@ class Song:
                 "audible": self.audible(track),
                 "clips": [c for c in clips if c is not None],
             })
+            if pan.of(track):
+                out[-1]["pan"] = pan.engine(track)      # left or right of the centre (pan.py)
         return out
 
     def engine_effects(self):
@@ -461,8 +494,12 @@ class Song:
                 out["instrument"] = t["instrument"]
             if t.get("effects"):
                 out["effects"] = sounds.write_effects(t["effects"])
+            if pan.of(t):
+                out["pan"] = pan.of(t)      # only when it is not in the centre
         if self.effects:
             data["effects"] = sounds.write_effects(self.effects)
+        if self.sections:
+            data["sections"] = bars.write_sections(self.sections)      # names for parts of the song (bars.py)
         return data
 
     def save(self, path):
@@ -495,6 +532,7 @@ class Song:
             song.follow_key = bool(data.get("follow_key", True))
             song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
             song.effects = sounds.read_effects(data.get("effects"), song)
+            song.sections = bars.read_sections(data.get("sections"))
             for t in data.get("tracks", []):
                 sound = t.get("sound")
                 if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
@@ -506,6 +544,8 @@ class Song:
                 if sounds.family(sound) != "audio":
                     track["instrument"] = sounds.read_instrument(t.get("instrument"))
                 track["effects"] = sounds.read_effects(t.get("effects"), song)
+                if pan.read(t.get("pan")):
+                    track["pan"] = pan.read(t.get("pan"))
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):
