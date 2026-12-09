@@ -21,10 +21,13 @@
         hello, scan, instruments, plugins, song, audition, audition_stop,
         play, stop, click, state, render, measure, programs, params,
         param, plugin_state, quit,
-        midi, live, note, notes_off, midi_echo, record, record_stop
+        midi, live, note, notes_off, midi_echo, record, record_stop,
+        inputs, input_check, input_check_stop, record_audio,
+        record_audio_stop
 
     Instruments, effects and their settings are in plugins.h; MIDI
-    keyboards, playing live and recording in midi.h.
+    keyboards, playing live and recording in midi.h; recording from a
+    microphone in audioin.h.
 
     Copyright (C) 2026 the Sona authors. GPL-3.0-or-later.
 */
@@ -46,6 +49,7 @@
 #include <thread>
 #include <vector>
 #include <unistd.h>
+#include <alsa/asoundlib.h>     // audioin.h: the microphone is opened with ALSA
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -100,6 +104,7 @@ juce::var okReply()
 }
 
 #include "midi.h"
+#include "audioin.h"        // recording from a microphone
 
 //==============================================================================
 // The lines that arrive on standard input, read on their own thread and
@@ -197,6 +202,10 @@ struct NullAudio
             if (auto* t = tap.load())
                 t->blockDone (began, &buffer, blockSize, sampleRate);
 
+            // audioin.h: the tests' made-up microphones "hear" this block.
+            if (auto* in = input.load())
+                in->deviceBlock (began, buffer, blockSize, sampleRate);
+
             auto level = buffer.getMagnitude (0, blockSize);
 
             if (level > peak.load())
@@ -213,6 +222,7 @@ struct NullAudio
     const int blockSize = 512;
     std::atomic<bool> running { true };
     std::atomic<BlockTap*> tap { nullptr };     // told about every block (midi.h)
+    std::atomic<TestInputs*> input { nullptr }; // the tests' made-up microphones (audioin.h)
     std::atomic<float> peak { 0.0f };
     std::atomic<std::int64_t> samples { 0 };
     std::thread thread;
@@ -333,6 +343,12 @@ public:
         if (nullAudio != nullptr)
             nullAudio->tap = midi.get();
 
+        // audioin.h: the microphone. Nothing is opened here.
+        audioIn = std::make_unique<AudioIn> (engine, midi->songClock(), nullAudio != nullptr);
+
+        if (nullAudio != nullptr)
+            nullAudio->input = audioIn->testInputs();
+
         edit->getTransport().ensureContextAllocated();
     }
 
@@ -347,6 +363,7 @@ public:
         // The stand-in sound device stops asking for sound before the song
         // and its instruments go away.
         nullAudio.reset();
+        audioIn.reset();        // audioin.h
         midi.reset();
         slots.clear();
         plugins.reset();
@@ -391,6 +408,12 @@ public:
         if (cmd == "midi_test")      return midi->test (msg);
         if (cmd == "record")         return record (msg);
         if (cmd == "record_stop")    return recordStop();
+        // audioin.h: the microphone
+        if (cmd == "inputs")             return audioIn->inputs();
+        if (cmd == "input_check")        return inputCheck (msg);
+        if (cmd == "input_check_stop")   return audioIn->checkStop();
+        if (cmd == "record_audio")       return recordAudio (msg);
+        if (cmd == "record_audio_stop")  return recordAudioStop();
 
         return fail ("Unknown command: " + cmd);
     }
@@ -399,6 +422,7 @@ public:
     void tick()
     {
         plugins->tick();      // plugins.h: a scan in the background that has ended
+        audioIn->tick();      // audioin.h: a check of the microphone that has ended
     }
 
 private:
@@ -409,6 +433,7 @@ private:
     std::unique_ptr<Plugins> plugins;       // plugins.h
     EffectChain songEffects;                // plugins.h: the effects of the whole song
     std::unique_ptr<MidiRig> midi;      // MIDI keyboards, playing live, recording
+    std::unique_ptr<AudioIn> audioIn;   // audioin.h: recording from a microphone
 
     /* One track of the song, or one used to hear a loop on its own ("audition"
        tracks, one for each sound, kept so moving through loops is quick). */
@@ -997,6 +1022,17 @@ private:
         {
             // Played once, as it is: the clip ends where the sound ends.
             clip->setPosition (te::ClipPosition { { clipStart, std::min (clipEnd, clipStart + fileLength) } });
+
+            // audioin.h: a recording begins a moment before its place.
+            // When that would be before the start of the song, it is
+            // played from "offset" seconds into its file instead.
+            const double offset = static_cast<double> (a.getProperty ("offset", 0.0));
+
+            if (offset > 0)
+            {
+                const auto into = te::TimeDuration::fromSeconds (std::min (offset, fileLength.inSeconds()));
+                clip->setPosition (te::ClipPosition { { clipStart, std::min (clipEnd, clipStart + (fileLength - into)) }, into });
+            }
         }
 
         return clip;
@@ -1478,8 +1514,90 @@ private:
             midi->finishRecording (end);
         }
 
+        if (audioIn != nullptr)
+            audioIn->giveUp();      // audioin.h: the microphone is closed, what it recorded thrown away
+
         edit->setClickTrackRange ({});
     }
+
+    //==============================================================================
+    // audioin.h: the microphone.
+
+    /* Listens to a sound input for a few seconds, to say how loud it is
+       (AudioIn::check). Whatever plays is stopped first: it would be heard
+       by the microphone too. */
+    juce::var inputCheck (const juce::var& msg)
+    {
+        edit->getTransport().stop (false, false);
+        giveUpRecording();
+        return audioIn->check (msg);
+    }
+
+    /* Records from a sound input while the song plays along: {"input": ID,
+       "path": the sound file to make, "from": beat, "count_in": beats (4 if
+       left out), "monitor": hear the input meanwhile}. The input is opened
+       first (if it can't be, nothing starts); then playing starts as for
+       "record": "count_in" beats before "from", with a click on each of
+       them whether the click is on or not. */
+    juce::var recordAudio (const juce::var& msg)
+    {
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+        giveUpRecording();
+        auditioning = {};
+
+        for (auto& [id, slot] : slots)
+            if (slot.audition)
+                clearSlot (slot);
+
+        applyMutes();
+        const double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
+        const double countIn = juce::jlimit (0.0, 4.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
+        const auto problem = audioIn->startRecording (msg, beatToTime (from).inSeconds());
+
+        if (problem.isNotEmpty())
+            return fail (problem);
+
+        audioFrom = from;
+        transport.looping = false;
+        edit->clickTrackEnabled = clickWanted;
+        transport.ensureContextAllocated();
+        transport.setPosition (beatToTime (from - countIn - (countIn > 0 ? 0.5 : 0.0)));
+        takePeakDb();
+        transport.play (false);
+
+        if (countIn > 0)
+            edit->setClickTrackRange ({ beatToTime (from - countIn - 0.25), beatToTime (from - 0.25) });
+
+        return state();
+    }
+
+    /* Ends it, closes the input and stops the song. The answer is the
+       state with what AudioIn::finishRecording says, and "from". */
+    juce::var recordAudioStop()
+    {
+        if (! audioIn->isRecording())
+            return fail ("Nothing is being recorded.");
+
+        auto result = audioIn->finishRecording (midi->outputDelaySeconds(),
+                                                [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); });
+        edit->getTransport().stop (false, false);
+        edit->setClickTrackRange ({});
+
+        if (! static_cast<bool> (result["ok"]))
+            return result;
+
+        auto reply = state();
+
+        if (auto* o = result.getDynamicObject())
+            for (auto& p : o->getProperties())
+                reply.getDynamicObject()->setProperty (p.name, p.value);
+
+        reply.getDynamicObject()->setProperty ("from", audioFrom);
+        return reply;
+    }
+
+    double audioFrom = 0;       // the beat the recording from the microphone begins at
 
     /* {"on": true}: a click on each beat while the song plays, a higher
        one on the first beat of each bar. Not while a loop is heard on its
@@ -1510,6 +1628,9 @@ private:
                             .set ("click", clickWanted)
                             .set ("recording", midi != nullptr && midi->isRecording())
                             .set ("peak_db", takePeakDb());
+
+        if (audioIn != nullptr)
+            audioIn->addState (reply);      // audioin.h: "recording_audio", "input_open"
 
         if (auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
         {
