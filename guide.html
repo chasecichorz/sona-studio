@@ -217,6 +217,26 @@ A tempo in the file name, such as "Funk 95 bpm.wav" or "120BPM
 beat.flac", makes a loop follow the song's tempo. Without one, it plays
 once, as it is.</p>
 
+<h3 id="instruments">Instruments: browse every sound</h3>
+<p>The last lines of Loop kinds include "Instruments: every sound to give
+a track". Choose it, and Loops shows the same kinds of sound as the
+Sounds window (<kbd>O</kbd>): drum kits, Sona Studio's own sounds, real
+instruments, sampled instruments, Surge XT, and your other plugins.</p>
+<ul>
+  <li><kbd>Enter</kbd> goes into a kind. <kbd>Backspace</kbd>, or its
+  first line, goes back.</li>
+  <li><kbd>Up</kbd> and <kbd>Down</kbd> play each instrument's demo:
+  chords for pianos, organs and pads, a bass line for basses, a tune for
+  strings, brass, flutes, guitars and leads, a groove for drum kits. It
+  is in the song's key and at its tempo.</li>
+  <li>Search finds instruments in every kind.</li>
+  <li><kbd>Control+C</kbd> copies the instrument. In Song,
+  <kbd>Control+V</kbd> gives the track you are on that sound, and
+  <kbd>Control+T</kbd> makes a new track with it. In an empty song,
+  <kbd>Control+V</kbd> makes the new track. A drum kit goes on a drum
+  track. <kbd>Control+Z</kbd> undoes it.</li>
+</ul>
+
 <!-- ================================================================ -->
 <h2 id="song">4. Building the song: tracks, the playhead and pasting</h2>
 
@@ -437,8 +457,12 @@ sounds. <kbd>Tab</kbd> moves between them.</p>
   name, after "as it comes". VST3 preset files in the usual folders are
   there too, as "NAME, preset".</li>
   <li><kbd>Up</kbd> and <kbd>Down</kbd> play each sound with the track's
-  own notes, so you hear what your song would sound like.
-  <kbd>Space</kbd> stops it or plays it again.</li>
+  own notes, so you hear what your song would sound like. When the track
+  has only a few notes, you hear a demo made for that kind of instrument
+  instead. <kbd>Space</kbd> stops it or plays it again.</li>
+  <li><kbd>D</kbd> switches between "Hear it with your track's notes" and
+  "Hear its demo" (always the demo). Sona Studio remembers your
+  choice.</li>
   <li><kbd>Enter</kbd> takes the sound. <kbd>Escape</kbd> leaves the
   track as it was.</li>
   <li>Words typed in Search find sounds in every kind.</li>
@@ -967,6 +991,9 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Enter</kbd> on "Get the loop library": start or stop the
   download</li>
   <li><kbd>Enter</kbd> on "More loops": the next 200</li>
+  <li>With Instruments chosen: <kbd>Enter</kbd> goes into a kind,
+  <kbd>Backspace</kbd> goes back, <kbd>Up</kbd> and <kbd>Down</kbd> play
+  demos, <kbd>Control+C</kbd> copies the instrument</li>
 </ul>
 
 <h3 id="keys-song">In Song</h3>

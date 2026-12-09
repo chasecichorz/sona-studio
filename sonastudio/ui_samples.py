@@ -94,6 +94,8 @@ def on_done(win, ok):
 
 def changed(win):
     """The Sounds window, if it is open, shows what there is now."""
+    if getattr(win, "kind", None) == ("instruments", None):
+        win.instruments.show()      # Instruments in Loop kinds (ui_instruments.py)
     dialog = getattr(win, "sounds_dialog", None)
     if dialog is not None and dialog.get_visible():
         dialog.samples_changed()

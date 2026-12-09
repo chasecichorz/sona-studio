@@ -1060,6 +1060,25 @@ the real ones (the tests).
   file's "Comp" and "Cont" chunks (`applyVstPreset`). LV2 presets need
   nothing: JUCE gives them as the plugin's programs.
 
+## Demos and Instruments
+
+`sonastudio/demos.py` (no window): a two-bar demo for each kind of
+instrument, written as notes in the song's key (chords, a bass line, a
+tune, a General MIDI groove, or chords and a tune for what is not known).
+The kind comes from the label of the kind the sound is listed under and
+its name (`role_of`). The Sounds window plays the demo when the track has
+fewer than `ENOUGH_NOTES` notes, or always when D chose it
+(`~/.config/sona-studio/hearing.json`).
+
+`ui_instruments.py`: "Instruments" in Loop kinds shows `sounds.kinds`
+(drum kits first) in Loops, plays demos, and copies an instrument; the
+window's `paste()` hands such a copy to `ui_instruments.paste`, which
+sets the track's sound (`sounds.set_instrument`) or makes a new track,
+each as loud as a track's own sound (`with_gain`) and undone in one. The
+hearing, the programs of a plugin and the gain are the Sounds window's
+own functions in `ui_plugins.py` (`with_gain`, `audition`,
+`stop_hearing`, `ask_programs`, `demo_notes`).
+
 ## Song files
 
 `NAME.sona-song` in Music, Sona Studio: JSON with `"format":
