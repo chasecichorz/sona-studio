@@ -11,7 +11,7 @@ import copy
 import json
 import os
 
-from . import bars, clips, controls, guard, library, loops, octave, pan, recordings, samples, sounds
+from . import bars, clips, controls, guard, kits, library, loops, octave, pan, recordings, samples, sounds
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -441,11 +441,17 @@ class Song:
         sampled = samples.credits_text(self.sampled())
         if sampled:
             parts.append(sampled if parts[0] else f"{self.name}: " + sampled[0].lower() + sampled[1:])
+        parts.append(kits.geonkick_credits_text(self.instruments()))
         parts = [p for p in parts if p]
         return "\n".join(parts) if parts else None
 
+    def instruments(self):
+        """Every instrument the song's tracks are given."""
+        return [t["instrument"] for t in self.tracks if t.get("instrument")]
+
     def needs_credit(self):
-        return library.needs_credit(self.audio_loops()) or samples.needs_credit(self.sampled())
+        return (library.needs_credit(self.audio_loops()) or samples.needs_credit(self.sampled())
+                or kits.geonkick_needs_credit(self.instruments()))
 
     def toggle(self, track_index, what):
         """Mute or solo (not undone: they are for listening, not the song)."""

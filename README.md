@@ -157,10 +157,33 @@ Since December 10, 2026 also (about 95 MB more):
   program by that name when the number names another (`ensureInstrument`).
 - DrumGizmo (LV2), and its kits on request (`sonastudio/kits.py`; see
   Sampled instruments).
-- Left out: Geonkick (GPL 3, a drum synthesizer, LV2 only in nixpkgs). It
-  loads in the engine, but makes no sound, as it comes or given a kit as
-  its state (its kit is then read; it still sends nothing out), in real
-  time and when rendered. The cause was not found.
+- Geonkick (GPL 3, a drum synthesizer, LV2), its plugin with sixteen
+  drums and the kits and kicks of its own presets (`geonkick-lv2` in
+  `package.nix`; `sonastudio/kits.py`). As it comes it was silent in the
+  engine: its .ttl puts its outputs in port groups (Out1 to Out16 and
+  Audition) but names no `pg:mainOutput`, and JUCE's LV2 host
+  (`findStableBusOrder`) then makes the group whose URI sorts first the
+  main bus: `#Audition`, which only plays what Geonkick's own screen tries
+  out. The copy that comes with Sona Studio adds `pg:mainOutput multi:Out1`
+  and nothing else; the drums then sound, measured and rendered. Its kits
+  (Time kit, the Dark Side of Synth kit, Unfa's kit, the Digital samba
+  kit) are drum kits on drum tracks, and its 44 single kicks (SP kick
+  presets, Toni Link's techno kicks, Harald Revery's kicks) a kind of
+  their own there. Like DrumGizmo, Geonkick chooses its kit only on its
+  own screen, so a track keeps `"geonkick": "TimeKit/TimeKit.gkit"` (under
+  `SONA_STUDIO_GEONKICK`, the presets folder) and the engine is given the
+  kit's JSON as Geonkick's LV2 state (`#state`), made anew each time:
+  every drum on output 1, on every MIDI channel, not "tuned" (a tuned drum
+  sounds on every key), and moved to its General MIDI key
+  (`GEONKICK_KITS`, the kit's own key to the General MIDI one; a drum with
+  no place keeps its key, below the General MIDI drums). A single kick is
+  a kit of two copies of it, on keys 36 and 35, so a drum loop on its
+  track plays only its kicks. Left out: Geonkick Single (one drum), the
+  AVL kit preset (16 MB of samples in one JSON file, and the real AVL kits
+  come anyway) and the bells. Licences: Time kit, the Dark Side of Synth
+  kit, Unfa's kit and Toni Link's kicks CC BY 4.0, the Digital samba kit
+  CC BY-SA 4.0, the SP kicks and Harald Revery's kicks CC0; the credits
+  file names them (`kits.geonkick_credits_text`).
 
 ## Another sound for a track, settings, effects
 

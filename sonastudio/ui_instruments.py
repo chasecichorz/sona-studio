@@ -45,11 +45,13 @@ class Browser:
     def make_kinds(self):
         getting = ui_samples.getting(self.win)
         plugins = self.plugins or []
-        kits = sounds.kinds("drums", plugins, self.win.patches, getting=getting)[0]
-        kits = dict(kits, drums=True)
-        for s in kits["sounds"]:
-            s["drums"] = True
-        return [kits] + sounds.kinds("", plugins, self.win.patches, getting=getting)
+        # The drum kits, and Geonkick's kicks (sounds for drum tracks too).
+        drum_kinds = [dict(k, drums=True) for k in sounds.kinds("drums", plugins, self.win.patches, getting=getting)
+                      if k["label"] in ("Drum kits", sounds.GEONKICK_KICKS)]
+        for kind in drum_kinds:
+            for s in kind["sounds"]:
+                s["drums"] = True
+        return drum_kinds + sounds.kinds("", plugins, self.win.patches, getting=getting)
 
     def show(self, announce=False):
         """Loops shows the kinds of instrument (after asking the engine

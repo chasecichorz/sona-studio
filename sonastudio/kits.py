@@ -1,4 +1,5 @@
-"""Recorded drum kits, played by DrumGizmo.
+"""Recorded drum kits, played by DrumGizmo, and synthesized ones, played
+by Geonkick.
 
 DrumGizmo (LGPL 3 or later) plays drum kits recorded with a microphone on
 each drum and more around the kit. It comes with Sona Studio; the kits are
@@ -21,10 +22,20 @@ kit's files in it. A track keeps only which kit it is:
 finds the kit where that computer keeps it. DrumGizmo has no settings
 Sona Studio can show, so its state is always made anew from the kit.
 
+Geonkick (GPL 3) makes its drums from numbers, as a synthesizer does, and
+comes with Sona Studio with the kits and kicks of its own presets (made by
+the people named in GEONKICK_KITS and GEONKICK_KICKS). It too chooses its
+kit on its own screen, so it too is given its kit as its LV2 state: the
+kit's own file (JSON), with every drum moved to the General MIDI key it
+belongs on and to Geonkick's first output, which is the one a track hears.
+A track keeps only which kit or kick it is ("geonkick": its file under
+Geonkick's presets folder), and its state is made anew each time.
+
 No window here.
 """
 
 import base64
+import json
 import os
 from xml.sax.saxutils import escape, quoteattr
 
@@ -259,3 +270,216 @@ def drumgizmo_midimap(path, gm):
     copy = os.path.splitext(path)[0] + " (General MIDI).xml"
     tree.write(copy, encoding="utf-8", xml_declaration=True)
     return copy
+
+
+# ----- Geonkick -----
+#
+# Geonkick's LV2 plugin, as it comes, does not say which of its outputs is
+# the main one, and JUCE's LV2 host then takes the one whose name sorts
+# first: "Audition", where Geonkick plays only what its own screen tries
+# out. So every track with Geonkick was silent. The copy that comes with
+# Sona Studio says its first output is the main one (package.nix).
+
+GEONKICK = "LV2:http://geonkick.org/geonkick"
+GEONKICK_STATE_KEY = "http://geonkick.org/geonkick#state"
+
+# Geonkick's kits that are drum kits, and where their drums go: the kit's
+# own key -> the General MIDI key, which Sona Studio's drum loops play. A
+# drum with no place there keeps its own key (below the General MIDI drums,
+# where no loop plays it; a MIDI keyboard still can). Left out: the AVL
+# kit (16 MB of recordings in one file; the real AVL drum kits come with
+# Sona Studio anyway) and the bells (not drums).
+GEONKICK_KITS = [
+    {"id": "timekit", "file": "TimeKit/TimeKit.gkit", "name": "Time kit",
+     "about": "an electronic kit: kick, snares, clap, hi-hats and a shaker",
+     "by": "Iurie Nistor", "license": "CC BY 4.0",
+     # Kick, snare, the second snare, clap, closed, pedal and open hi-hat, shaker.
+     "keys": {24: 36, 26: 38, 28: 40, 27: 39, 30: 42, 32: 44, 34: 46, 58: 70}},
+    {"id": "dsos", "file": "DSoS/DSoS.gkit", "name": "Dark Side of Synth kit",
+     "about": "an electronic kit: kick, snare and hi-hat, and two tuned synth hits",
+     "by": "Dark Side of Synth", "license": "CC BY 4.0",
+     "keys": {24: 36, 26: 38, 30: 42}},
+    {"id": "unfa", "file": "UnfaTutorial/UnfaTutorial.gkit", "name": "Unfa's kit",
+     "about": "kicks for many styles (808, hardstyle, drum and bass, psytrance), snares, hi-hats and a crash",
+     "by": "Unfa", "license": "CC BY 4.0",
+     # The acoustic kick, the simple snare, the clap snare, two hi-hats, the
+     # crash; the other kicks and snares stay on their own keys.
+     "keys": {24: 36, 33: 38, 27: 39, 32: 42, 34: 46, 37: 49}},
+    {"id": "samba", "file": "DigitalSamba/DigitalSamba.gkit", "name": "Digital samba kit",
+     "about": "synthesized samba drums: kicks, surdos, snares, hi-hats, a cowbell and a ride",
+     "by": "Bart Brouns", "license": "CC BY-SA 4.0",
+     # The kick (two layers), the metal snare, the gunshot snare, the thump
+     # snare (left and right), the soft high snare as the clap, the closed
+     # and open hi-hats, the high surdo as a tom, the low surdo's second
+     # hit, the cowbell and the ride.
+     "keys": {24: 36, 28: 38, 30: 40, 31: 37, 35: 39, 32: 42, 34: 46, 38: 45, 40: 43, 44: 56, 39: 51}},
+]
+
+# Geonkick's collections of single kicks. Each kick is a sound of its own,
+# played on the two kick keys only (35 and 36), so a drum loop on its track
+# plays just its kicks: a kick of its own under the drums.
+GEONKICK_KICKS = [
+    {"id": "sp", "folder": "SPKickPresetsVol1", "name": "SP kick presets", "by": "Oleh Bardiuk",
+     "license": "CC0"},
+    {"id": "toni", "folder": "ToniLinkTechnoKicks", "name": "Techno kicks", "by": "Toni Link",
+     "license": "CC BY 4.0"},
+    {"id": "harald", "folder": "HaraldReveryKicks", "name": "Harald Revery kicks", "by": "Harald Revery",
+     "license": "CC0"},
+]
+
+GEONKICK_PAGE = "https://geonkick.org"
+
+
+def geonkick_folder():
+    """Geonkick's presets that come with Sona Studio (package.nix)."""
+    return os.environ.get("SONA_STUDIO_GEONKICK", "")
+
+
+def _geonkick_file(rel, folder=None):
+    """The file of a kit or kick, or None (not there, or a name that tries
+    to leave the folder)."""
+    base = folder if folder is not None else geonkick_folder()
+    if not base or not isinstance(rel, str) or not rel or os.path.isabs(rel):
+        return None
+    base = os.path.realpath(base)
+    path = os.path.realpath(os.path.join(base, rel))
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
+        return None
+    return path
+
+
+def _kick_name(path, collection):
+    """A kick's name as it is said: "Techno kick 1", "B kick", "Kick 17"."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    try:
+        with open(path, encoding="utf-8") as f:
+            inner = (json.load(f).get("kick") or {}).get("name", "")
+    except (OSError, ValueError, AttributeError):
+        inner = ""
+    name = inner if inner and inner != "Default" else stem
+    if name.isdigit():
+        name = "Kick " + name
+    words = name.replace("-", " ").replace("_", " ").split()
+    words = [str(int(w)) if w.isdigit() else w for w in words]
+    text = " ".join(words)
+    return text[:1].upper() + text[1:].lower() if text else collection["name"]
+
+
+def geonkick_sounds(folder=None):
+    """What Geonkick offers on drum tracks: (kits, kicks), each a list of
+    {"label", "instrument"}, the kits as drum kits, the kicks in a kind of
+    their own."""
+    base = folder if folder is not None else geonkick_folder()
+    kits_out, kicks_out = [], []
+    if not base or not os.path.isdir(base):
+        return kits_out, kicks_out
+    for k in GEONKICK_KITS:
+        if _geonkick_file(k["file"], base):
+            kits_out.append({"label": f"{k['name']}, synthesized drums, made by Geonkick",
+                             "instrument": {"kind": "plugin", "plugin": GEONKICK, "plugin_name": "Geonkick",
+                                            "name": k["name"], "geonkick": k["file"]}})
+    for c in GEONKICK_KICKS:
+        try:
+            files = sorted(f for f in os.listdir(os.path.join(base, c["folder"])) if f.endswith(".gkick"))
+        except OSError:
+            continue
+        for f in files:
+            rel = c["folder"] + "/" + f
+            name = _kick_name(os.path.join(base, rel), c)
+            kicks_out.append({"label": f"{name}, by {c['by']}",
+                              "instrument": {"kind": "plugin", "plugin": GEONKICK, "plugin_name": "Geonkick",
+                                             "name": name, "geonkick": rel}})
+    return kits_out, kicks_out
+
+
+def _geonkick_kit_json(rel, path):
+    """The kit as Geonkick is to have it: every drum on its General MIDI
+    key and on the first output. A single kick (.gkick) becomes a kit of
+    two copies of it, on the two kick keys."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if path.endswith(".gkick"):
+        drums = []
+        for i, key in enumerate((36, 35)):
+            d = json.loads(json.dumps(data))
+            d.setdefault("kick", {}).update({"id": i, "playing_key": key})
+            drums.append(d)
+        kit = {"KitAppVersion": (data.get("kick") or {}).get("PercussionAppVersion", 197632),
+               "name": "Kick", "author": "", "url": "", "percussions": drums}
+    else:
+        keys = next((k["keys"] for k in GEONKICK_KITS if k["file"] == rel), {})
+        kit = data
+        for i, d in enumerate(kit.get("percussions", [])):
+            kick = d.setdefault("kick", {})
+            kick["id"] = i
+            old = kick.get("playing_key", -1)
+            kick["playing_key"] = keys.get(old, old)
+    for d in kit.get("percussions", []):
+        d["kick"]["channel"] = 0            # the first output: the one the track hears
+        d["kick"]["midiChannel"] = -1       # every MIDI channel
+        d["kick"]["mute"] = d["kick"]["solo"] = False
+        # A "tuned" drum plays on every key, at the key's pitch, as a
+        # synthesizer would: in a drum kit it would sound on every hit.
+        d["kick"]["tuned_output"] = False
+    return kit
+
+
+def geonkick_state(rel, folder=None):
+    """Geonkick's state with a kit or a kick (its file under Geonkick's
+    presets folder), or None when that is not on this computer."""
+    path = _geonkick_file(rel, folder)
+    if path is None:
+        return None
+    try:
+        kit = _geonkick_kit_json(rel, path)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    payload = json.dumps(kit, separators=(",", ":")).encode("utf-8")
+    return lv2_state("http://geonkick.org/geonkick", GEONKICK_STATE_KEY, payload)
+
+
+GEONKICK_LICENSE_URLS = {
+    "CC0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
+    "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+}
+
+
+def geonkick_credits(instruments):
+    """The Geonkick kits and kicks a song uses, or None: [(name, by,
+    licence)], the CC BY ones first."""
+    seen = []
+    for inst in instruments:
+        rel = inst.get("geonkick") if isinstance(inst, dict) else None
+        if not isinstance(rel, str):
+            continue
+        for k in GEONKICK_KITS:
+            if k["file"] == rel and (k["name"] + " (Geonkick)", k["by"], k["license"]) not in seen:
+                seen.append((k["name"] + " (Geonkick)", k["by"], k["license"]))
+        for c in GEONKICK_KICKS:
+            if rel.startswith(c["folder"] + "/") and (c["name"] + " (Geonkick)", c["by"], c["license"]) not in seen:
+                seen.append((c["name"] + " (Geonkick)", c["by"], c["license"]))
+    return sorted(seen, key=lambda x: (x[2] == "CC0", x[0].lower())) or None
+
+
+def geonkick_credits_text(instruments):
+    """The credits file's part for Geonkick's kits and kicks, or None."""
+    found = geonkick_credits(instruments)
+    if not found:
+        return None
+    by = [f for f in found if f[2] != "CC0"]
+    cc0 = [f for f in found if f[2] == "CC0"]
+    lines = ["Credits for the synthesized drums (Geonkick's presets)", ""]
+    if by:
+        lines += ["These sounds are under a Creative Commons Attribution licence. If you share or",
+                  "publish this song, these credits must go with it (in the description, for example).", ""]
+        lines += [f"{n} by {b}, {GEONKICK_PAGE}, licensed {lic} ({GEONKICK_LICENSE_URLS.get(lic, '')})."
+                  for n, b, lic in by] + [""]
+    if cc0:
+        lines += ["With thanks: these sounds were given to everyone (CC0, no credit needed).", ""]
+        lines += [f"{n} by {b}, {GEONKICK_PAGE}" for n, b, _lic in cc0] + [""]
+    return "\n".join(lines)
+
+
+def geonkick_needs_credit(instruments):
+    return any(lic != "CC0" for _n, _b, lic in geonkick_credits(instruments) or [])

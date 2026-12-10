@@ -18,6 +18,9 @@ Studio's own, loops.SOUNDS). Here a track can be given another one, its
      "pack": "salamander", "name": "Salamander grand piano"}
         a sampled instrument (samples.py): sfizz playing an SFZ file of
         a downloaded collection, named by where it is in the samples folder
+    {"kind": "plugin", "plugin": kits.GEONKICK, "geonkick": "TimeKit/TimeKit.gkit",
+     "plugin_name": "Geonkick", "name": "Time kit"}
+        a synthesized drum kit or kick that comes with Geonkick (kits.py)
 
 and each may have "gain_db" (what makes it about as loud as the sound it
 took the place of) and "state" (the plugin's whole state, from the engine,
@@ -35,6 +38,7 @@ No window here: the functions that change a song take the song (song.Song)
 and return the words to say, and every change can be undone.
 """
 
+import hashlib
 import json
 import re
 import os
@@ -168,6 +172,13 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
             return loops.engine_sound(track_sound, drums_dir, surge_patches)
         return {"kind": "plugin", "plugin": kits.DRUMGIZMO, "name": "DrumGizmo",
                 "state": kits.drumgizmo_state(kit, midimap)}
+    elif kind == "plugin" and isinstance(instrument.get("geonkick"), str):
+        # A kit or kick of Geonkick's (kits.py): given as its state, made
+        # anew each time from the kit's file.
+        state = kits.geonkick_state(instrument["geonkick"])
+        if state is None:
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
+        return {"kind": "plugin", "plugin": kits.GEONKICK, "name": "Geonkick", "state": state}
     elif kind == "plugin" and samples.is_sampled(instrument):
         path = samples.full_path(instrument["sfz"])
         if path is None:
@@ -350,6 +361,8 @@ def other_instruments(plugins, track_family):
             continue    # under "Drum kits" on drum tracks; not for notes
         if key == kits.DRUMGIZMO:
             continue    # silent with no kit: its kits are under "Drum kits"
+        if key == kits.GEONKICK:
+            continue    # its kits are under "Drum kits", its kicks have a kind of their own
         out.append(p)
     # (By name; the one for Linux before the same one for Windows.)
     return sorted(out, key=lambda p: (p["name"].lower(), bool(p.get("windows"))))
@@ -441,7 +454,11 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
             if s.get("drums"):
                 kind = ", recorded drums, played by DrumGizmo" if s.get("drumgizmo") else ", sampled"
                 kit_lines.append({"label": s["name"] + kind, "instrument": samples.instrument(s)})
-        add("Drum kits", kit_lines)
+        geonkick_kits, geonkick_kicks = ([], [])
+        if has_plugin(plugins, kits.GEONKICK):
+            geonkick_kits, geonkick_kicks = kits.geonkick_sounds()
+        add("Drum kits", kit_lines + geonkick_kits)
+        add(GEONKICK_KICKS, geonkick_kicks)
     else:
         own = []
         for sound_id, sound in loops.SOUNDS.items():
@@ -483,6 +500,8 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
 
 
 GET_SAMPLES = "Get sampled instruments"
+# Geonkick's kicks, each on its own (kits.py): on drum tracks.
+GEONKICK_KICKS = "Synthesized kicks, made by Geonkick (play only the kick drum)"
 
 
 def get_lines(sampled, getting=None):
@@ -574,7 +593,7 @@ def same_instrument(a, b):
         if not i:
             return None
         return {k: i.get(k) for k in ("kind", "sound", "patch", "plugin", "program", "midi_program", "midi_bank",
-                                      "sfz", "preset", "drumgizmo")}
+                                      "sfz", "preset", "drumgizmo", "geonkick")}
     return core(a) == core(b)
 
 
@@ -609,6 +628,11 @@ def measure_key(sound, track_sound):
     """What a measurement is kept under: the sound, and the notes it was
     measured with."""
     core = {k: v for k, v in sound.items() if k != "state"}
+    if sound.get("plugin") in (kits.DRUMGIZMO, kits.GEONKICK) and sound.get("state"):
+        # Their kit is in their state, made anew from the kit (kits.py), so
+        # one kit's state is always the same: without it every kit would
+        # share one measurement.
+        core["kit"] = hashlib.sha1(sound["state"].encode("utf-8")).hexdigest()
     if sound.get("kind") == "sampler":
         core = {"kind": "sampler", "samples": len(sound.get("samples", []))}
     return json.dumps([core, family(track_sound), loops.SOUNDS.get(track_sound, {}).get("octave", 4)], sort_keys=True)
@@ -818,9 +842,10 @@ def read_instrument(data):
         for key in ("program", "midi_program", "midi_bank"):
             if isinstance(data.get(key), int) and not isinstance(data.get(key), bool):
                 inst[key] = data[key]
-        # A sampled instrument (samples.py), a recorded drum kit (kits.py), a
-        # .vstpreset; the group a program is in (for its demo, demos.py).
-        for key in ("sfz", "pack", "preset", "drumgizmo", "midimap", "group", "program_name"):
+        # A sampled instrument (samples.py), a recorded or synthesized drum
+        # kit (kits.py), a .vstpreset; the group a program is in (for its
+        # demo, demos.py).
+        for key in ("sfz", "pack", "preset", "drumgizmo", "midimap", "geonkick", "group", "program_name"):
             if isinstance(data.get(key), str) and data[key]:
                 inst[key] = data[key]
     if isinstance(data.get("gain_db"), (int, float)) and not isinstance(data.get("gain_db"), bool):

@@ -54,6 +54,8 @@ def get_or_stop(win, cid):
     question = (f"Get {coll['name']}? {coll['about'][0].upper()}{coll['about'][1:]}. "
                 f"The download is {samples.size_words(samples.download_bytes(coll))}, from the people who "
                 f"recorded them; about {samples.size_words(samples.kept_bytes(coll))} stays. "
+                + ("That is big: on a slow internet connection it can take some hours. "
+                   if samples.download_bytes(coll) >= 2e9 else "")
                 + ("Some of them ask to be credited when you share a song made with them; Sona Studio writes the "
                    "credits for you when you export. " if credit else
                    "They were given to everyone: use them in any music, shared or sold. ")

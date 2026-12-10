@@ -21,9 +21,9 @@
 # what each is and its licence). All of them were tried in the engine with
 # no display and no sound card: they are found, load, and change the sound.
 # They add about 255 MB, and Odin 2, Vitalium, ZynAddSubFX and DrumGizmo
-# (December 10, 2026) about 90 MB more. Left out on purpose: Geonkick (a
-# drum synthesizer: it loads in the engine but makes no sound, as it comes
-# and with a kit), setBfree (the tonewheel
+# (December 10, 2026) about 90 MB more, and Geonkick (a drum synthesizer,
+# with its own kits and kicks, sonastudio/kits.py) a few MB more. Left out
+# on purpose: setBfree (the tonewheel
 # organ: JUCE's LV2 host does not find its synth, and the General MIDI
 # Synth has organs) and the MDA set (seven more instruments and thirty
 # small effects with names that say little: too much to wade through; the
@@ -33,7 +33,7 @@
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
 , x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me, sfizz-ui
-, odin2, distrho-ports, zynaddsubfx, drumgizmo, runCommand, removeReferencesTo
+, odin2, distrho-ports, zynaddsubfx, drumgizmo, geonkick, runCommand, removeReferencesTo
 , pulseaudio, _7zz }:
 
 let
@@ -137,6 +137,40 @@ let
     remove-references-to -t ${zynaddsubfx} $out/lib/lv2/ZynAddSubFX.lv2/ZynAddSubFX.so
   '';
 
+  # Geonkick (GPL 3), the drum synthesizer: its LV2 plugin, and the presets
+  # Sona Studio offers (sonastudio/kits.py), without its program and its
+  # window's own files. Its description is changed in one place: it now
+  # says that its first output is the main one (pg:mainOutput). Without
+  # that, JUCE's LV2 host takes the output whose name sorts first,
+  # "Audition", which only plays what Geonkick's own screen tries out, and
+  # every track with Geonkick was silent. Only the plugin with sixteen
+  # drums (a kit) comes; "Geonkick Single" (one drum) is left out. The
+  # plugin names the package's own presets folder, which its window looks
+  # in; that name is taken out, so the package does not come along.
+  geonkick-lv2 = runCommand "geonkick-lv2-${geonkick.version}" {
+    nativeBuildInputs = [ removeReferencesTo ];
+  } ''
+    mkdir -p $out/lib/lv2/geonkick.lv2 $out/share/geonkick/presets
+    cp ${geonkick}/lib/lv2/geonkick.lv2/geonkick_lv2.so $out/lib/lv2/geonkick.lv2/
+    sed 's|^\(    doap:name "Geonkick";\)$|\1\n    pg:mainOutput multi:Out1 ;|' \
+      ${geonkick}/lib/lv2/geonkick.lv2/geonkick.ttl > $out/lib/lv2/geonkick.lv2/geonkick.ttl
+    grep -q 'pg:mainOutput multi:Out1' $out/lib/lv2/geonkick.lv2/geonkick.ttl
+    cat > $out/lib/lv2/geonkick.lv2/manifest.ttl <<'EOF'
+    @prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+    <http://geonkick.org/geonkick>
+      a lv2:Plugin;
+      lv2:binary <geonkick_lv2.so>;
+      rdfs:seeAlso <geonkick.ttl>.
+    EOF
+    for kit in TimeKit DSoS UnfaTutorial DigitalSamba SPKickPresetsVol1 ToniLinkTechnoKicks HaraldReveryKicks; do
+      cp -r ${geonkick}/share/geonkick/presets/$kit $out/share/geonkick/presets/
+    done
+    chmod -R u+w $out
+    remove-references-to -t ${geonkick} $out/lib/lv2/geonkick.lv2/geonkick_lv2.so
+  '';
+
   # The instruments and effects that come with Sona Studio. The engine looks
   # in lib/vst3 and lib/lv2 of each (SONA_STUDIO_PLUGIN_PATH).
   plugins = [
@@ -160,6 +194,8 @@ let
     zynaddsubfx-lv2   # ZynAddSubFX, a synthesizer (GPL 2 or later), with 1,150 sounds
     drumgizmo         # DrumGizmo (LGPL 3 or later): plays recorded drum kits, which
                       # each person downloads on request (sonastudio/kits.py)
+    geonkick-lv2      # Geonkick (GPL 3), a drum synthesizer, with its kits and kicks
+                      # (CC BY 4.0, CC BY-SA 4.0 and CC0, kits.py)
   ];
 in
 stdenv.mkDerivation {
@@ -201,11 +237,12 @@ stdenv.mkDerivation {
       --prefix SONA_STUDIO_PLUGIN_PATH : ${lib.concatStringsSep ":" plugins} \
       --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
+      --set-default SONA_STUDIO_GEONKICK ${geonkick-lv2}/share/geonkick/presets \
       --prefix SONA_STUDIO_VST3_PRESETS : $out/share/sona-studio/vst3-presets \
       --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz ]}
   '';
 
-  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2; };
+  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2 geonkick-lv2; };
 
   meta = {
     description = "Make songs from loops by ear and with the keyboard (an early first version)";
