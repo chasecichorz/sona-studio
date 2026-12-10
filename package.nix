@@ -20,7 +20,10 @@
 # looking for sounds before making music (the list "plugins" below, with
 # what each is and its licence). All of them were tried in the engine with
 # no display and no sound card: they are found, load, and change the sound.
-# They add about 255 MB. Left out on purpose: setBfree (the tonewheel
+# They add about 255 MB, and Odin 2, Vitalium, ZynAddSubFX and DrumGizmo
+# (December 10, 2026) about 90 MB more. Left out on purpose: Geonkick (a
+# drum synthesizer: it loads in the engine but makes no sound, as it comes
+# and with a kit), setBfree (the tonewheel
 # organ: JUCE's LV2 host does not find its synth, and the General MIDI
 # Synth has organs) and the MDA set (seven more instruments and thirty
 # small effects with names that say little: too much to wade through; the
@@ -30,6 +33,7 @@
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
 , x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me, sfizz-ui
+, odin2, distrho-ports, zynaddsubfx, drumgizmo, runCommand, removeReferencesTo
 , pulseaudio, _7zz }:
 
 let
@@ -98,6 +102,41 @@ let
 
   python = python3.withPackages (ps: [ ps.pygobject3 ]);
 
+  # Three instruments are taken out of bigger packages, so that only what
+  # Sona Studio plays comes with it (nothing in them is changed):
+  #
+  # Odin 2 (GPL 3), the synthesizer: its VST3 plugin only. The package
+  # has it three more times (LV2, CLAP, a program of its own), 160 MB in
+  # all. Its own sounds are made into presets below (sonastudio/odin.py).
+  odin2-vst3 = runCommand "odin2-vst3-${odin2.version}" { } ''
+    mkdir -p $out/lib/vst3
+    cp -r ${odin2}/lib/vst3/Odin2.vst3 $out/lib/vst3/
+  '';
+  # Vitalium (GPL 3): the free build of the synthesizer Vital, from DISTRHO
+  # Ports, which has about forty plugins (430 MB). Vital itself, with its
+  # sounds, is not free software and does not come with Sona.
+  vitalium = runCommand "vitalium-${distrho-ports.version}" { } ''
+    mkdir -p $out/lib/vst3
+    cp -r ${distrho-ports}/lib/vst3/vitalium.vst3 $out/lib/vst3/
+  '';
+  # ZynAddSubFX (GPL 2 or later): its LV2 instrument and its 1,150 sounds
+  # (LV2 presets), without its window (which would bring a second C
+  # compiler with it, about 280 MB). The plugin names the folder of the
+  # package's own sound banks, which its window uses; that name is taken
+  # out, so the package does not come along.
+  zynaddsubfx-lv2 = runCommand "zynaddsubfx-lv2-${zynaddsubfx.version}" {
+    nativeBuildInputs = [ removeReferencesTo ];
+  } ''
+    mkdir -p $out/lib/lv2/ZynAddSubFX.lv2
+    cd ${zynaddsubfx}/lib/lv2/ZynAddSubFX.lv2
+    cp ZynAddSubFX.so ZynAddSubFX.ttl presets.ttl $out/lib/lv2/ZynAddSubFX.lv2/
+    # The manifest without the window's part.
+    sed '/DPF_UI/,/^$/d; /ui:ui/d' manifest.ttl > $out/lib/lv2/ZynAddSubFX.lv2/manifest.ttl
+    cp -r ${zynaddsubfx}/lib/lv2/ZynAddSubFX.lv2presets $out/lib/lv2/
+    chmod -R u+w $out
+    remove-references-to -t ${zynaddsubfx} $out/lib/lv2/ZynAddSubFX.lv2/ZynAddSubFX.so
+  '';
+
   # The instruments and effects that come with Sona Studio. The engine looks
   # in lib/vst3 and lib/lv2 of each (SONA_STUDIO_PLUGIN_PATH).
   plugins = [
@@ -116,6 +155,11 @@ let
     sfizz-ui          # sfizz, the SFZ sampler (VST3 and LV2; the library BSD 2, the
                       # plugins GPL 3): plays the sampled instruments (sonastudio/
                       # samples.py), which each person downloads on request
+    odin2-vst3        # Odin 2, a synthesizer (GPL 3), with its 260 sounds as presets
+    vitalium          # Vitalium, the free build of Vital (GPL 3); no sounds of its own
+    zynaddsubfx-lv2   # ZynAddSubFX, a synthesizer (GPL 2 or later), with 1,150 sounds
+    drumgizmo         # DrumGizmo (LGPL 3 or later): plays recorded drum kits, which
+                      # each person downloads on request (sonastudio/kits.py)
   ];
 in
 stdenv.mkDerivation {
@@ -141,6 +185,9 @@ stdenv.mkDerivation {
     # The drum kit is worked out from numbers, once, here (sonastudio/drums.py).
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$out/share/sona-studio ${python}/bin/python3 -m sonastudio.drums \
       $out/share/sona-studio/drums
+    # Odin 2's own sounds, as VST3 presets the Sounds window lists (sonastudio/odin.py).
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$out/share/sona-studio ${python}/bin/python3 -m sonastudio.odin \
+      "${odin2.src}/assets/Soundbanks/Factory Presets" $out/share/sona-studio/vst3-presets
     install -Dm644 sona-studio.desktop $out/share/applications/sona-studio.desktop
     install -Dm644 README.md $out/share/doc/sona-studio/README.md
     install -Dm644 guide.html $out/share/doc/sona-studio/guide.html
@@ -154,10 +201,11 @@ stdenv.mkDerivation {
       --prefix SONA_STUDIO_PLUGIN_PATH : ${lib.concatStringsSep ":" plugins} \
       --set-default SONA_STUDIO_SURGE_PATCHES ${surge-xt}/share/surge-xt/patches_factory \
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
+      --prefix SONA_STUDIO_VST3_PRESETS : $out/share/sona-studio/vst3-presets \
       --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz ]}
   '';
 
-  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins; };
+  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2; };
 
   meta = {
     description = "Make songs from loops by ear and with the keyboard (an early first version)";

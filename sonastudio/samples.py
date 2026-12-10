@@ -43,8 +43,9 @@ import tarfile
 import threading
 import time
 import urllib.parse
+import zipfile
 
-from . import library
+from . import kits, library
 from .library import Cancelled, LibraryError, gigabytes
 
 FORMAT = "sona-studio-samples"
@@ -516,6 +517,66 @@ COLLECTIONS = [
          "page": "https://github.com/sgossner/VSCO-2-CE", "files": VSCO_FILES},
         ],
     },
+] + [
+    # Recorded drum kits, played by DrumGizmo (kits.py), one collection
+    # each: they are big. "drumgizmo": the kit file and key map used (a kit
+    # comes in several versions), and, where its drums are not on the
+    # General MIDI keys, "gm" (key -> key). "unpacked": the most room it
+    # takes while it is made ready (unpacked and mixed into two channels);
+    # "bytes": what stays. Measured on December 10, 2026.
+    {"id": "dg-" + p["id"], "name": "DrumGizmo: " + p["name"], "about": p.pop("about"), "packs": [p]}
+    for p in [
+        {"id": "drskit", "name": "DRS kit", "about": "a real rock and pop drum kit, recorded with thirteen "
+                                                    "microphones",
+         "family": "Drums and percussion", "drums": True,
+         "url": "https://drumgizmo.org/kits/DRSKit/DRSKit2_1.zip", "ext": ".zip", "size": 2803397710,
+         "sha256": "529f2dcad836593167d0cab218f125f591cd71199748fa681e05e3866667f090",
+         "unpacked": 4712600000, "bytes": 409948664, "license": "CC BY 4.0",
+         "by": "the DrumGizmo team and Jes Eiler of DRSDrums",
+         "page": "https://drumgizmo.org/wiki/doku.php?id=kits:drskit",
+         "drumgizmo": {"kit": "DRSKit/DRSKit_basic.xml", "midimap": "DRSKit/Midimap_basic.xml",
+                       "name": "DRS kit"}},
+        {"id": "muldjordkit3", "name": "MuldjordKit", "about": "a metal and rock kit with two kick drums, four "
+                                                            "toms and five cymbals, recorded with sixteen microphones",
+         "family": "Drums and percussion", "drums": True,
+         "url": "https://drumgizmo.org/kits/MuldjordKit/MuldjordKit3.zip", "ext": ".zip", "size": 2536576789,
+         "sha256": "db94f910913185ee17c5abb77d285a27476dee979db0ccebdc7ed68404514c96", "unpacked": 4360143889, "bytes": 484911445, "license": "CC BY 4.0",
+         "by": "Lars Muldjord", "page": "https://drumgizmo.org/wiki/doku.php?id=kits:muldjordkit",
+         "drumgizmo": {"kit": "MuldjordKit3/MuldjordKit3.xml", "midimap": "MuldjordKit3/Midimap.xml",
+                       "name": "MuldjordKit 3"}},
+        {"id": "aasimonster", "name": "Aasimonster", "about": "a death metal kit, recorded with sixteen "
+                                                            "microphones",
+         "family": "Drums and percussion", "drums": True,
+         "url": "https://drumgizmo.org/kits/Aasimonster/aasimonster2_1.zip", "ext": ".zip", "size": 2416291882,
+         "sha256": "e0eb6337dae3602c8a4f735e6b5245cf35e1e4909242cfaf5517eb2d725207df", "unpacked": 3577142663, "bytes": 398311931, "license": "CC BY 4.0",
+         "by": "Deva and Chaot4 of the DrumGizmo team, the kit of the band DIE",
+         "page": "https://drumgizmo.org/wiki/doku.php?id=kits:the_aasimonster",
+         "drumgizmo": {"kit": "aasimonster2/aasimonster.xml", "midimap": "aasimonster2/midimap.xml",
+                       "name": "Aasimonster kit"}},
+        {"id": "shittykit", "name": "Shitty kit", "about": "a cheap, well-used drum kit with a raw, "
+                                                          "garage sound",
+         "family": "Drums and percussion", "drums": True,
+         "url": "https://drumgizmo.org/kits/ShittyKit/ShittyKit1_2.zip", "ext": ".zip", "size": 369655148,
+         "sha256": "acf7c4b0fb01b9c764dca176a3603c25cd9685e5e82a5f7119d16cec7e7af807",
+         "unpacked": 726519931, "bytes": 183966728, "license": "CC BY 4.0", "by": "Sardonicus",
+         "page": "https://drumgizmo.org/wiki/doku.php?id=kits:shittykit",
+         "drumgizmo": {"kit": "ShittyKit/ShittyKit.xml", "midimap": "ShittyKit/midimap.xml",
+                       "name": "Shitty kit"}},
+        {"id": "sommerhack", "name": "Sommerhack kit", "about": "a playful kit of things that are not drums: "
+                                                              "a log, a clap, a chair, cups, a glass, a camera",
+         "family": "Drums and percussion", "drums": True,
+         "url": "https://drumgizmo.org/kits/sommerhack-kit.zip", "ext": ".zip", "size": 12051095,
+         "sha256": "7dbafc5502e800b8cd3b39c3317fae35261823eb9c4964cad84083700ae4a073",
+         "unpacked": 25903277, "bytes": 12998303, "license": "CC BY 4.0",
+         "by": "the DrumGizmo team, recorded at the Sommerhack 2016 camp",
+         "page": "https://drumgizmo.org/wiki/doku.php?id=kits:sommerhack-kit",
+         # The log is the kick, the clap the snare, the snap the closed
+         # hi-hat, the mug the open one, the glass the crash, the chair and
+         # the cup two toms, the camera the side stick.
+         "drumgizmo": {"kit": "sommerhack-kit/sommerhack-kit.xml", "midimap": "sommerhack-kit/Midimap_lpd8.xml",
+                       "name": "Sommerhack kit",
+                       "gm": {36: 38, 37: 45, 38: 36, 39: 49, 40: 37, 41: 50, 42: 46, 43: 42}}},
+    ]
 ]
 
 
@@ -590,7 +651,8 @@ def installed(folder=None):
         data = load_index(c["id"], folder)
         if data:
             for inst in data["instruments"]:
-                if isinstance(inst, dict) and isinstance(inst.get("sfz"), str):
+                if isinstance(inst, dict) and (isinstance(inst.get("sfz"), str)
+                                               or isinstance(inst.get("drumgizmo"), str)):
                     out.append(dict(inst, collection=c["id"]))
     return out
 
@@ -613,12 +675,26 @@ def full_path(rel, folder=None):
 
 def instrument(entry):
     """What a track is given for an instrument of installed()."""
+    if isinstance(entry.get("drumgizmo"), str):
+        return {"kind": "plugin", "plugin": kits.DRUMGIZMO, "plugin_name": "DrumGizmo", "name": entry["name"],
+                "drumgizmo": entry["drumgizmo"], "midimap": entry.get("midimap", ""),
+                "pack": entry.get("pack", "")}
     return {"kind": "plugin", "plugin": SFIZZ, "plugin_name": SFIZZ, "name": entry["name"],
             "sfz": entry["sfz"], "pack": entry.get("pack", "")}
 
 
 def is_sampled(inst):
-    return bool(inst) and inst.get("kind") == "plugin" and isinstance(inst.get("sfz"), str)
+    """A sampled instrument (sfizz and an SFZ file) or a recorded drum kit
+    (DrumGizmo and its kit): one whose recordings were downloaded."""
+    return bool(inst) and inst.get("kind") == "plugin" and (isinstance(inst.get("sfz"), str)
+                                                            or isinstance(inst.get("drumgizmo"), str))
+
+
+def is_here(inst, folder=None):
+    """Whether a sampled instrument's files are on this computer."""
+    if isinstance(inst.get("drumgizmo"), str):
+        return full_path(inst["drumgizmo"], folder) is not None and full_path(inst.get("midimap"), folder) is not None
+    return full_path(inst.get("sfz"), folder) is not None
 
 
 # ----- unpacking, and finding the instruments -----
@@ -630,12 +706,16 @@ def _words(stem):
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
-def find_instruments(cid, pack, folder=None):
-    """The instruments of an unpacked pack, as the index keeps them."""
+def find_instruments(cid, pack, folder=None, progress=None, cancel=None):
+    """The instruments of an unpacked pack, as the index keeps them.
+    progress and cancel are for a DrumGizmo kit, which takes a while
+    (drumgizmo_instruments)."""
     base = folder or samples_dir()
     top = os.path.join(base, cid, pack["id"])
     names = pack.get("files") or {}
     out = []
+    if pack.get("drumgizmo"):
+        return drumgizmo_instruments(cid, pack, base, progress, cancel)
     for where, dirs, files in os.walk(top):
         dirs.sort()
         for f in sorted(files):
@@ -680,6 +760,32 @@ def gm_copy(path, mapping):
     return copy
 
 
+def drumgizmo_instruments(cid, pack, base, progress=None, cancel=None):
+    """A DrumGizmo kit, once unpacked: its kit made into one with two
+    channels (kits.drumgizmo_stereo), and its key map moved to the General
+    MIDI drum keys where it needs that (kits.drumgizmo_midimap)."""
+    top = os.path.join(base, cid, pack["id"])
+    dg = pack["drumgizmo"]
+    kit = os.path.join(top, dg["kit"])
+    midimap = os.path.join(top, dg["midimap"])
+    if not (os.path.isfile(kit) and os.path.isfile(midimap)):
+        raise LibraryError(f"{pack['name']} came without its kit file, so it cannot be played.")
+    done = os.path.splitext(kit)[0] + " (Sona stereo).xml"
+    if os.path.isfile(done):
+        stereo = done           # made ready before (the index was not written)
+    else:
+        try:
+            stereo = kits.drumgizmo_stereo(kit, progress=progress, cancel=cancel)
+        except InterruptedError:
+            raise Cancelled() from None
+        except (ValueError, OSError, SyntaxError) as e:
+            raise LibraryError(f"{pack['name']} could not be made ready: {e}") from e
+    gm = kits.drumgizmo_midimap(midimap, dg.get("gm") or {})
+    return [{"name": dg.get("name") or pack["name"], "family": pack["family"],
+             "drumgizmo": os.path.relpath(stereo, base), "midimap": os.path.relpath(gm, base),
+             "pack": pack["id"], "license": pack["license"], "drums": True}]
+
+
 def _inside(top):
     """Takes away anything an archive made that is not a plain file or
     folder inside top (links, devices)."""
@@ -695,11 +801,23 @@ def _inside(top):
 
 
 def unpack(archive, dest, sevenzip="7zz"):
-    """Unpacks a .7z or .tar.* file into dest (made new)."""
+    """Unpacks a .zip, .7z or .tar.* file into dest (made new)."""
     if os.path.exists(dest):
         shutil.rmtree(dest)
     os.makedirs(dest)
-    if archive.endswith(".7z"):
+    if archive.endswith(".zip"):
+        try:
+            with zipfile.ZipFile(archive) as z:
+                real = os.path.realpath(dest)
+                for info in z.infolist():
+                    target = os.path.realpath(os.path.join(dest, info.filename))
+                    if target != real and not target.startswith(real + os.sep):
+                        raise LibraryError("A downloaded file tried to put something outside its folder, so it "
+                                           "was not used.")
+                z.extractall(dest)
+        except (zipfile.BadZipFile, OSError) as e:
+            raise LibraryError(f"A downloaded file could not be unpacked: {e}") from e
+    elif archive.endswith(".7z"):
         try:
             r = subprocess.run([sevenzip, "x", "-y", "-bd", "-snl-", "-o" + dest, archive],
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
@@ -859,7 +977,9 @@ class Job:
                 need += left                    # the files are the instruments
                 keep += p.get("bytes", p["size"])
             else:
-                need += left + p.get("bytes", p["size"])
+                # (A DrumGizmo kit takes more while it is made ready:
+                # "unpacked" is that.)
+                need += left + p.get("unpacked", p.get("bytes", p["size"]))
                 keep += p.get("bytes", p["size"])
         return need + MARGIN_BYTES, keep
 
@@ -961,7 +1081,16 @@ class Job:
                 self._get_archive(pack, progress)
         instruments = []
         for pack in coll["packs"]:
-            instruments += find_instruments(self.cid, pack, self.folder)
+            said = [-1]
+
+            def mixing(done, total, pack=pack):
+                pct = done * 100 // max(1, total)
+                if pct != said[0]:
+                    self.status(f"Making {pack['name']} ready: {pct} percent.")
+                if pct // 25 != said[0] // 25:
+                    self.say(f"Making {pack['name']} ready: {pct} percent.")
+                said[0] = pct
+            instruments += find_instruments(self.cid, pack, self.folder, mixing, self.cancel)
         write_index(coll, instruments, self.folder)
         self._stage("done")
         if os.path.isdir(self.downloads):
@@ -970,8 +1099,12 @@ class Job:
                     p = os.path.join(self.downloads, name)
                     shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         n = len(instruments)
-        self.say(f"{coll['name']} are ready: {n} sampled instrument{'s' if n != 1 else ''}. They are in the Sounds "
-                 "window, under Sampled instruments.")
+        if n and all(i.get("drumgizmo") for i in instruments):
+            self.say(f"{coll['name']} is ready. It is a drum kit for drum tracks: in the Sounds window, under "
+                     "Drum kits.")
+        else:
+            self.say(f"{coll['name']} are ready: {n} sampled instrument{'s' if n != 1 else ''}. They are in the "
+                     "Sounds window, under Sampled instruments.")
         return True
 
     def _get_archive(self, pack, progress):

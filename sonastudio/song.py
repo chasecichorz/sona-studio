@@ -432,7 +432,7 @@ class Song:
     def missing_samples(self):
         """The tracks whose sampled instrument is not on this computer."""
         return [t for t in self.tracks
-                if samples.is_sampled(t.get("instrument")) and samples.full_path(t["instrument"]["sfz"]) is None]
+                if samples.is_sampled(t.get("instrument")) and not samples.is_here(t["instrument"])]
 
     def credits(self):
         """The credits file written on export: the recorded loops and the

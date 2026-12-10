@@ -668,6 +668,8 @@ public:
                                       for any VST3 plugin
           "sfz": "/path/to.sfz"       the file sfizz plays (also after a state)
           "program": 3                one of the plugin's own programs
+          "program_name": "..."       its name, which counts if the number
+                                      now names another
           "state": "..."              its whole state (see stateOf), which
                                       then counts instead of patch and program
           "midi_program": 0-127, "midi_bank": 0-16383
@@ -756,9 +758,25 @@ public:
                     if (auto* ext = dynamic_cast<te::ExternalPlugin*> (instrument.get()))
                     {
                         const guard::Scope scope (*instrument, "state");     // guard.h
+                        int chosen = program;
 
-                        if (program < ext->getNumPrograms())
-                            ext->setCurrentProgram (program, true);
+                        // The program's name, when the song has it: a plugin
+                        // whose programs are its LV2 presets (ZynAddSubFX)
+                        // may list them in another order after an update, and
+                        // the song is to keep its sound, not its number.
+                        const auto wanted = sound.getProperty ("program_name", juce::String()).toString().trim();
+
+                        if (wanted.isNotEmpty() && (chosen >= ext->getNumPrograms()
+                                                     || ext->getProgramName (chosen).trim() != wanted))
+                            for (int i = 0; i < ext->getNumPrograms(); ++i)
+                                if (ext->getProgramName (i).trim() == wanted)
+                                {
+                                    chosen = i;
+                                    break;
+                                }
+
+                        if (chosen < ext->getNumPrograms())
+                            ext->setCurrentProgram (chosen, true);
                     }
 
                 given.patch = patch;

@@ -36,9 +36,10 @@ and return the words to say, and every change can be undone.
 """
 
 import json
+import re
 import os
 
-from . import drums, library, loops, samples
+from . import drums, kits, library, loops, samples
 
 # The plugins Sona Studio knows by name.
 GM_SYNTH = "LV2:http://gareus.org/oss/lv2/gmsynth"
@@ -158,6 +159,15 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
     elif kind == "surge":
         sound = {"kind": "plugin", "plugin": SURGE, "name": SURGE,
                  "patch": surge_patch_path(instrument.get("patch", ""), surge_patches)}
+    elif kind == "plugin" and isinstance(instrument.get("drumgizmo"), str):
+        # A recorded drum kit (kits.py): DrumGizmo, given the kit as its
+        # state, made anew each time from where the kit is on this computer.
+        kit = samples.full_path(instrument["drumgizmo"])
+        midimap = samples.full_path(instrument.get("midimap"))
+        if kit is None or midimap is None:
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
+        return {"kind": "plugin", "plugin": kits.DRUMGIZMO, "name": "DrumGizmo",
+                "state": kits.drumgizmo_state(kit, midimap)}
     elif kind == "plugin" and samples.is_sampled(instrument):
         path = samples.full_path(instrument["sfz"])
         if path is None:
@@ -170,6 +180,8 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
         for key in ("program", "midi_program", "midi_bank"):
             if isinstance(instrument.get(key), int):
                 sound[key] = instrument[key]
+        if isinstance(instrument.get("program"), int) and isinstance(instrument.get("program_name"), str):
+            sound["program_name"] = instrument["program_name"]
         if isinstance(instrument.get("preset"), str):
             sound["patch"] = instrument["preset"]       # a .vstpreset file (vst3_presets)
     else:
@@ -336,6 +348,8 @@ def other_instruments(plugins, track_family):
             continue    # under "Sampled instruments", each with its file
         if key.startswith(AVL_KITS):
             continue    # under "Drum kits" on drum tracks; not for notes
+        if key == kits.DRUMGIZMO:
+            continue    # silent with no kit: its kits are under "Drum kits"
         out.append(p)
     # (By name; the one for Linux before the same one for Windows.)
     return sorted(out, key=lambda p: (p["name"].lower(), bool(p.get("windows"))))
@@ -347,7 +361,11 @@ def vst3_preset_folders():
     """Where VST3 presets are kept on Linux (Steinberg's own places): the
     person's own first."""
     home = os.path.expanduser("~")
-    return [os.path.join(home, ".vst3", "presets"), "/usr/local/share/vst3/presets", "/usr/share/vst3/presets"]
+    # (SONA_STUDIO_VST3_PRESETS: the presets that come with Sona Studio,
+    # such as Odin 2's own sounds, odin.py.)
+    shipped = [p for p in os.environ.get("SONA_STUDIO_VST3_PRESETS", "").split(":") if p]
+    return [os.path.join(home, ".vst3", "presets")] + shipped + ["/usr/local/share/vst3/presets",
+                                                                  "/usr/share/vst3/presets"]
 
 
 def vst3_presets(plugin_name, folders=None):
@@ -413,16 +431,17 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
     if fam == "audio":
         return out
     if fam == "drums":
-        kits = [{"label": "Sona Studio's drum kit", "instrument": None}]
+        kit_lines = [{"label": "Sona Studio's drum kit", "instrument": None}]
         for p in drum_kits(plugins):
             name = p["name"].replace(" Drumkit", " drum kit")
-            kits.append({"label": name + ", real recorded drums",
-                         "instrument": {"kind": "plugin", "plugin": p["key"], "name": name,
-                                        "plugin_name": "AVL Drumkits"}})
+            kit_lines.append({"label": name + ", real recorded drums",
+                              "instrument": {"kind": "plugin", "plugin": p["key"], "name": name,
+                                             "plugin_name": "AVL Drumkits"}})
         for s in sampled:
             if s.get("drums"):
-                kits.append({"label": s["name"] + ", sampled", "instrument": samples.instrument(s)})
-        add("Drum kits", kits)
+                kind = ", recorded drums, played by DrumGizmo" if s.get("drumgizmo") else ", sampled"
+                kit_lines.append({"label": s["name"] + kind, "instrument": samples.instrument(s)})
+        add("Drum kits", kit_lines)
     else:
         own = []
         for sound_id, sound in loops.SOUNDS.items():
@@ -490,13 +509,39 @@ def with_programs(kind, programs):
     first = kind["sounds"][:1]
     presets = [s for s in kind["sounds"] if s["instrument"] and s["instrument"].get("preset")]
     # (Names end up in sentences: "Brassy is now Say Again.")
-    more = [{"label": str(pr["name"]).strip(), "kind_label": kind["label"],
-             "instrument": {"kind": "plugin", "plugin": p["key"], "name": str(pr["name"]).strip().rstrip("."),
-                            "plugin_name": p["name"], "program": int(pr["n"])}}
-            for pr in programs]
+    more = []
+    for pr in programs:
+        name, group = program_name(pr["name"])
+        inst = {"kind": "plugin", "plugin": p["key"], "name": name.rstrip("."), "plugin_name": p["name"],
+                "program": int(pr["n"]), "program_name": str(pr["name"]).strip()}
+        if group:
+            inst["group"] = group
+        more.append({"label": name + (f", {group}" if group else ""), "kind_label": kind["label"],
+                     "instrument": inst})
     kind["sounds"] = first + more + presets
     kind["loaded"] = True
     return kind
+
+
+_BANKED = re.compile(r"^(?P<bank>[^:]{1,60}):\s*(?:(?P<number>\d{1,4})\s*-\s*)?(?P<name>.*?)(?:\.xiz)?$")
+
+
+def program_name(text):
+    """A plugin's name for one of its programs, as it is said: (name,
+    group). ZynAddSubFX names its programs from its banks' files,
+    'Arpeggios: 0006-Aporggio6.xiz': that is ('Aporggio6', 'Arpeggios')."""
+    text = str(text).strip()
+    m = _BANKED.match(text)
+    if not m:
+        return text, ""
+    bank = m.group("bank").replace("_", " ").strip()
+    name = m.group("name").replace("_", " ").strip()
+    if not name:
+        # (One has no name in its file: 'the_mysterious_bank: 0032-.xiz'.)
+        if not m.group("number"):
+            return text, ""
+        name = f"Sound {int(m.group('number'))}"
+    return name, bank
 
 
 def kind_label(kind):
@@ -529,7 +574,7 @@ def same_instrument(a, b):
         if not i:
             return None
         return {k: i.get(k) for k in ("kind", "sound", "patch", "plugin", "program", "midi_program", "midi_bank",
-                                      "sfz", "preset")}
+                                      "sfz", "preset", "drumgizmo")}
     return core(a) == core(b)
 
 
@@ -773,7 +818,9 @@ def read_instrument(data):
         for key in ("program", "midi_program", "midi_bank"):
             if isinstance(data.get(key), int) and not isinstance(data.get(key), bool):
                 inst[key] = data[key]
-        for key in ("sfz", "pack", "preset"):     # a sampled instrument (samples.py); a .vstpreset
+        # A sampled instrument (samples.py), a recorded drum kit (kits.py), a
+        # .vstpreset; the group a program is in (for its demo, demos.py).
+        for key in ("sfz", "pack", "preset", "drumgizmo", "midimap", "group", "program_name"):
             if isinstance(data.get(key), str) and data[key]:
                 inst[key] = data[key]
     if isinstance(data.get("gain_db"), (int, float)) and not isinstance(data.get("gain_db"), bool):

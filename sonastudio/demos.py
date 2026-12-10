@@ -31,15 +31,15 @@ _WORDS = [
     ("drums", ("drum kit", "drums")),
     ("bass", ("bass",)),
     ("neutral", ("sound effects", "synth effects", "effect", "fx", "percussive", "rhythm", "sequence",
-                 "atmosphere", "texture", "noise")),
+                 "atmosphere", "texture", "noise", "drone", "chiptune")),
     ("chords", ("piano", "keys", "organ", "pad", "choir", "ensemble", "accordion", "chord", "polysynth",
-                "harpsichord", "clavinet", "electric piano")),
+                "harpsichord", "clavinet", "electric piano", "stab", "rhodes")),
     ("melody", ("lead", "string", "violin", "viola", "cello", "brass", "trumpet", "trombone", "horn", "tuba",
                 "reed", "sax", "oboe", "clarinet", "bassoon", "flute", "piccolo", "recorder", "ocarina", "pipe",
                 "woodwind", "wind", "guitar", "ukulele", "pluck", "bell", "mallet", "marimba", "xylophone",
                 "glockenspiel", "vibraphone", "tuned percussion", "chromatic percussion", "harp", "kalimba",
                 "hang", "world", "ethnic", "bagpipe", "voice", "vox", "whistle", "sitar", "banjo", "koto",
-                "glass", "timpani", "arp")),
+                "glass", "timpani", "arp", "chime")),
 ]
 
 # Sona Studio's own sounds, by what they are.
@@ -59,8 +59,13 @@ def role_of(kind_label="", instrument=None, track_sound=None):
         return _OWN.get(inst.get("sound"), "neutral")
     if not instrument and track_sound in _OWN:
         return _OWN[track_sound]
-    # (A bassoon is not a bass.)
-    texts = [str(t or "").lower().replace("bassoon", "oboe") for t in (kind_label, inst.get("name"))]
+    # The group a program or preset is in says most ("Bass", "Pads": a
+    # ZynAddSubFX bank, the folder of one of Odin 2's sounds), then the kind
+    # and the name. (A bassoon is not a bass.)
+    group = inst.get("group") or ""
+    if not group and isinstance(inst.get("preset"), str):
+        group = os.path.basename(os.path.dirname(inst["preset"]))
+    texts = [str(t or "").lower().replace("bassoon", "oboe") for t in (group, kind_label, inst.get("name"))]
     for text in texts:
         for role, words in _WORDS:
             if any(w in text for w in words):

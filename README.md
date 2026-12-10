@@ -129,6 +129,39 @@ x42-avldrums (five kits of real recorded drums), Dexed, the Dragonfly
 reverbs and master_me (offered as "Automatic mastering",
 `sounds.PLAIN_EFFECTS`). Their licences are under "Licences" below.
 
+Since December 10, 2026 also (about 95 MB more):
+
+- Odin 2, its VST3 plugin only (`odin2-vst3` in `package.nix`, copied out
+  of nixpkgs' odin2, which has it in four forms, 160 MB). It has no
+  programs; its 260 factory sounds (`assets/Soundbanks/Factory Presets`
+  in its source, JUCE ValueTrees written as binary) are made into VST3
+  presets when the package is built (`sonastudio/odin.py`: the tree as
+  XML, `copyXmlToBinary`, as the "Comp" chunk), in
+  `share/sona-studio/vst3-presets/TheWaveWarden/Odin2/GROUP/`, which the
+  wrapper names in `SONA_STUDIO_VST3_PRESETS`; `sounds.vst3_preset_folders`
+  looks there after the person's own folder. The makers' marks ("[RS]")
+  are taken out of the names.
+- Vitalium, the GPL build of Vital, VST3 only (`vitalium`, copied out of
+  DISTRHO Ports, 430 MB with about forty plugins). It has no sounds of its
+  own. DISTRHO Ports has 17 LV2 presets for it by unfa, with no licence of
+  their own written anywhere (only the repository's GPL), so they are
+  left out. No other free set with a clear licence was found.
+- ZynAddSubFX, its LV2 instrument and its 1,150 LV2 presets
+  (`zynaddsubfx-lv2`): without its window, whose library brings a second
+  C compiler with it (about 280 MB); the plugin's own path to the banks
+  folder (used by the window) is taken out with remove-references-to. JUCE
+  gives the presets as programs, named "BANK: NNNN-NAME.xiz";
+  `sounds.program_name` makes that "NAME, BANK", and the bank is kept as
+  `"group"` (for the demo). LV2 presets have no fixed order, so a program
+  is kept with its name too (`"program_name"`); the engine looks for the
+  program by that name when the number names another (`ensureInstrument`).
+- DrumGizmo (LV2), and its kits on request (`sonastudio/kits.py`; see
+  Sampled instruments).
+- Left out: Geonkick (GPL 3, a drum synthesizer, LV2 only in nixpkgs). It
+  loads in the engine, but makes no sound, as it comes or given a kit as
+  its state (its kit is then read; it still sends nothing out), in real
+  time and when rendered. The cause was not found.
+
 ## Another sound for a track, settings, effects
 
 **A track's sound.** `track["sound"]` stays what it was (it says which
@@ -1121,6 +1154,26 @@ the real ones (the tests).
   on another computer plays the instrument from where that computer has
   it. CC BY packs go into the credits file on export
   (`samples.credits_text`).
+- DrumGizmo kits (`kits.py`): six-figure megabytes to gigabytes each, so
+  one collection each, `"dg-ID"`, a `.zip` from drumgizmo.org pinned by
+  sha256 (unpacked with `zipfile`, every name checked to stay inside).
+  `"drumgizmo"` in the pack names the kit file and key map used (a kit
+  comes in several versions), and `"gm"` moves keys where the key map is
+  not General MIDI's. A recorded kit has 8 to 16 channels, one per
+  microphone, and DrumGizmo puts each on an output of its own; the
+  engine's track hears only the first two (DrumGizmo maps each
+  instrument channel to one kit channel, so they cannot be joined in the
+  kit file). So `kits.drumgizmo_stereo` mixes every hit, once, with
+  ffmpeg, into a 2-channel float WAV (pairs whose channel names end in L,
+  R, Left, Right stay left and right; every other microphone at half in
+  both), writes "KIT (Sona stereo).xml" and "INSTRUMENT.sona-stereo.xml"
+  files that play those, and removes every other recording in the kit's
+  folder. `"unpacked"` is the most room that takes, `"bytes"` what stays.
+  In a song: `{"kind": "plugin", "plugin": kits.DRUMGIZMO, "drumgizmo":
+  RELATIVE KIT, "midimap": RELATIVE MAP, "pack": ID}`; `sounds.engine_sound`
+  gives DrumGizmo its LV2 state with the full paths (`kits.drumgizmo_state`:
+  the Turtle JUCE's LV2 host keeps, as `"x1:-1:"` and JUCE's base 64),
+  always anew (DrumGizmo has no settings a list could show).
 - VST3 preset files: `sounds.vst3_presets` looks in `~/.vst3/presets`,
   `/usr/local/share/vst3/presets` and `/usr/share/vst3/presets`, under
   MAKER/PLUGIN NAME; they are sounds of the plugin's kind with
@@ -1708,7 +1761,13 @@ the recordings in it are Glen MacArthur's AVL Drumkits, CC BY-SA 3.0, with
 his statement that music made with them may be shared or sold freely and
 without credit (share-alike is for changed or new sample sets). Dexed is
 GPL 3; the Dragonfly reverbs and master_me are GPL 3 or later. sfizz is
-BSD 2 (the library) and GPL 3 (its plugins). The sampled instruments are
+BSD 2 (the library) and GPL 3 (its plugins). Odin 2 is GPL 3, its factory
+sounds too (they are part of its source, under its licence). Vitalium is
+GPL 3 (Vital's own presets and wavetables are not free and are not in
+it). ZynAddSubFX is GPL 2 or later, with its banks of sounds, which come
+with it. DrumGizmo is LGPL 3 or later; its kits are not part of the
+package: each person downloads them, and each is CC BY 4.0 (credited in
+the credits file on export). The sampled instruments are
 not part of the package: each person downloads them, and each keeps its
 own licence (CC0, CC BY 3.0 or CC BY 4.0; see Sampled instruments). The recorded loops are not part of the package: each
 person downloads them, and each keeps its own licence (CC0 or CC BY 3.0).
