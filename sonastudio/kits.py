@@ -322,7 +322,7 @@ GEONKICK_KICKS = [
     {"id": "sp", "folder": "SPKickPresetsVol1", "name": "SP kick presets", "by": "Oleh Bardiuk",
      "license": "CC0"},
     {"id": "toni", "folder": "ToniLinkTechnoKicks", "name": "Techno kicks", "by": "Toni Link",
-     "license": "CC BY 4.0"},
+     "license": "CC BY 4.0", "inner_names": True},
     {"id": "harald", "folder": "HaraldReveryKicks", "name": "Harald Revery kicks", "by": "Harald Revery",
      "license": "CC0"},
 ]
@@ -356,7 +356,9 @@ def _kick_name(path, collection):
             inner = (json.load(f).get("kick") or {}).get("name", "")
     except (OSError, ValueError, AttributeError):
         inner = ""
-    name = inner if inner and inner != "Default" else stem
+    # (The names inside are not to be trusted everywhere: the SP kicks are
+    # called "Default" and "kick-0". Toni Link's are "Techno Kick 01".)
+    name = inner if collection.get("inner_names") and inner and inner != "Default" else stem
     if name.isdigit():
         name = "Kick " + name
     words = name.replace("-", " ").replace("_", " ").split()

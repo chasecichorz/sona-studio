@@ -553,6 +553,23 @@ COLLECTIONS = [
          "page": "https://drumgizmo.org/wiki/doku.php?id=kits:the_aasimonster",
          "drumgizmo": {"kit": "aasimonster2/aasimonster.xml", "midimap": "aasimonster2/midimap.xml",
                        "name": "Aasimonster kit"}},
+        # The CrocellKit, in its "full" version: with its key map, the snare's
+        # rim (the side stick of the drum loops) and the hi-hat's other sounds
+        # are there too. Its fifteen microphones are mixed into two. Measured
+        # on December 10, 2026: unpacked 9.0 GB, 1.3 GB stays.
+        {"id": "crocellkit", "name": "CrocellKit", "about": "a big metal and rock kit with a double kick pedal, "
+                                                          "four toms, three crashes, two chinas, two splashes and "
+                                                          "a ride, recorded with fifteen microphones",
+         "family": "Drums and percussion", "drums": True,
+         "url": "https://drumgizmo.org/kits/CrocellKit/CrocellKit1_1.zip", "ext": ".zip", "size": 5646502341,
+         "sha256": "341d1f23e5867fd9d465bbcf3e4cd2f805bb7d7c4f519ba9ec73daae8161d5c6",
+         "unpacked": 10308992601, "bytes": 1292416964, "license": "CC BY 4.0",
+         "by": "Lars Muldjord of the DrumGizmo team, the kit of the band Crocell, recorded at JBOSound",
+         "page": "https://drumgizmo.org/wiki/doku.php?id=kits:crocellkit",
+         # (Its second rack tom goes on the low tom's key, which the drum
+         # loops play, from the key beside it.)
+         "drumgizmo": {"kit": "CrocellKit/CrocellKit_full.xml", "midimap": "CrocellKit/Midimap_full.xml",
+                       "name": "CrocellKit", "gm": {47: 45}}},
         {"id": "shittykit", "name": "Shitty kit", "about": "a cheap, well-used drum kit with a raw, "
                                                           "garage sound",
          "family": "Drums and percussion", "drums": True,

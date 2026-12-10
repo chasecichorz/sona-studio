@@ -1196,7 +1196,16 @@ the real ones (the tests).
   RELATIVE KIT, "midimap": RELATIVE MAP, "pack": ID}`; `sounds.engine_sound`
   gives DrumGizmo its LV2 state with the full paths (`kits.drumgizmo_state`:
   the Turtle JUCE's LV2 host keeps, as `"x1:-1:"` and JUCE's base 64),
-  always anew (DrumGizmo has no settings a list could show).
+  always anew (DrumGizmo has no settings a list could show). Each kit's
+  loudness is measured on its own (`sounds.measure_key` keeps a hash of
+  the state for DrumGizmo and Geonkick, whose kit is only in their
+  state). The kits: DRS kit, MuldjordKit 3, Aasimonster, Shitty kit,
+  Sommerhack kit and, since December 10, 2026, CrocellKit 1.1 (5.6 GB,
+  its "full" kit file and key map, the second rack tom moved from key 47
+  to 45; measured: 9.0 GB unpacked, 1.3 GB stays; CC BY 4.0, Lars
+  Muldjord and the band Crocell). For a download of 2 GB or more the
+  window's question also says it can take hours, and how much room it
+  needs while it is got (`ui_samples.get_or_stop`).
 - VST3 preset files: `sounds.vst3_presets` looks in `~/.vst3/presets`,
   `/usr/local/share/vst3/presets` and `/usr/share/vst3/presets`, under
   MAKER/PLUGIN NAME; they are sounds of the plugin's kind with
