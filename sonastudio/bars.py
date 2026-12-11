@@ -51,7 +51,9 @@ value.
 import copy
 import math
 
-BEATS_PER_BAR = 4
+from . import meter as meters
+
+BEATS_PER_BAR = 4       # a loop's own bars (four-four); the song's follow its time signatures
 EPS = 1e-6
 DEFAULT_BARS = 8
 MOST_BARS = 256         # asked for at a time
@@ -70,18 +72,23 @@ def is_audio(loop):
     return loop.get("kind") == "audio"
 
 
-def bar_start(beat):
-    """The first beat of the bar a beat is in."""
-    return float(math.floor(beat / BEATS_PER_BAR + EPS) * BEATS_PER_BAR)
+def _m(m):
+    return m if m is not None else meters.current()
 
 
-def bar_number(beat):
-    return int(math.floor(beat / BEATS_PER_BAR + EPS)) + 1
+def bar_start(beat, m=None):
+    """The first beat of the bar a beat is in (by the time signatures m,
+    or those of the song the window shows)."""
+    return float(_m(m).bar_start_of(beat))
+
+
+def bar_number(beat, m=None):
+    return _m(m).bar_of(beat)
 
 
 def end_bar(song):
     """The number of the song's last bar (0 for an empty song)."""
-    return int(math.ceil(song.end() / BEATS_PER_BAR - EPS))
+    return song.meter.bar_of(song.end() - 1e-3) if song.end() > EPS else 0
 
 
 def bars_of(n):
@@ -340,7 +347,7 @@ def _note_moved(song, kind, at, beats):
 
 def last_place(song):
     """Where the song ends, counting a section's name after the last loop."""
-    return max([song.end()] + [s["beat"] + BEATS_PER_BAR for s in song.sections])
+    return max([song.end()] + [song.meter.bars_from(s["beat"], 1) for s in song.sections])
 
 
 def insert(song, beat, bars):
@@ -348,17 +355,21 @@ def insert(song, beat, bars):
     track, moves later."""
     S = _song()
     bars = max(1, min(MOST_BARS, int(bars)))
-    at, shift = bar_start(beat), bars * BEATS_PER_BAR
-    bar = bar_number(at)
+    m = song.meter
+    at = bar_start(beat, m)
+    bar = bar_number(at, m)
+    sig = m.sig_at_bar(bar)         # the new bars are in the time of the bar they go before
+    shift = bars * meters.bar_length(sig)
     if at >= last_place(song) - EPS:
         if not song.end():
             return "The song is empty, so there is nothing to move. Paste a loop first."
         return (f"Bar {bar} is after the end of the song, which ends with bar {end_bar(song)}: there is nothing "
                 f"to move. Just paste here.")
-    if last_place(song) + shift > S.MAX_BARS * BEATS_PER_BAR:
+    if m.bar_of(last_place(song) - 1e-3) + bars > S.MAX_BARS:
         return f"That would move the end of the song past bar {S.MAX_BARS}, the last there is."
     song.change(f"insert {bars_of(bars)} at bar {bar}")
     split, _moved = _make_room(song, at, shift)
+    m.insert(bar, [sig] * bars)
     _note_moved(song, "insert", at, shift)
     return (f"Inserted {bars} empty bar{'s' if bars != 1 else ''} at bar {bar}. What was there now starts at "
             f"bar {bar + bars}.{_split_words(split, bar)}")
@@ -368,18 +379,19 @@ def delete(song, beat, bars):
     """So many bars taken out at the bar of "beat", on every track; what
     came after moves earlier."""
     bars = max(1, min(MOST_BARS, int(bars)))
-    a = bar_start(beat)
-    b = a + bars * BEATS_PER_BAR
-    bar = bar_number(a)
+    m = song.meter
+    a = bar_start(beat, m)
+    bar = bar_number(a, m)
+    b = m.bar_start(bar + bars)
     end = last_place(song)
     if a >= end - EPS:
         if not song.end():
             return "The song is empty, so there are no bars to delete."
         return f"There is nothing at bar {bar} to delete: the song ends with bar {end_bar(song)}."
     # No more than there is: the bars after the end are not counted.
-    b = min(b, math.ceil(end / BEATS_PER_BAR - EPS) * BEATS_PER_BAR)
+    b = min(b, m.ceil_bar(end))
     shift = b - a
-    count = int(round(shift / BEATS_PER_BAR))
+    count = m.bar_of(b - 1e-3) - bar + 1
     which = f"bar {bar}" if count == 1 else f"bars {bar} to {bar + count - 1}"
     song.change(f"delete {which}")
     gone, partly, tracks_hit, after = 0, 0, 0, False
@@ -407,6 +419,7 @@ def delete(song, beat, bars):
         track["items"] = _joined(sorted(items, key=lambda i: i["start"]))
         tracks_hit += 1 if hit else 0
     names = _delete_sections(song, a, b, end)
+    m.delete(bar, count)            # the bars after keep their own time signatures
     _note_moved(song, "delete", a, shift)
     them = "them" if count != 1 else "it"
     if gone:
@@ -459,9 +472,10 @@ def copy_bars(song, beat, bars):
     """So many bars of every track, from the bar of "beat". Returns (what
     was copied, or None when the bars are empty; words to say)."""
     bars = max(1, min(MOST_BARS, int(bars)))
-    a = bar_start(beat)
-    b = a + bars * BEATS_PER_BAR
-    bar = bar_number(a)
+    m = song.meter
+    a = bar_start(beat, m)
+    bar = bar_number(a, m)
+    b = m.bar_start(bar + bars)
     which = f"bar {bar}" if bars == 1 else f"bars {bar} to {bar + bars - 1}"
     tracks, loops_n, partly = [], 0, 0
     for track in song.tracks:
@@ -477,7 +491,8 @@ def copy_bars(song, beat, bars):
     sections = [{"beat": s["beat"] - a, "name": s["name"]} for s in song.sections if a - EPS <= s["beat"] < b - EPS]
     if not tracks:
         return None, f"{which[0].upper() + which[1:]} {'is' if bars == 1 else 'are'} empty, so nothing was copied."
-    clip = {"beats": bars * BEATS_PER_BAR, "bars": bars, "from_bar": bar, "tracks": tracks, "sections": sections}
+    clip = {"beats": b - a, "bars": bars, "from_bar": bar, "tracks": tracks, "sections": sections,
+            "meter": [list(sig) for sig in m.sigs(bar, bars)]}      # each bar keeps its time signature
     return clip, f"Copied {which}: {_loops_words(loops_n, partly, len(tracks))}."
 
 
@@ -491,9 +506,10 @@ def paste_bars(song, clip, beat):
     later to make room, and each track's bars go on the track they came
     from (a track that is gone is made again)."""
     S = _song()
-    at, shift = bar_start(beat), clip["beats"]
-    bar, bars = bar_number(at), clip["bars"]
-    if max(last_place(song), at) + shift > S.MAX_BARS * BEATS_PER_BAR:
+    m = song.meter
+    at, shift = bar_start(beat, m), clip["beats"]
+    bar, bars = bar_number(at, m), clip["bars"]
+    if m.bar_of(max(last_place(song), at) - 1e-3) + bars > S.MAX_BARS:
         return f"That would move the end of the song past bar {S.MAX_BARS}, the last there is."
     which = f"bar {bar}" if bars == 1 else f"bars {bar} to {bar + bars - 1}"
     # The section these bars interrupt goes on after them under its name.
@@ -503,6 +519,10 @@ def paste_bars(song, clip, beat):
                     and clip["sections"][-1]["name"] != before["name"])
     song.change(f"paste {bars_of(bars)} at bar {bar}")
     split, moved = _make_room(song, at, shift)
+    sigs = [meters.valid(s) for s in clip.get("meter") or []]
+    if len(sigs) != bars or None in sigs:
+        sigs = [meters.DEFAULT] * bars            # (copied by a Sona Studio before time signatures)
+    m.insert(bar, sigs)
     _note_moved(song, "insert", at, shift)
     made = []
     for source in clip["tracks"]:
@@ -599,21 +619,21 @@ def section_end(song, section):
     """Where a section ends: where the next one starts, or the end of the
     song."""
     later = [s["beat"] for s in song.sections if s["beat"] > section["beat"] + EPS]
-    return min(later) if later else max(song.end(), section["beat"] + BEATS_PER_BAR)
+    return min(later) if later else max(song.end(), song.meter.bars_from(section["beat"], 1))
 
 
 def section_words(song, section):
     """'Chorus: bars 17 to 24'."""
     S = _song()
-    end = math.ceil(section_end(song, section) / BEATS_PER_BAR - EPS) * BEATS_PER_BAR
-    return f"{section['name']}: {S.bars_words(section['beat'], end)}"
+    end = song.meter.ceil_bar(section_end(song, section))
+    return f"{section['name']}: {S.bars_words(section['beat'], end, song.meter)}"
 
 
 def name_section(song, beat, name):
     """Names the bar of "beat": a section starts there. No name takes the
     name away."""
-    at = bar_start(beat)
-    bar = bar_number(at)
+    at = bar_start(beat, song.meter)
+    bar = bar_number(at, song.meter)
     name = " ".join(str(name or "").split())[:60]
     had = next((s for s in song.sections if abs(s["beat"] - at) < EPS), None)
     if not name:
@@ -649,7 +669,7 @@ def next_section(song, beat, direction):
         if not earlier:
             return None, "There is no section before this one."
         section = earlier[-1]
-    return section["beat"], f"{section['name']}, bar {bar_number(section['beat'])}"
+    return section["beat"], f"{section['name']}, bar {bar_number(section['beat'], song.meter)}"
 
 
 def entered(song, old_beat, new_beat):
@@ -664,8 +684,9 @@ def entered(song, old_beat, new_beat):
     return now["name"]
 
 
-def read_sections(data):
-    """Sections from a song file: [{"bar", "name"}]."""
+def read_sections(data, m=None):
+    """Sections from a song file: [{"bar", "name"}], placed by the song's
+    time signatures m (read first)."""
     S = _song()
     out, seen = [], set()
     for s in data if isinstance(data, list) else []:
@@ -675,9 +696,11 @@ def read_sections(data):
         if isinstance(bar, bool) or not isinstance(bar, int) or not 1 <= bar <= S.MAX_BARS or bar in seen:
             continue
         seen.add(bar)
-        out.append({"beat": float((bar - 1) * BEATS_PER_BAR), "name": " ".join(s["name"].split())[:60]})
+        out.append({"beat": float(_m(m).bar_start(bar)) if m is not None else float((bar - 1) * BEATS_PER_BAR),
+                    "name": " ".join(s["name"].split())[:60]})
     return sorted(out, key=lambda s: s["beat"])
 
 
-def write_sections(sections):
-    return [{"bar": bar_number(s["beat"]), "name": s["name"]} for s in sections]
+def write_sections(sections, m=None):
+    return [{"bar": bar_number(s["beat"], m) if m is not None else int(math.floor(s["beat"] / BEATS_PER_BAR + EPS)) + 1,
+             "name": s["name"]} for s in sections]

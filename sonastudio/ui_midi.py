@@ -10,7 +10,7 @@ other modules without a display.
 import os
 
 from . import a11y, loops, notes as words, octave, parts
-from .song import BEATS_PER_BAR, MAX_BARS, is_audio
+from .song import MAX_BARS, is_audio
 
 # For the tests of the window only: with this set, F9 to F12 stand in for a
 # MIDI keyboard that is not there (see test_key).
@@ -376,8 +376,8 @@ class MidiUI:
         if not parts.has_instrument(track["sound"]):
             win.say(self.no_instrument_words(track))
             return
-        start = (win.playhead // BEATS_PER_BAR) * BEATS_PER_BAR
-        if start >= (MAX_BARS - 1) * BEATS_PER_BAR:
+        start = win.song.meter.bar_start_of(win.playhead)
+        if win.song.meter.bar_of(start) >= MAX_BARS:
             win.say("That is the last bar: there is no room to record.")
             return
         win.stop()
@@ -389,12 +389,12 @@ class MidiUI:
         self.recording = True
         win.playing = True
         win.play_beat = start
-        engine.send("record", self.on_record_started, **{"from": start, "count_in": BEATS_PER_BAR})
+        engine.send("record", self.on_record_started, **{"from": start, "count_in": win.song.meter.bar_length_at(win.song.meter.bar_of(start))})
         if not win.poll_timer:
             win.poll_timer = self.GLib.timeout_add(250, win.poll)
         win.update_status()
         # Short: the count-in has begun.
-        win.say(f"Recording from bar {int(start // BEATS_PER_BAR) + 1}.")
+        win.say(f"Recording from bar {win.song.meter.bar_of(start)}.")
 
     def on_record_started(self, msg):
         if not msg.get("ok") and self.recording:
@@ -411,7 +411,7 @@ class MidiUI:
             return
         win.play_beat = float(msg.get("beat", 0))
         win.update_status()
-        if not msg.get("playing") or win.play_beat >= (MAX_BARS - 1) * BEATS_PER_BAR:
+        if not msg.get("playing") or win.song.meter.bar_of(win.play_beat) >= MAX_BARS:
             self.stop_recording()
 
     def status_words(self):
@@ -419,7 +419,7 @@ class MidiUI:
         win = self.win
         if win.play_beat < self.record_from:
             return "Recording: the count-in. "
-        return f"Recording, bar {int(win.play_beat // BEATS_PER_BAR) + 1}. "
+        return f"Recording, bar {win.song.meter.bar_of(win.play_beat)}. "
 
     def stop_recording(self):
         win = self.win

@@ -14,7 +14,7 @@ import math
 
 from . import library, loops, notes as words, octave
 from . import words as musical
-from .song import BEATS_PER_BAR, MAX_BARS, bars_words, is_audio
+from .song import BEATS_PER_BAR, bars_words, is_audio, loop_beats
 
 GRID = words.SIXTEENTH      # what "tidy" and the Notes keys move by
 SHORTEST = 0.05             # a note is never shorter than this, in beats
@@ -54,18 +54,34 @@ def clean(note_list, beats):
     return out
 
 
-def make(name, sound, note_list, beats):
-    """A part of whole bars. It has what a loop written as notes has, so
-    everything that handles loops handles it."""
-    bars = max(1, math.ceil(beats / BEATS_PER_BAR - 1e-6))
+def make(name, sound, note_list, beats, sig=None):
+    """A part "beats" long: whole bars of the song where it goes. It has
+    what a loop written as notes has, so everything that handles loops
+    handles it. A part that is not whole bars of four-four (three bars of
+    a waltz, 9 beats) has "beats" besides "bars", as a piece of a loop
+    does, so an older Sona Studio plays it as long as it is. sig: the time
+    it was written in, when that is not the song's (a genre's pattern
+    copied on its own), so pasting it in another time says so."""
+    four = beats / BEATS_PER_BAR
+    bars = max(1, math.ceil(four - 1e-6))
     category = (loops.SOUNDS.get(sound) or {}).get("category", "Keys")
-    return {"id": "part", "kind": "part", "name": name, "category": category, "sound": sound,
-            "bars": bars, "fold": False, "group": "", "notes": clean(note_list, bars * BEATS_PER_BAR)}
+    part = {"id": "part", "kind": "part", "name": name, "category": category, "sound": sound,
+            "bars": bars, "fold": False, "group": "", "notes": []}
+    whole = abs(four - round(four)) < 1e-6 and round(four) >= 1
+    length = bars * BEATS_PER_BAR if whole or beats <= 0 else round(float(beats), 6)
+    if not whole and beats > 0:
+        part["beats"] = int(length) if float(length).is_integer() else length
+    if sig is not None and tuple(sig) != (4, 4):
+        part["meter"] = list(sig)
+    part["notes"] = clean(note_list, length)
+    return part
 
 
-def describe(part):
+def describe(part, m=None, start=None):
     n = len(part["notes"])
     bars = part["bars"]
+    if m is not None and start is not None:
+        bars = m.bar_count(start, start + loop_beats(part))
     return (f"{part['name']}: {n} note{'s' if n != 1 else ''}, {bars} bar{'s' if bars != 1 else ''}. "
             f"A part keeps its own notes when the song's key changes, and follows its tempo.")
 
@@ -75,8 +91,8 @@ def from_loop(loop, root, mode):
     song's key now, which from then on are the part's own."""
     if is_part(loop):
         return copy.deepcopy(loop)
-    part = make(changed_name(loop), loop["sound"], loops.realise(loop, root, mode),
-                loop["bars"] * BEATS_PER_BAR)
+    part = make(changed_name(loop), loop["sound"], loops.realise(loop, root, mode), loop_beats(loop),
+                loop.get("meter"))
     return part
 
 
@@ -101,10 +117,11 @@ def from_recording(song, track_index, from_beat, played, name=None):
     track = song.tracks[track_index]
     if not played:
         return None, "Nothing was played, so nothing was recorded."
-    start = math.floor(from_beat / BEATS_PER_BAR + 1e-6) * BEATS_PER_BAR
+    m = song.meter
+    start = m.bar_start_of(from_beat)
     last = max(n["beat"] + n["length"] for n in played)
-    end = max(start + BEATS_PER_BAR, math.ceil((last - 0.02) / BEATS_PER_BAR) * BEATS_PER_BAR)
-    end = min(end, MAX_BARS * BEATS_PER_BAR)
+    end = max(m.bars_from(start, 1), m.ceil_bar(last - 0.02))
+    end = min(end, song.limit())
     part = make(name or next_name(song), track["sound"],
                 [dict(n, beat=n["beat"] - start) for n in played if n["beat"] < end], end - start)
     count = len(part["notes"])
@@ -125,7 +142,7 @@ def from_recording(song, track_index, from_beat, played, name=None):
         octave.landed(track, landed, len(song.tracks) > tracks_before, song.item_at(landed, start)["loop"])
     rest = said[len(f"Pasted {part['name']} on {landed['name']}"):]
     what = f"{count} note{'s' if count != 1 else ''}"
-    song.undo_stack[-1] = (f"record {part['name']} on {landed['name']}, {bars_words(start, end)}",
+    song.undo_stack[-1] = (f"record {part['name']} on {landed['name']}, {bars_words(start, end, m)}",
                            song.undo_stack[-1][1])
     return index, f"Recorded {what} on {landed['name']}{rest}"
 
@@ -165,7 +182,7 @@ def tidy(song, track_index, beat):
         return f"{loop['name']} is a recorded loop: it has no notes to tidy."
     if not is_part(loop):
         return f"{loop['name']} is one of Sona Studio's own loops: its timing is tidy already."
-    new, moved = tidied(loop["notes"], loop["bars"] * BEATS_PER_BAR)
+    new, moved = tidied(loop["notes"], loop_beats(loop))
     if not moved:
         return f"The timing of {loop['name']} is tidy already."
     song.change(f"tidy the timing of {loop['name']}")
@@ -201,7 +218,7 @@ class Notes:
         self.changed = False
 
     def beats_before(self):
-        return self.loop["bars"] * BEATS_PER_BAR
+        return loop_beats(self.loop)
 
     # ----- reading -----
     def sounding(self, note):
@@ -317,7 +334,7 @@ class Notes:
     def room_after(self):
         """How far the part may grow: to the next loop on its track, or the
         last bar."""
-        limit = MAX_BARS * BEATS_PER_BAR
+        limit = self.song.limit()
         for other in self.track["items"]:
             if other is not self.item and other["start"] >= self.start + self.beats_before() - 1e-6:
                 limit = min(limit, other["start"])
@@ -340,11 +357,12 @@ class Notes:
             new_velocity = velocity or after["velocity"]
         grown = ""
         if beat + length > self.beats + 1e-9:
-            wanted = math.ceil((beat + length) / BEATS_PER_BAR - 1e-6) * BEATS_PER_BAR
+            m = self.song.meter
+            wanted = m.ceil_bar(self.start + beat + length - 1e-6) - self.start
             if wanted > self.room_after() + 1e-9:
                 return "There is no room for another note: the part ends here, and the track has a loop after it."
             self.beats = wanted
-            grown = f" The part is {int(wanted // BEATS_PER_BAR)} bars long now."
+            grown = f" The part is {m.bar_count(self.start, self.start + wanted)} bars long now."
         note = {"pitch": max(0, min(127, int(new_pitch))), "beat": round(beat, 4), "length": round(length, 4),
                 "velocity": max(1, min(127, int(new_velocity)))}
         self.notes.append(note)
@@ -360,9 +378,9 @@ class Notes:
         was = self.loop["name"]
         self.song.change(f"change the notes of {was}")
         if is_part(self.loop):
-            part = make(was, self.loop["sound"], self.notes, self.beats)
+            part = make(was, self.loop["sound"], self.notes, self.beats, self.loop.get("meter"))
         else:
-            part = make(changed_name(self.loop), self.loop["sound"], self.notes, self.beats)
+            part = make(changed_name(self.loop), self.loop["sound"], self.notes, self.beats, self.loop.get("meter"))
         self.item["loop"] = part
         n = len(part["notes"])
         if part["name"] != was:

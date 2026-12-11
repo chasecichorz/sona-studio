@@ -37,7 +37,6 @@ from gi.repository import Gdk, Gtk  # noqa: E402
 from . import clips, levels, library, templates  # noqa: E402
 from . import words as musical  # noqa: E402
 
-BEATS_PER_BAR = 4
 
 
 class EditUI:
@@ -58,8 +57,7 @@ class EditUI:
             self.go_to_clip(1 if "Down" in key or "Next" in key else -1)
             return True
         if shift and key in ("Left", "Right", "KP_Left", "KP_Right"):
-            step = BEATS_PER_BAR if ctrl else 1
-            self.nudge(step if "Right" in key else -step)
+            self.nudge(1 if "Right" in key else -1, "bar" if ctrl else "beat")
             return True
         if ctrl and not shift and key in ("k", "K"):
             self.split()
@@ -107,12 +105,12 @@ class EditUI:
             return
         win.move_playhead(beat, words[0].upper() + words[1:])
 
-    def nudge(self, beats):
+    def nudge(self, beats, unit=None):
         win = self.win
         if win.midi.recording or win.mic.recording:
             win.say("Recording. Space stops it.", log=False)
             return
-        new, words = clips.nudge(win.song, win.track_index, win.playhead, beats)
+        new, words = clips.nudge(win.song, win.track_index, win.playhead, beats, unit)
         if new is not None:
             win.playhead = float(new)
         win.changed(words) if new is not None else win.say(words)
@@ -401,10 +399,10 @@ class EditUI:
 
         item("Next clip (Page Down)", lambda: self.go_to_clip(1))
         item("Previous clip (Page Up)", lambda: self.go_to_clip(-1))
-        item("A beat earlier (Shift+Left)", lambda: self.nudge(-1))
-        item("A beat later (Shift+Right)", lambda: self.nudge(1))
-        item("A bar earlier (Control+Shift+Left)", lambda: self.nudge(-BEATS_PER_BAR))
-        item("A bar later (Control+Shift+Right)", lambda: self.nudge(BEATS_PER_BAR))
+        item("A beat earlier (Shift+Left)", lambda: self.nudge(-1, "beat"))
+        item("A beat later (Shift+Right)", lambda: self.nudge(1, "beat"))
+        item("A bar earlier (Control+Shift+Left)", lambda: self.nudge(-1, "bar"))
+        item("A bar later (Control+Shift+Right)", lambda: self.nudge(1, "bar"))
         item("Split it in two here (Control+K)", self.split)
         menu.append(Gtk.SeparatorMenuItem())
         why = (lambda: win.say(clips._sound_clip(win.song, win.track_index, win.playhead)[1]))

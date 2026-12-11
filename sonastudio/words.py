@@ -66,7 +66,9 @@ import json
 import os
 import re
 
-BEATS_PER_BAR = 4
+from . import meter as meters
+
+BEATS_PER_BAR = 4       # in four-four; a song's own bars follow its time signatures (meter.py)
 
 PRODUCER, CLASSICAL, JAZZ = "producer", "classical", "jazz"
 MODES = (PRODUCER, CLASSICAL, JAZZ)
@@ -218,26 +220,28 @@ def text(words, names=()):
 
 # ----- places -----
 
-def bar_of(beat):
-    return int(beat // BEATS_PER_BAR) + 1
+def bar_of(beat, m=None):
+    return (m or meters.current()).bar_of(beat)
 
 
 def _bar_word():
     return "bar" if _mode == JAZZ else "measure"
 
 
-def place(beat, capital=True):
+def place(beat, capital=True, m=None):
     """'Measure 9', or 'Measure 9, beat 3' when not on the first beat
-    (jazz: 'Bar 9, beat 3')."""
-    bar = bar_of(beat)
-    within = beat - (bar - 1) * BEATS_PER_BAR
-    words = f"{_bar_word()} {bar}" if within < 0.001 else f"{_bar_word()} {bar}, beat {int(within) + 1}"
+    (jazz: 'Bar 9, beat 3'). The beat is the one counted in the bar's time
+    signature (meter.py)."""
+    m = m or meters.current()
+    bar, pulse, _part, _subs, _off = m.locate(beat)
+    within = beat - m.bar_start(bar)
+    words = f"{_bar_word()} {bar}" if within < 0.001 else f"{_bar_word()} {bar}, beat {pulse}"
     return words[0].upper() + words[1:] if capital else words
 
 
-def span(start, end):
+def span(start, end, m=None):
     """'measure 9' or 'measures 9 to 12' (jazz: 'bar 9', 'bars 9 to 12')."""
-    first, last = bar_of(start), bar_of(end - 0.001)
+    first, last = bar_of(start, m), bar_of(end - 0.001, m)
     word = _bar_word()
     return f"{word} {first}" if first == last else f"{word}s {first} to {last}"
 
@@ -247,26 +251,51 @@ _COUNTED = {0: "beat {b}", 1: "the e of beat {b}", 2: "the and of beat {b}", 3: 
 
 # A jazz player counts the same, with the beat as a word: "on the one",
 # "beat two", "the and of three", "the e of four".
-_BEAT_WORDS = {1: "one", 2: "two", 3: "three", 4: "four"}
+_BEAT_WORDS = dict(meters._NUMBERS)
 _JAZZ_COUNTED = {0: "beat {b}", 1: "the e of {b}", 2: "the and of {b}", 3: "the a of {b}"}
 
 
-def note_place(beat, capital=False):
+def counted_place(beat, m=None):
+    """A place to the nearest part of a counted beat (meter.py: a
+    sixteenth note in four-four, an eighth in six-eight): (bar, beat,
+    part, parts in a beat, how far it is from there in beats)."""
+    m = m or meters.current()
+    bar = m.bar_of(max(0.0, beat))
+    sig = m.sig_at_bar(bar)
+    start = m.bar_start(bar)
+    grid = meters.subdivision(sig)
+    nearest = start + max(0, round((beat - start) / grid)) * grid
+    if nearest >= m.bar_start(bar + 1) - 1e-6:
+        nearest = m.bar_start(bar + 1)
+    got = m.locate(nearest)
+    return got[0], got[1], got[2], got[3], beat - nearest
+
+
+# The eighths of a dotted beat (six-eight), as counted: "1 and a".
+_COUNTED_3 = {0: "beat {b}", 1: "the and of beat {b}", 2: "the a of beat {b}"}
+_JAZZ_COUNTED_3 = {0: "beat {b}", 1: "the and of {b}", 2: "the a of {b}"}
+
+
+def note_place(beat, capital=False, m=None):
     """A place to the nearest sixteenth note, as counted: 'measure 2,
     beat 3', 'measure 2, the and of beat 3', 'a little after measure 2,
     the e of beat 1'. Jazz: 'bar 2, on the one', 'bar 2, beat three',
-    'bar 2, the and of three'."""
-    sixteenth = 0.25
-    nearest = round(beat / sixteenth)
-    off = beat - nearest * sixteenth
-    nearest = max(0, nearest)
-    bar, within = divmod(nearest, 16)
-    if _mode == JAZZ:
-        beat_word = _BEAT_WORDS.get(within // 4 + 1, str(within // 4 + 1))
-        counted = "on the one" if within == 0 else _JAZZ_COUNTED[within % 4].format(b=beat_word)
-        words = f"bar {bar + 1}, {counted}"
+    'bar 2, the and of three'. In other times, by their own count: six-
+    eight is 'the and of beat 1', 'the a of beat 1'; seven-eight counts
+    eighths, 'the and of beat 3' being the sixteenth after the third."""
+    bar, pulse, part, subs, off = counted_place(beat, m)
+    if subs == 3:
+        own, jazz_own = _COUNTED_3, _JAZZ_COUNTED_3
+    elif subs == 2:
+        own, jazz_own = {0: _COUNTED[0], 1: _COUNTED[2]}, {0: _JAZZ_COUNTED[0], 1: _JAZZ_COUNTED[2]}
     else:
-        words = f"measure {bar + 1}, " + _COUNTED[within % 4].format(b=within // 4 + 1)
+        own, jazz_own = _COUNTED, _JAZZ_COUNTED
+    if _mode == JAZZ:
+        beat_word = _BEAT_WORDS.get(pulse, str(pulse))
+        counted = "on the one" if pulse == 1 and part == 0 else jazz_own[part].format(b=beat_word)
+        words = f"bar {bar}, {counted}"
+    else:
+        words = f"measure {bar}, " + own[part].format(b=pulse)
     if off > 0.04:
         words = "a little after " + words
     elif off < -0.04:
@@ -274,27 +303,30 @@ def note_place(beat, capital=False):
     return words[0].upper() + words[1:] if capital else words
 
 
-def pushed(beat, length):
-    """Jazz: a note that starts on the and of four and goes on over the
-    bar line is pushed (an anticipation of the next bar's one): 'pushed
-    into bar 5'. '' for any other note, and with other words."""
+def pushed(beat, length, m=None):
+    """Jazz: a note that starts on the and of four (the last eighth of the
+    bar, in any time) and goes on over the bar line is pushed (an
+    anticipation of the next bar's one): 'pushed into bar 5'. '' for any
+    other note, and with other words."""
     if _mode != JAZZ or length <= 0:
         return ""
-    nearest = round(beat / 0.25)
-    if abs(beat - nearest * 0.25) > 0.04 or nearest % 16 != 14:
+    m = m or meters.current()
+    nearest = round(beat / 0.25) * 0.25
+    if abs(beat - nearest) > 0.04:
         return ""
-    next_bar = nearest // 16 + 1          # counted from 0: the bar it is pushed into
-    if beat + length <= next_bar * BEATS_PER_BAR + 0.04:
+    bar = m.bar_of(nearest)
+    line = m.bar_start(bar + 1)          # the bar line it would be pushed over
+    if abs(line - 0.5 - nearest) > 1e-6:
         return ""
-    return f"pushed into bar {next_bar + 1}"
+    if beat + length <= line + 0.04:
+        return ""
+    return f"pushed into bar {bar + 1}"
 
 
 def time_signature(beats=BEATS_PER_BAR, unit=4):
     """'four-four time': said, not written as 4/4, which a screen reader
     may read as a date or a fraction."""
-    names = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
-             12: "twelve", 16: "sixteen"}
-    return f"{names.get(beats, beats)}-{names.get(unit, unit)} time"
+    return f"{meters.name((beats, unit))} time"
 
 
 # ----- tempo -----

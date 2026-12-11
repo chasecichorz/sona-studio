@@ -13,7 +13,7 @@ other modules without a display.
 import os
 
 from . import a11y, library, recordings
-from .song import BEATS_PER_BAR, MAX_BARS
+from .song import MAX_BARS
 
 CHECK_HELP = ("Up and Down: the sound inputs. Enter: use this one, and listen to it for three seconds. Speak or "
               "play, and Sona Studio says whether the level is good. H: hear yourself while recording, on or "
@@ -91,8 +91,8 @@ class MicUI:
             return
         if self.recording or self.starting or win.midi.recording or self.window is not None:
             return
-        start = (win.playhead // BEATS_PER_BAR) * BEATS_PER_BAR
-        if start >= (MAX_BARS - 1) * BEATS_PER_BAR:
+        start = win.song.meter.bar_start_of(win.playhead)
+        if win.song.meter.bar_of(start) >= MAX_BARS:
             win.say("That is the last bar: there is no room to record.")
             return
         self.starting = True
@@ -127,12 +127,12 @@ class MicUI:
         win.playing = True
         win.play_beat = start
         engine.send("record_audio", self.on_started, input=choice["input"], path=os.path.join(folder, name),
-                    monitor=choice["hear"], **{"from": start, "count_in": recordings.COUNT_IN})
+                    monitor=choice["hear"], **{"from": start, "count_in": win.song.meter.bar_length_at(win.song.meter.bar_of(start))})
         if not win.poll_timer:
             win.poll_timer = self.GLib.timeout_add(250, win.poll)
         win.update_status()
         # Short: the count-in has begun.
-        win.say(f"Recording the microphone from bar {int(start // BEATS_PER_BAR) + 1}.")
+        win.say(f"Recording the microphone from bar {win.song.meter.bar_of(start)}.")
 
     def on_started(self, msg):
         if getattr(self.win.engine, "gone", False):
@@ -154,7 +154,7 @@ class MicUI:
             self.so_far = msg["take_so_far"]
         win.update_status()
         if (not msg.get("playing") or msg.get("input_error")
-                or win.play_beat >= (MAX_BARS - 1) * BEATS_PER_BAR):
+                or win.song.meter.bar_of(win.play_beat) >= MAX_BARS):
             self.stop_recording()
 
     def status_words(self):
@@ -162,7 +162,7 @@ class MicUI:
         win = self.win
         if win.play_beat < self.record_from:
             return "Recording the microphone: the count-in. "
-        return f"Recording the microphone, bar {int(win.play_beat // BEATS_PER_BAR) + 1}. "
+        return f"Recording the microphone, bar {win.song.meter.bar_of(win.play_beat)}. "
 
     def stop_recording(self):
         win = self.win
@@ -179,7 +179,7 @@ class MicUI:
 
     def on_recorded(self, msg):
         win = self.win
-        bar = int(self.record_from // BEATS_PER_BAR) + 1
+        bar = self.win.song.meter.bar_of(self.record_from)
         take, words = recordings.outcome(msg, bar)
         if take is None:
             win.update_status()

@@ -35,7 +35,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import bars, pan, ui_plugins  # noqa: E402
+from . import bars, meter, pan, ui_plugins  # noqa: E402
 from . import words as musical  # noqa: E402
 
 SECTIONS_KEYS = """Sections: the named parts of the song, in order.
@@ -192,7 +192,7 @@ class ArrangeUI:
             ("i", False): self.insert_bars, ("d", False): self.delete_bars,
             ("b", False): self.copy_bars, ("b", True): self.paste_bars,
             ("h", False): self.name_section, ("h", True): self.open_sections,
-            ("t", False): self.paste_on_new_track,
+            ("t", False): self.paste_on_new_track, ("t", True): self.time_signature,
         }
         action = actions.get((lower, shift))
         if action is None:
@@ -244,11 +244,11 @@ class ArrangeUI:
         default, hint = bars.DEFAULT_BARS, ""
         section = next((s for s in song.sections if abs(s["beat"] - beat) < bars.EPS), None)
         if section is not None:
-            n = int(round((bars.section_end(song, section) - beat) / bars.BEATS_PER_BAR + 0.499))
+            n = song.meter.bar_count(beat, song.meter.ceil_bar(bars.section_end(song, section)))
             if n >= 1:
                 default, hint = n, f" {section['name']} is {bars.bars_of(n)}."
         elif win.loop_range and abs(win.loop_range[0] - beat) < bars.EPS:
-            n = int(round((win.loop_range[1] - win.loop_range[0]) / bars.BEATS_PER_BAR))
+            n = song.meter.bar_count(*win.loop_range)
             if n >= 1:
                 default, hint = n, f" {bars.bars_of(n).capitalize()} are marked." if n != 1 else " 1 bar is marked."
         return win.ask_number(title, f"{verb} how many bars, from bar {bar}?{hint}", min(default, bars.MOST_BARS),
@@ -433,7 +433,50 @@ class ArrangeUI:
         item("Sections... (Control+Shift+H)", self.open_sections)
         menu.append(Gtk.SeparatorMenuItem())
         item("Go to a bar... (Control+G)", win.go_to_bar)
+        here = win.song.meter.bar_of(win.playhead)
+        item(f"Time signature from bar {here}, now {meter.name(win.song.meter.sig_at_bar(here))}... "
+             f"(Control+Shift+T)", self.time_signature)
         win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
+
+    # ----- time signatures -----
+    def time_signature(self, bar=None):
+        """Control+Shift+T: the time signature from the playhead's bar on
+        (from bar 1 for the whole song), typed like 3/4 or 6/8."""
+        win = self.win
+        song = win.song
+        bar = bar or song.meter.bar_of(win.playhead)
+        now = song.meter.sig_at_bar(bar)
+        text = win.ask_text("Time signature",
+                            f"Time signature from bar {bar}, now {musical.time_signature(*now)}. "
+                            f"Type it like 3/4, 6/8 or 7/8:", meter.written(now))
+        if text is None:
+            win.say("The time signature is as it was.")
+            return
+        sig = meter.parse(text)
+        if sig is None:
+            win.say(f"{text} is not a time signature Sona Studio can count. Type two numbers like 3/4: "
+                    f"the beats in a bar, 1 to 16, over 2, 4, 8 or 16.")
+            return
+        self.set_meter(bar, sig)
+
+    def set_meter(self, bar, sig):
+        """The time signature from a bar on, with the words to say: what it
+        is now, and how it is counted when that is not plain."""
+        win = self.win
+        song = win.song
+        before = len(song.undo_stack)
+        words = song.set_meter(bar, sig)
+        if len(song.undo_stack) != before:
+            if win.loop_range:
+                # The marked bars stay on bar lines.
+                a = song.meter.bar_start_of(win.loop_range[0])
+                b = max(song.meter.ceil_bar(win.loop_range[1]), song.meter.bars_from(a, 1))
+                win.loop_range = (a, b)
+            if sig != meter.DEFAULT:
+                words += f" {meter.about(sig).capitalize()}."
+            if not song.meter.on_bar_line(win.playhead):
+                win.playhead = song.meter.bar_start_of(win.playhead)
+        win.changed(words)
 
     def song_menu(self):
         """F10: the Song menu."""

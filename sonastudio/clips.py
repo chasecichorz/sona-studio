@@ -18,7 +18,7 @@ An older Sona Studio plays such a clip as it came (it does not know
 Places are beats, as everywhere in song.py.
 """
 
-from . import bars
+from . import bars, meter
 
 BEATS_PER_BAR = 4
 EPS = 1e-6
@@ -131,7 +131,7 @@ def next_clip(song, track_index, beat, direction):
 
 # ----- moving and splitting -----
 
-def nudge(song, track_index, beat, beats):
+def nudge(song, track_index, beat, beats, unit=None):
     """Moves the clip at the beat by so many beats (earlier when less than
     0), if the track has room there. (new playhead or None, words)."""
     track, item = at(song, track_index, beat)
@@ -142,11 +142,19 @@ def nudge(song, track_index, beat, beats):
     name = item["loop"]["name"]
     length = _song().loop_beats(item["loop"])
     start = item["start"] + beats
-    how = {1: "a beat", BEATS_PER_BAR: "a bar"}.get(abs(beats)) or beats_words(abs(beats))
+    if unit in ("beat", "bar"):
+        # A counted beat or a bar of the time signature where the clip
+        # starts (in six-eight, a dotted quarter; a bar of three-four).
+        sig = song.meter.sig_at(item["start"])
+        step = meter.pulse_length(sig) if unit == "beat" else meter.bar_length(sig)
+        beats = step if beats > 0 else -step
+        how = f"a {unit}"
+    else:
+        how = {1: "a beat", BEATS_PER_BAR: "a bar"}.get(abs(beats)) or beats_words(abs(beats))
     how += " later" if beats > 0 else " earlier"
     if start < -EPS:
         return None, f"{name} is at the start of the song: it can't go earlier."
-    if start + length > _song().MAX_BARS * BEATS_PER_BAR + EPS:
+    if start + length > song.limit() + EPS:
         return None, f"{name} can't go later: that is past the last bar."
     for other in track["items"]:
         if other is item:

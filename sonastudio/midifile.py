@@ -30,8 +30,9 @@ import math
 import os
 import struct
 
-from . import loops, octave, parts, sounds
-from .song import BEATS_PER_BAR, MAX_BARS, TRACK_VOLUME, bar_of, is_audio
+from . import loops, meter as meters, octave, parts, sounds
+from . import words as musical
+from .song import MAX_BARS, TRACK_VOLUME, bar_of, is_audio
 
 DIVISION = 480              # ticks to a quarter note in the files written here
 MAX_TRACKS = 32             # tracks taken from one file
@@ -275,12 +276,15 @@ def parse(data):
             return tick / per_beat
 
     tempos, signatures, key, programs, volumes = [], [], None, {}, {}
+    times = {}                  # tick -> the time signature that begins there
     for events in midi["tracks"]:
         for event in events:
             if event[1] == "tempo" and event[2] > 0:
                 tempos.append((event[0], 60000000.0 / event[2]))
-            elif event[1] == "time" and (event[2], event[3]) not in signatures:
-                signatures.append((event[2], event[3]))
+            elif event[1] == "time":
+                if (event[2], event[3]) not in signatures:
+                    signatures.append((event[2], event[3]))
+                times.setdefault(event[0], (event[2], event[3]))
             elif event[1] == "key" and key is None:
                 key = key_of(event[2], event[3])
             elif event[1] == "program":
@@ -327,8 +331,26 @@ def parse(data):
             })
     end = max((n["beat"] + n["length"] for p in out_parts for n in p["notes"]), default=0.0)
     return {"format": midi["format"], "name": piece, "tempo": first, "tempo_changes": changes,
-            "signatures": signatures or [(4, 4)], "key": key, "parts": out_parts, "beats": end,
-            "notes": sum(len(p["notes"]) for p in out_parts)}
+            "signatures": signatures or [(4, 4)], "meter": meter_of(times, to_beat), "key": key,
+            "parts": out_parts, "beats": end, "notes": sum(len(p["notes"]) for p in out_parts)}
+
+
+def meter_of(times, to_beat):
+    """The file's time signatures as a song's: [(bar, (num, den))], from
+    {tick: (num, den)}. A change the file puts in the middle of a bar
+    begins with the next bar; one Sona Studio can't count (a bar of 17,
+    or over 32) is left out."""
+    m = meters.Meter()
+    for tick in sorted(times):
+        sig = meters.valid(times[tick])
+        if sig is None:
+            continue
+        beat = to_beat(tick)
+        bar = m.bar_of(beat)
+        if not m.on_bar_line(beat):
+            bar += 1
+        m.set_from(bar, sig)
+    return list(m.changes)
 
 
 def load(path):
@@ -390,20 +412,23 @@ def _volumes(found):
     return out
 
 
-def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_key=False):
+def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_key=False, take_meter=None):
     """Puts what parse() gave into the song, from the bar "at_beat" is in:
     a new track for each part of the file, with one part on it. gm: the
-    General MIDI Synth is on this computer. take_tempo, take_key: the
-    song takes the file's tempo and key (as when it was empty). One thing
+    General MIDI Synth is on this computer. take_tempo, take_key,
+    take_meter: the song takes the file's tempo, key and time signatures
+    (as when it was empty; take_meter is take_key unless given). One thing
     to undo. Returns (the index of the first new track or None, the words
     to say)."""
     title = os.path.splitext(file_name)[0] or "MIDI file"
     if not midi["parts"]:
         return None, f"{file_name} has no notes, so nothing was imported."
-    start = math.floor(at_beat / BEATS_PER_BAR + 1e-6) * BEATS_PER_BAR
-    limit = MAX_BARS * BEATS_PER_BAR
-    if start >= limit - BEATS_PER_BAR:
+    m = song.meter
+    start = m.bar_start_of(at_beat)
+    if m.bar_of(start) >= MAX_BARS:
         return None, "That is the last bar: there is no room to import anything."
+    if take_meter is None:
+        take_meter = take_key
     taken = midi["parts"][:MAX_TRACKS]
     said = []
     cut = False
@@ -417,6 +442,15 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
             said.append(f"The file's tempo, {midi['tempo']:.0f}, is {way} than Sona Studio goes: it plays at {tempo}.")
     if take_key and midi.get("key"):
         song.root, song.mode = midi["key"]
+    file_meter = midi.get("meter") or [(1, meters.DEFAULT)]
+    took_meter = False
+    if take_meter and file_meter != [(1, meters.DEFAULT)]:
+        first_bar_here = m.bar_of(start)
+        for bar, sig in file_meter:
+            m.set_from(first_bar_here + bar - 1, sig)
+        start = m.bar_start(first_bar_here)
+        took_meter = True
+    limit = song.limit()
     first_index = len(song.tracks)
     volumes = _volumes([p["volume"] for p in taken])
     count, first_bar, last_bar = 0, None, None
@@ -444,14 +478,14 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
         track["volume"] = volume
         # The part begins with the bar of its first note and ends with
         # the bar of its last, so the track says where it plays.
-        begin = math.floor(min(n["beat"] for n in notes) / BEATS_PER_BAR + 1e-6) * BEATS_PER_BAR
+        begin = m.bar_start_of(start + min(n["beat"] for n in notes)) - start
         end = max(n["beat"] + n["length"] for n in notes)
-        end = max(begin + BEATS_PER_BAR, math.ceil((end - 0.02) / BEATS_PER_BAR) * BEATS_PER_BAR)
+        end = max(m.bars_from(start + begin, 1), m.ceil_bar(start + end - 0.02)) - start
         loop = parts.make(title, sound, [dict(n, beat=n["beat"] - begin) for n in notes], end - begin)
         track["items"].append({"start": float(start + begin), "loop": loop})
         count += len(loop["notes"])
-        first_bar = bar_of(start + begin) if first_bar is None else min(first_bar, bar_of(start + begin))
-        last_bar = max(last_bar or 0, bar_of(start + end - 0.001))
+        first_bar = bar_of(start + begin, m) if first_bar is None else min(first_bar, bar_of(start + begin, m))
+        last_bar = max(last_bar or 0, bar_of(start + end - 0.001, m))
     made = len(song.tracks) - first_index
     if not made:
         song.undo()
@@ -469,10 +503,12 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
         n = midi["tempo_changes"]
         said.append(f"The file changes its tempo {n} time{'s' if n != 1 else ''}; Sona Studio plays all of it at "
                     f"one tempo, the file's first.")
-    odd = [s for s in midi.get("signatures", []) if s != (4, 4)]
-    if odd:
-        said.append(f"The file is in {odd[0][0]}/{odd[0][1]} time{' in places' if len(midi['signatures']) > 1 else ''}; "
-                    f"Sona Studio counts bars in fours, so its bars are not the file's.")
+    if took_meter:
+        said.append(f"The time is the file's: {_meter_words(file_meter)}.")
+    elif any(m.sig_at_bar(m.bar_of(start) + bar - 1) != sig for bar, sig in file_meter):
+        said.append(f"The file is in {_meter_words(file_meter)}, and the song is in "
+                    f"{musical.time_signature(*m.sig_at(start))} there, so the file's bars are not the song's. "
+                    f"Control+Shift+T sets the song's time signature at a bar.")
     if len(midi["parts"]) > MAX_TRACKS:
         said.append(f"The file has {len(midi['parts'])} tracks; the first {MAX_TRACKS} were taken.")
     if cut:
@@ -481,6 +517,20 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
         said.append("The General MIDI Synth is not on this computer, so the nearest of Sona Studio's own sounds "
                     "play it.")
     return first_index, " ".join([words] + said)
+
+
+def _meter_words(changes):
+    """'three-four time', 'four-four time, three-four time from bar 9'."""
+    first = musical.time_signature(*changes[0][1])
+    rest = [f"{musical.time_signature(*sig)} from bar {bar}" for bar, sig in changes[1:]]
+    return ", ".join([first] + rest)
+
+
+def time_event(sig):
+    """A time signature meta event's body: numerator, the denominator as a
+    power of two, MIDI clocks to a click (24 to a quarter note; a dotted
+    quarter in six-eight), and 8 thirty-second notes to a quarter."""
+    return bytes([sig[0], {2: 1, 4: 2, 8: 3, 16: 4}[sig[1]], int(round(24 * meters.pulse_length(sig))), 8])
 
 
 # ----- out of a song -----
@@ -567,10 +617,13 @@ def from_song(song):
     major_root = (song.root + 3) % 12 if song.mode == "minor" else song.root
     first = [
         (0, 0, _meta(0x03, song.name.encode("utf-8"))),
-        (0, 1, _meta(0x58, bytes([4, 2, 24, 8]))),
+        (0, 1, _meta(0x58, time_event(song.meter.changes[0][1]))),
         (0, 2, _meta(0x59, bytes([sharps[major_root] & 0xFF, 1 if song.mode == "minor" else 0]))),
         (0, 3, _meta(0x51, int(round(60000000 / song.tempo)).to_bytes(3, "big"))),
     ]
+    for bar, sig in song.meter.changes[1:]:
+        # Each change of time signature, at the start of its bar.
+        first.append((int(round(song.meter.bar_start(bar) * DIVISION)), 1, _meta(0x58, time_event(sig))))
     chunks = [_chunk(first)]
     free = [c for c in range(1, 17) if c != DRUM_CHANNEL]
     used = {}                   # program -> the channel a track with it has

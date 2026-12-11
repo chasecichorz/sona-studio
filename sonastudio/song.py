@@ -1,8 +1,10 @@
 """A song: tracks, each with loops placed at bars. No window here, so the
 tests can try everything the keys do.
 
-Places are counted in beats from the start of the song (beat 0 is the
-start of bar 1; four beats to a bar). Every change that can be undone
+Places are counted in beats (quarter notes) from the start of the song
+(beat 0 is the start of bar 1). How many beats a bar has is the song's
+time signature (meter.py): four in four-four, three in three-four, and it
+may change at a bar. Every change that can be undone
 goes through change(), which keeps the song as it was and a few words
 saying what was done, for "Undid ...".
 """
@@ -11,10 +13,10 @@ import copy
 import json
 import os
 
-from . import bars, clips, controls, guard, kits, library, loops, octave, pan, recordings, samples, sounds
+from . import bars, clips, controls, guard, kits, library, loops, meter, octave, pan, recordings, samples, sounds
 from . import words as musical
 
-BEATS_PER_BAR = 4
+BEATS_PER_BAR = 4       # in a loop of Sona Studio's own, and in four-four
 MAX_BARS = 999
 FORMAT = "sona-studio-song"
 EXTENSION = ".sona-song"
@@ -43,6 +45,11 @@ def is_audio(loop):
     return loop.get("kind") == "audio"
 
 
+def parts_kind(loop):
+    """A part: played or written in this song (parts.py)."""
+    return isinstance(loop, dict) and loop.get("kind") == "part"
+
+
 def sound_name(sound):
     return (loops.SOUNDS.get(sound) or library.AUDIO_SOUNDS.get(sound) or {}).get("name", "Track")
 
@@ -65,25 +72,30 @@ def as_volume(value, limits):
         return 0
 
 
-def bar_of(beat):
-    return int(beat // BEATS_PER_BAR) + 1
+def bar_of(beat, m=None):
+    """The bar a beat is in, by the song's time signatures (m; the ones
+    the window shows when none are given)."""
+    return (m or meter.current()).bar_of(beat)
 
 
-def place_words(beat, capital=True):
-    """'Bar 9', or 'Bar 9 beat 3' when not on the first beat."""
+def place_words(beat, capital=True, m=None):
+    """'Bar 9', or 'Bar 9 beat 3' when not on the first beat. The beat is
+    the one counted in the bar's time signature (in six-eight, a dotted
+    quarter)."""
     if musical.on():
-        return musical.place(beat, capital)   # 'Measure 9, beat 3'
-    bar = bar_of(beat)
-    within = beat - (bar - 1) * BEATS_PER_BAR
-    words = f"bar {bar}" if within < 0.001 else f"bar {bar} beat {int(within) + 1}"
+        return musical.place(beat, capital, m)   # 'Measure 9, beat 3'
+    m = m or meter.current()
+    bar, pulse, _part, _subs, _off = m.locate(beat)
+    within = beat - m.bar_start(bar)
+    words = f"bar {bar}" if within < 0.001 else f"bar {bar} beat {pulse}"
     return words[0].upper() + words[1:] if capital else words
 
 
-def bars_words(start, end):
+def bars_words(start, end, m=None):
     """'bar 9' or 'bars 9 to 12' for the bars something covers."""
     if musical.on():
-        return musical.span(start, end)
-    first, last = bar_of(start), bar_of(end - 0.001)
+        return musical.span(start, end, m)
+    first, last = bar_of(start, m), bar_of(end - 0.001, m)
     return f"bar {first}" if first == last else f"bars {first} to {last}"
 
 
@@ -99,6 +111,7 @@ class Song:
         self.effects = []           # the effects of the whole song (sounds.py)
         self.sections = []          # names for parts of the song: [{"beat", "name"}] (bars.py)
         self.moved = None           # how places moved with the last change of bars (bars.py)
+        self.meter = meter.Meter()  # the time signatures: four-four until changed (meter.py)
         self.next_effect = 1
         self.tracks = []
         self.next_track = 1
@@ -143,7 +156,7 @@ class Song:
             item = self.item_at(track, beat)
             if item:
                 here.append(f"{self.track_words(track)}, {item['loop']['name']}")
-        where = place_words(beat)
+        where = place_words(beat, m=self.meter)
         if not here:
             return f"{where}: nothing." if self.tracks else f"{where}: nothing. The song is empty."
         return f"{where}: " + "; ".join(here) + "."
@@ -172,7 +185,7 @@ class Song:
     def _snapshot(self):
         return {"tempo": self.tempo, "root": self.root, "mode": self.mode, "volume": self.volume,
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
-                "sections": copy.deepcopy(self.sections),
+                "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
 
     def _restore(self, snap):
@@ -181,6 +194,7 @@ class Song:
         self.effects = copy.deepcopy(snap.get("effects", []))
         self.next_effect = max(self.next_effect, snap.get("next_effect", 1))
         self.sections = copy.deepcopy(snap.get("sections", []))
+        self.meter.set(snap.get("meter") or [])     # (the same Meter: the window keeps following it)
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
         self.volume_run = None
 
@@ -257,7 +271,7 @@ class Song:
             loop["beats"] = library.beats_at(loop, self.tempo)
         length = loop_beats(loop)
         total = length * times
-        if beat + total > MAX_BARS * BEATS_PER_BAR:
+        if beat + total > self.limit() + 1e-6:
             return track_index, f"That would go past bar {MAX_BARS}, the end."
         what = loop["name"] + ("" if times == 1 else f" {times} times")
         here = self.tracks[track_index] if 0 <= track_index < len(self.tracks) else None
@@ -266,7 +280,7 @@ class Song:
             # On the track the person is on; where it is taken, after
             # what is there.
             start = self.first_room(here, beat, total)
-            if start + total > MAX_BARS * BEATS_PER_BAR:
+            if start + total > self.limit() + 1e-6:
                 return track_index, f"That would go past bar {MAX_BARS}, the end."
             if start != beat:
                 before = self.item_at(here, start - 0.001)
@@ -274,8 +288,8 @@ class Song:
             if here["sound"] != loop["sound"] and sounds.family(loop["sound"]) == "notes":
                 note += ", played by this track's sound"
             beat = start
-        where = bars_words(beat, beat + total)
-        self.change(f"paste {what} at {place_words(beat, False)}")
+        where = bars_words(beat, beat + total, self.meter)
+        self.change(f"paste {what} at {place_words(beat, False, self.meter)}")
 
         fits = [i for i, t in enumerate(self.tracks)
                 if t["sound"] == loop["sound"] and self.is_free(t, beat, total)]
@@ -304,7 +318,38 @@ class Song:
         # when it is not the track the person was on: "Pasted Basic beat
         # on Drum kit, a new track, bars 5 to 8. A drum loop can't go on
         # Electric piano: it has no drums."
-        return index, f"Pasted {what} on {track['name']}{note}, {where}.{' ' + why if why else ''}"
+        other_time = self.meter_note(loop, beat, length, times)
+        return index, (f"Pasted {what} on {track['name']}{note}, {where}.{' ' + why if why else ''}"
+                       f"{' ' + other_time if other_time else ''}")
+
+    def limit(self):
+        """The beat the last bar there may be ends on."""
+        return self.meter.bar_start(MAX_BARS + 1)
+
+    def meter_note(self, loop, beat, length, times=1):
+        """When a loop is in another time than the song where it was
+        pasted (a loop in four-four in a waltz), that is said plainly: the
+        loop is pasted all the same, and its bars are not the song's.
+        '' when the times are the same, and for a part that does not say
+        its time (it was played or written in this song). A loop says its time as "meter": [3, 4];
+        Sona Studio's own loops and recorded loops are in four-four."""
+        if parts_kind(loop) and not loop.get("meter"):
+            return ""
+        own = meter.valid(loop.get("meter") or meter.DEFAULT) or meter.DEFAULT
+        here = self.meter.sig_at(beat)
+        if own == here:
+            return ""
+        end = beat + length * times
+        bar = self.meter.bar_of(end - 0.001)
+        words = (f"{loop['name']} is in {musical.time_signature(*own)} and the song is in "
+                 f"{musical.time_signature(*here)} here, so its bars are not the song's")
+        if self.meter.on_bar_line(end):
+            return words + f": it ends with bar {bar}."
+        words += f": it ends inside bar {bar}, at {place_words(end, False, self.meter)}."
+        for more in range(2, 17):
+            if self.meter.on_bar_line(beat + length * times * more):
+                return words + f" Pasted {times * more} times one after another, it ends on a bar line."
+        return words
 
     @staticmethod
     def takes(track, loop):
@@ -334,8 +379,8 @@ class Song:
         track = self.tracks[track_index]
         item = self.item_at(track, beat)
         if not item:
-            return f"Nothing on {track['name']} at {place_words(beat, False)}."
-        where = bars_words(item["start"], self.item_end(item))
+            return f"Nothing on {track['name']} at {place_words(beat, False, self.meter)}."
+        where = bars_words(item["start"], self.item_end(item), self.meter)
         self.change(f"delete {item['loop']['name']} from {track['name']}, {where}")
         track["items"].remove(item)
         return f"Deleted {item['loop']['name']} from {track['name']}, {where}."
@@ -354,6 +399,47 @@ class Song:
             self.change(f"tempo {self.tempo} to {bpm}")
             self.tempo = bpm
         return bpm
+
+    def set_meter(self, bar, sig):
+        """The time signature from this bar on, until the next change after
+        it (bar 1: the whole song, until a change). Loops stay where they
+        are in time; the bars are counted anew around them. A section's
+        name stays on the bar line at or before where it was. Returns the
+        words to say."""
+        sig = meter.valid(sig)
+        if sig is None:
+            return "That is not a time signature. The top number is 1 to 16, the bottom 2, 4, 8 or 16."
+        bar = max(1, min(MAX_BARS, int(bar)))
+        now = self.meter.sig_at_bar(bar)
+        said = musical.time_signature(*sig)
+        if now == sig:
+            return f"Bar {bar} is in {said} already."
+        self.change(f"time signature from bar {bar}, {musical.time_signature(*now)} to {said}")
+        self.meter.set_from(bar, sig)
+        for s in self.sections:
+            s["beat"] = self.meter.bar_start_of(s["beat"])
+        later = [c for c in self.meter.changes if c[0] > bar]
+        if bar == 1 and not later:
+            words = f"The song is in {said} now."
+        elif not any(c[0] == bar for c in self.meter.changes):
+            words = f"Bar {bar} goes on in {said}, like the bars before it."
+        else:
+            words = f"Now in {said} from bar {bar}."
+        if later:
+            words += f" At bar {later[0][0]} it changes to {musical.time_signature(*later[0][1])}."
+        return words
+
+    def meter_words(self, beat=None):
+        """'three-four time', or with changes 'four-four time, three-four
+        time from bar 9': the song's time signatures; with a beat, the one
+        there first when the song has more than one."""
+        changes = self.meter.changes
+        if beat is not None and len(changes) > 1:
+            bar = self.meter.bar_of(beat)
+            return f"{musical.time_signature(*self.meter.sig_at_bar(bar))} here"
+        first = musical.time_signature(*changes[0][1])
+        rest = [f"{musical.time_signature(*sig)} from bar {b}" for b, sig in changes[1:]]
+        return ", ".join([first] + rest)
 
     def set_key(self, root, mode):
         if (root, mode) != (self.root, self.mode):
@@ -548,7 +634,9 @@ class Song:
         if self.effects:
             data["effects"] = sounds.write_effects(self.effects)
         if self.sections:
-            data["sections"] = bars.write_sections(self.sections)      # names for parts of the song (bars.py)
+            data["sections"] = bars.write_sections(self.sections, self.meter)      # names for parts of the song (bars.py)
+        if not self.meter.plain():
+            data["meter"] = self.meter.to_json()      # time signatures (meter.py); none: four-four
         return data
 
     def save(self, path):
@@ -581,7 +669,8 @@ class Song:
             song.follow_key = bool(data.get("follow_key", True))
             song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
             song.effects = sounds.read_effects(data.get("effects"), song)
-            song.sections = bars.read_sections(data.get("sections"))
+            song.meter.set(meter.Meter.from_json(data.get("meter")).changes)
+            song.sections = bars.read_sections(data.get("sections"), song.meter)
             controls.read_effects(song.effects, data.get("effects"))
             for t in data.get("tracks", []):
                 sound = t.get("sound")

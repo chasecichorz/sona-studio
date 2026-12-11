@@ -231,12 +231,13 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import a11y, clips, demos, drums, guard, library, loops, octave, parts, recordings, samples, sounds  # noqa: E402
+from sonastudio import a11y, clips, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
-                             bars_words, place_words, volume_words)
+                             bars_words, loop_beats, place_words, volume_words)
+from sonastudio import bars  # noqa: E402
 
 NAME = "Sona Studio"
 DEBUG = bool(os.environ.get("SONA_STUDIO_DEBUG"))  # keys, and what is said, on standard output
@@ -358,6 +359,7 @@ def run_gui():
             self.announce_ok = self.can_announce()
             musical.load()               # producer, classical or jazz words, as the person chose (words.py)
             self.song = Song()
+            meter.follow(lambda: self.song.meter)     # bars and beats are counted in this song's time (meter.py)
             self.playhead = 0.0
             self.track_index = 0
             self.clipboard = None
@@ -473,7 +475,19 @@ def run_gui():
             self.key_combo.connect("changed", self.on_key_combo)
             self.key_combo.connect("realize", lambda _w: self.name_key_button())
             klabel.set_mnemonic_widget(self.key_combo)
-            for w in (tlabel, self.tempo_spin, klabel, self.key_combo):
+            # The song's time signature (from bar 1); Control+Shift+T sets
+            # one from any bar (ui_arrange.py).
+            mlabel = Gtk.Label(label="Ti_me signature:", use_underline=True)
+            self.meter_combo = Gtk.ComboBoxText()
+            for sig in meter.COMMON:
+                self.meter_combo.append_text(f"{meter.written(sig)}, {meter.name(sig)}")
+            self.meter_combo.append_text("Other...")
+            self.meter_combo.set_active(0)
+            self.meter_combo.get_accessible().set_name("Time signature")
+            self.meter_combo.connect("changed", self.on_meter_combo)
+            self.meter_combo.connect("realize", lambda _w: self.name_meter_button())
+            mlabel.set_mnemonic_widget(self.meter_combo)
+            for w in (tlabel, self.tempo_spin, klabel, self.key_combo, mlabel, self.meter_combo):
                 controls.pack_start(w, False, False, 0)
             box.pack_start(controls, False, False, 0)
 
@@ -482,7 +496,8 @@ def run_gui():
             box.pack_start(self.titled("_Messages", self.log, height=80), False, True, 0)
 
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
-                          self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
+                          self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo,
+                          self.meter_combo, self.log]
             self.instruments = ui_instruments.Browser(self)     # Instruments in Loop kinds
             self.grooves = ui_grooves.Grooves(self)             # Grooves in Loop kinds (genres.py)
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
@@ -706,7 +721,13 @@ def run_gui():
             if not self.midi.recording:
                 words += self.arrange.where_words(self.play_beat if self.playing else self.playhead)   # the section
             words += f"{musical.tempo(song.tempo)}, {musical.key(song.key_words())}"
-            words += f", {musical.time_signature()}." if musical.classical() else "."
+            here = self.play_beat if self.playing else self.playhead
+            sig = song.meter.sig_at(here)
+            words += f", {song.meter_words(here)}"
+            if meter.pulse_length(sig) != 1:
+                # The tempo counts quarter notes; say what the beat counted here is.
+                words += f", the {meter.pulse_name(sig)} at {song.tempo / meter.pulse_length(sig):g}"
+            words += "."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
             if song.volume:
@@ -759,7 +780,7 @@ def run_gui():
                 return
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
-                             effects=self.song.engine_effects(), tracks=tracks)
+                             effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
 
@@ -1039,7 +1060,7 @@ def run_gui():
             sound = loops.SOUNDS.get(loop["sound"], {})
             self.engine.send("audition", self.on_audition,
                              sound=loops.engine_sound(loop["sound"], self.drums, self.patches),
-                             gain_db=sound.get("gain_db", 0.0), length=loop["bars"] * BEATS_PER_BAR,
+                             gain_db=sound.get("gain_db", 0.0), length=loop_beats(loop),
                              notes=loops.realise(loop, self.song.root, self.song.mode))
             return False
 
@@ -1251,9 +1272,14 @@ def run_gui():
             self.key_combo.set_active(key_choices().index((self.song.root, self.song.mode)))
             self.key_combo.handler_unblock_by_func(self.on_key_combo)
             self.name_key_button()
+            first = self.song.meter.changes[0][1]
+            self.meter_combo.handler_block_by_func(self.on_meter_combo)
+            self.meter_combo.set_active(meter.COMMON.index(first) if first in meter.COMMON else -1)
+            self.meter_combo.handler_unblock_by_func(self.on_meter_combo)
+            self.name_meter_button()
 
         def move_playhead(self, beat, words=None):
-            end = MAX_BARS * BEATS_PER_BAR - 1
+            end = self.song.meter.bar_start(MAX_BARS)
             beat = max(0.0, min(float(end), beat))
             edge = beat == self.playhead
             came_from = self.playhead
@@ -1299,9 +1325,9 @@ def run_gui():
                 self.paste(n)
 
         def go_to_bar(self):
-            bar = self.ask_number("Go to a bar", "Go to bar:", int(self.playhead // BEATS_PER_BAR) + 1, 1, MAX_BARS)
+            bar = self.ask_number("Go to a bar", "Go to bar:", self.song.meter.bar_of(self.playhead), 1, MAX_BARS)
             if bar:
-                self.move_playhead((bar - 1) * BEATS_PER_BAR)
+                self.move_playhead(self.song.meter.bar_start(bar))
 
         def delete(self):
             if not self.song.tracks:
@@ -1386,7 +1412,7 @@ def run_gui():
             if peak_db > 0.0:
                 if self.loud_since is None:
                     self.loud_since, self.loud_max = now, peak_db
-                    self.loud_bar = int(self.play_beat // BEATS_PER_BAR) + 1
+                    self.loud_bar = self.song.meter.bar_of(self.play_beat)
                 else:
                     self.loud_max = max(self.loud_max, peak_db)
             if self.loud_since is not None and now - self.loud_since >= LOUD_LISTEN:
@@ -1419,18 +1445,20 @@ def run_gui():
             self.loud_told = self.loud_once = True
 
         def set_loop_edge(self, start):
-            bar_start = (self.playhead // BEATS_PER_BAR) * BEATS_PER_BAR
-            a, b = self.loop_range or (bar_start, bar_start + BEATS_PER_BAR)
+            m = self.song.meter
+            bar = m.bar_of(self.playhead)
+            bar_start, bar_end = m.bar_start(bar), m.bar_start(bar + 1)
+            a, b = self.loop_range or (bar_start, bar_end)
             if start:
                 a = bar_start
                 if b <= a:
-                    b = a + BEATS_PER_BAR
-                words = f"Loop starts at bar {int(a // BEATS_PER_BAR) + 1}."
+                    b = bar_end
+                words = f"Loop starts at bar {bar}."
             else:
-                b = bar_start + BEATS_PER_BAR
+                b = bar_end
                 if a >= b:
-                    a = b - BEATS_PER_BAR
-                words = f"Loop ends after bar {int(b // BEATS_PER_BAR)}."
+                    a = bar_start
+                words = f"Loop ends after bar {bar}."
             self.loop_range = (a, b)
             self.update_status()
             if not self.loop_on:
@@ -1444,7 +1472,8 @@ def run_gui():
             the whole song, from bar 1 to its last bar."""
             if self.loop_range:
                 return self.loop_range
-            end = max(BEATS_PER_BAR, -(-self.song.end() // BEATS_PER_BAR) * BEATS_PER_BAR)
+            m = self.song.meter
+            end = max(m.bar_start(2), m.ceil_bar(self.song.end()))
             return (0.0, float(end))
 
         def loop_words(self):
@@ -1755,9 +1784,8 @@ def run_gui():
             self.arrange.song_changed()
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
-                         f"{song.end() // BEATS_PER_BAR:.0f} bars, {musical.tempo(song.tempo)}, "
-                         f"{musical.key(song.key_words())}"
-                         + (f", {musical.time_signature()}." if musical.classical() else "."))
+                         f"{bars.end_bar(song)} bars, {musical.tempo(song.tempo)}, "
+                         f"{musical.key(song.key_words())}, {song.meter_words()}.")
             missing = song.missing(self.resolve)
             gone = recordings.missing_words(missing)    # recordings from the microphone
             if gone:
@@ -1864,6 +1892,32 @@ def run_gui():
                 self.update_status()
                 self.sync()
 
+        def name_meter_button(self):
+            """The Time signature box is a button inside, named with what it
+            is now (as the Key box is)."""
+            found = []
+
+            def look(w):
+                if isinstance(w, Gtk.ToggleButton):
+                    found.append(w)
+                elif isinstance(w, Gtk.Container):
+                    w.forall(look)
+            self.meter_combo.forall(look)
+            first = self.song.meter.changes[0][1]
+            for button in found:
+                button.get_accessible().set_name(f"Time signature: {meter.name(first)}")
+
+        def on_meter_combo(self, combo):
+            i = combo.get_active()
+            if i < 0:
+                return
+            if i >= len(meter.COMMON):
+                self.arrange.time_signature(bar=1)      # Other...: typed
+                self.refresh_controls()
+                return
+            self.arrange.set_meter(1, meter.COMMON[i])
+            self.name_meter_button()
+
         def say_state(self):
             self.say(self.update_status(), raw=True)     # (in musicians' words already)
 
@@ -1881,12 +1935,15 @@ def run_gui():
             if alt:
                 return False
             if key in ("Left", "Right"):
-                step = 1 if ctrl else BEATS_PER_BAR
-                if key == "Left":
-                    target = (self.playhead - 0.001) // step * step
+                m = self.song.meter
+                if ctrl:
+                    # A beat: the counted one (a dotted quarter in six-eight).
+                    target = m.pulse_line(self.playhead, 1 if key == "Right" else -1)
+                elif key == "Left":
+                    target = m.bar_start_of(self.playhead - 0.001)
                 else:
-                    target = (self.playhead // step + 1) * step
-                self.move_playhead(target)
+                    target = m.bar_start(m.bar_of(self.playhead) + 1)
+                self.move_playhead(max(0.0, target))
                 return True
             if key in ("Home", "End") and not ctrl:
                 if key == "Home":

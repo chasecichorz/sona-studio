@@ -1,11 +1,13 @@
 """Notes in words, the way musicians say them: "C 4", "C major", "a
 quarter note", "loud". No window here, so the tests can try it all.
 
-Middle C is C 4 (MIDI note 60). Places and lengths are in beats; four
-beats to a bar, a sixteenth note is a quarter of a beat.
+Middle C is C 4 (MIDI note 60). Places and lengths are in beats (quarter
+notes); a sixteenth note is a quarter of a beat. Where the bars are, and
+how the beats in them are counted, is the song's time signature
+(meter.py).
 """
 
-from . import drums
+from . import drums, meter
 from . import words as musical
 
 BEATS_PER_BAR = 4
@@ -154,7 +156,8 @@ def length_words(beats):
     if abs(value - beats) / value < 0.03:
         return name
     if beats > 4.4:
-        bars = beats / BEATS_PER_BAR
+        bars = beats / meter.bar_length(meter.current().changes[0][1]) if len(meter.current().changes) == 1 \
+            else beats / BEATS_PER_BAR
         if abs(bars - round(bars)) < 0.06:
             return f"{round(bars)} bars"
         return f"{_number(round(beats * 2) / 2)} beats"
@@ -169,18 +172,27 @@ def length_words(beats):
     return name if abs(value - beats) / value < 0.13 else f"about {name}"
 
 
-def place_words(beat, capital=False):
+# The parts of a counted beat in other times (meter.subdivision): two
+# (a sixteenth of an eighth-note beat, as in seven-eight), three (the
+# eighths of a dotted beat, as in six-eight).
+_PARTS_OF_2 = {0: "", 1: " and a half"}
+_PARTS_OF_3 = {0: "", 1: ", second eighth", 2: ", third eighth"}
+
+
+def place_words(beat, capital=False, m=None):
     """'bar 2 beat 3', 'bar 2 beat 3 and a half', 'a little after bar 2
     beat 3': a place to the nearest sixteenth note, and which side of it
     when it is not on it. With musicians' words, as counted: 'measure 2,
-    the and of beat 3'."""
+    the and of beat 3'. In six-eight a beat is a dotted quarter: 'bar 2
+    beat 1, second eighth'."""
     if musical.on():
-        return musical.note_place(beat, capital)
-    nearest = round(beat / SIXTEENTH)
-    off = beat - nearest * SIXTEENTH
-    nearest = max(0, nearest)
-    bar, within = divmod(nearest, 16)
-    words = f"bar {bar + 1} beat {within // 4 + 1}{_PARTS_OF_A_BEAT[within % 4]}"
+        return musical.note_place(beat, capital, m)
+    bar, pulse, part, subs, off = musical.counted_place(beat, m)
+    m = m or meter.current()
+    parts = {2: _PARTS_OF_2, 3: _PARTS_OF_3}.get(subs, _PARTS_OF_A_BEAT)
+    if subs == 3 and m.sig_at_bar(bar)[1] == 16:
+        parts = {0: "", 1: ", second sixteenth", 2: ", third sixteenth"}
+    words = f"bar {bar} beat {pulse}{parts.get(part, '')}"
     if off > 0.04:
         words = "a little after " + words
     elif off < -0.04:

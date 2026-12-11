@@ -242,7 +242,7 @@ class Grooves:
         win.engine.send("audition", win.on_audition,
                         sound=sounds.engine_sound(inst, part["sound"], win.drums, win.patches),
                         gain_db=sounds.gain_of(inst, part["sound"]) + part["_volume"],
-                        length=part["bars"] * 4, notes=part["notes"])
+                        length=part.get("beats") or part["bars"] * 4, notes=part["notes"])
         return False
 
     def stop(self):
