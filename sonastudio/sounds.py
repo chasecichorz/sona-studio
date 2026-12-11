@@ -96,6 +96,7 @@ BUILTIN_EFFECTS = [
     ("phaser", "Phaser"),
     ("lowpass", "Low-pass filter"),
     ("autopan", "Auto pan (moves the sound left and right by itself)"),     # Sona Studio's own (engine/pan.h)
+    ("touchfx", "Touch effects (filter, echo, beat repeat and gate, played on the XY pad)"),   # engine/touchfx.h
 ]
 BUILTIN_NAMES = dict(BUILTIN_EFFECTS)
 

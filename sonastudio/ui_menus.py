@@ -578,7 +578,7 @@ def actions(win, menus):
         "new-bus": m.new_bus,
         # Tools
         "play-notes": notes_track(x.toggle_mode), "notes": notes_track(x.open_notes),
-        "say-notes": x.toggle_say_notes, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
+        "say-notes": x.toggle_say_notes, "touch-pads": win.touch.open, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
         "mic-check": win.mic.open_check, "get-library": win.get_library,
         "get-everything": lambda: ui_samples.get_everything(win),
         "get-instruments": lambda: ui_instrumentpacks.open_packs(win),
