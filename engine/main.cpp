@@ -36,6 +36,7 @@
 */
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <tracktion_graph/tracktion_graph/tracktion_PlayHead.h>     // a loop recording's loop at once (armLoop)
 #include <tracktion_engine/3rd_party/signalsmith-stretch/signalsmith-stretch.h>
 
 #include <array>
@@ -400,6 +401,7 @@ public:
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
         pan::registerTypes (engine);                              // pan.h
         mix::registerTypes (engine);                              // mix.h
+        engine.getPluginManager().createBuiltInType<InputMonitor>();     // audioin.h: input monitoring
 
         midi = std::make_unique<MidiRig> (engine, *edit, nullAudio != nullptr,
             [this] (const juce::String& id) -> te::AudioTrack*
@@ -426,10 +428,11 @@ public:
         edit->setCountInMode (te::Edit::CountIn::twoBar);
 
         // audioin.h: the microphone. Nothing is opened here.
-        audioIn = std::make_unique<AudioIn> (engine, midi->songClock(), nullAudio != nullptr);
+        testInputs = std::make_unique<TestInputs>();
+        audioIn = makeAudioIn();
 
         if (nullAudio != nullptr)
-            nullAudio->input = audioIn->testInputs();
+            nullAudio->input = testInputs.get();
 
         // controls.h: knobs and buttons with a job are dealt with before
         // a message is played, and a knob's setting is looked for again
@@ -532,6 +535,8 @@ public:
         if (cmd == "input_check_stop")   return audioIn->checkStop();
         if (cmd == "record_audio")       return recordAudio (msg);
         if (cmd == "record_audio_stop")  return recordAudioStop();
+        if (cmd == "monitor")            return monitor (msg);
+        if (cmd == "join_audio")         return joinAudio (msg);
         // controls.h
         if (cmd == "controls")       return controls->set (msg);
         if (cmd == "learn")          return controls->learn (msg);
@@ -544,6 +549,7 @@ public:
     {
         plugins->tick();      // plugins.h: a scan in the background that has ended
         audioIn->tick();      // audioin.h: a check of the microphone that has ended
+        armLoop();            // a loop recording's loop, once the song is in it
         controls->tick();     // controls.h: a knob that has stopped moving
         tickPreview();        // a preview round marked bars: the bars before it
     }
@@ -557,7 +563,21 @@ private:
     std::unique_ptr<Plugins> plugins;       // plugins.h
     EffectChain songEffects;                // plugins.h: the effects of the whole song
     std::unique_ptr<MidiRig> midi;      // MIDI keyboards, playing live, recording
-    std::unique_ptr<AudioIn> audioIn;   // audioin.h: recording from a microphone
+    std::unique_ptr<TestInputs> testInputs;     // audioin.h: the tests' made-up inputs, for every AudioIn
+    std::unique_ptr<AudioIn> audioIn;   // audioin.h: checking a microphone
+    // audioin.h: the inputs being recorded, one for each armed track (or
+    // the one of Control+R with none armed), and those only heard.
+    struct RecLane
+    {
+        juce::String track;
+        std::unique_ptr<AudioIn> in;
+    };
+    std::vector<RecLane> recLanes;
+    std::map<juce::String, std::unique_ptr<AudioIn>> monitorIns;
+    std::unique_ptr<AudioIn> makeAudioIn()
+    {
+        return std::make_unique<AudioIn> (engine, midi->songClock(), nullAudio != nullptr, *testInputs);
+    }
     std::unique_ptr<Controls> controls; // controls.h: knobs and buttons with a job
 
     /* One track of the song, or one used to hear a loop on its own ("audition"
@@ -577,6 +597,8 @@ private:
         InstrumentState given;      // plugins.h: what the instrument was last given
         EffectChain chain;          // plugins.h: the track's effects
         te::Plugin::Ptr panner;     // pan.h: there once the track was moved out of the centre
+        te::Plugin::Ptr inputMonitor;               // audioin.h: its input is heard, first in its row
+        std::shared_ptr<MonitorFeed> feed;          // and what feeds it
         bool audible = true;
         bool audition = false;
         int transpose = 0;          // semitones live notes are moved by: the track's octave ("transpose")
@@ -1687,7 +1709,9 @@ private:
                     problems.add (error);
 
                 mix::setReturn (*edit, *slot.track, slot.ret, isBus ? static_cast<int> (t.getProperty ("bus", 0)) : -1);
-                plugins->setEffects (slot.track->pluginList, slot.instrument != nullptr ? slot.instrument.get() : slot.ret.get(),
+                plugins->setEffects (slot.track->pluginList,
+                                     slot.instrument != nullptr ? slot.instrument.get()
+                                       : (slot.ret != nullptr ? slot.ret.get() : slot.inputMonitor.get()),
                                      slot.chain, t["effects"], problems);
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
                 // pan.h: left or right of the centre, -1 to 1 (left out: the
@@ -1715,6 +1739,7 @@ private:
                 for (auto& [k, lane] : it->second.lanes)
                     mix::dropCurve (lane);
 
+                monitorIns.erase (it->first);       // audioin.h: its input is no longer heard
                 plugins->removeInstrument (it->second.instrument, it->second.given);
                 plugins->clearEffects (it->second.chain);
                 edit->deleteTrack (it->second.track.get());
@@ -2377,7 +2402,7 @@ private:
         auto& transport = edit->getTransport();
 
         if (! transport.isPlaying() || auditioning.isNotEmpty() || (midi != nullptr && midi->isRecording())
-             || (audioIn != nullptr && audioIn->isRecording()))
+             || ! recLanes.empty())
             return Reply().set ("ok", false).set ("not_playing", true).set ("error", "The song is not playing.").toVar();
 
         const bool isAudio = msg["audio"].isObject();
@@ -2578,12 +2603,101 @@ private:
     }
 
     //==============================================================================
-    /* Records what is played, on the track that "live" named, while the
-       song plays along: {"from": beat, "count_in": beats (4 if left out)}.
-       Playing starts "count_in" beats before "from" (before the start of
-       the song, for bar 1), with a click on each of those beats whether
-       the click is on or not; from "from" on the click is as "click" set
-       it. Notes are kept from "from" on (midi.h), until "record_stop". */
+    /* Starts the song for a recording from beat "from": {"count_in": beats
+       (4 if left out) with a click on each whether the click is on or not,
+       "preroll": beats the song plays before "from" (not before the start
+       of the song), "loop": [a, b] the song goes round once it is there}.
+       It starts the longer of the count-in and the pre-roll before "from",
+       and half a beat more, as Tracktion's own count-in has: a click right
+       at the place playing starts from is not always heard. */
+    void startForRecording (const juce::var& msg, double from)
+    {
+        auto& transport = edit->getTransport();
+        const double countIn = juce::jlimit (0.0, 64.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
+        const double preroll = juce::jlimit (0.0, from, static_cast<double> (msg.getProperty ("preroll", 0.0)));
+        const double lead = juce::jmax (countIn, preroll);
+        transport.looping = false;
+        loopToArm = {};
+
+        if (auto* loop = msg["loop"].getArray(); loop != nullptr && loop->size() == 2
+             && static_cast<double> ((*loop)[1]) > static_cast<double> ((*loop)[0]) + 0.01)
+        {
+            // Tracktion would go straight to the loop's start and play no
+            // pre-roll: the loop is turned on once the song is in it (tick).
+            loopToArm = { static_cast<double> ((*loop)[0]), static_cast<double> ((*loop)[1]) };
+            transport.setLoopRange ({ beatToTime (loopToArm.getStart()), beatToTime (loopToArm.getEnd()) });
+        }
+
+        edit->clickTrackEnabled = clickWanted;
+        meter->countIn (from, countIn);     // meter.h: a bar of the time recording begins in
+        readyToPlay();
+        transport.setPosition (beatToTime (from - lead - (lead > 0 ? 0.5 : 0.0)));
+        takePeakDb();
+        transport.play (false);
+
+        // Tracktion's click sounds inside this range even when it is off,
+        // and never before it. (Starting to play clears the range, so it
+        // is set afterwards.)
+        if (countIn > 0)
+            edit->setClickTrackRange ({ beatToTime (from - countIn - 0.25), beatToTime (from - 0.25) });
+    }
+
+    juce::Range<double> loopToArm;      // the loop of a loop recording, until the song is in it
+
+    /* From tick(): a loop recording's loop is turned on once the song has
+       come to it (after the count-in and pre-roll). */
+    void armLoop()
+    {
+        if (loopToArm.isEmpty())
+            return;
+
+        auto& transport = edit->getTransport();
+
+        if (! transport.isPlaying())
+        {
+            loopToArm = {};
+            return;
+        }
+
+        if (timeToBeat (transport.getPosition()) < loopToArm.getStart() - 1.0e-3)
+            return;
+
+        const te::TimeRange range { beatToTime (loopToArm.getStart()), beatToTime (loopToArm.getEnd()) };
+        loopToArm = {};
+        transport.setLoopRange (range);
+        transport.looping = true;
+
+        // At once, not when the transport next looks (a fifth of a second).
+        if (auto* context = transport.getCurrentPlaybackContext())
+            if (auto* head = context->getNodePlayHead(); head != nullptr && engine.getDeviceManager().getSampleRate() > 0)
+                head->setLoopRange (true, te::toSamples (range, engine.getDeviceManager().getSampleRate()));
+    }
+
+    /* What a loop recording's {"loop": [a, b]} is in beats: b - a, or 0. */
+    static double loopLengthOf (const juce::var& msg)
+    {
+        if (auto* loop = msg["loop"].getArray(); loop != nullptr && loop->size() == 2)
+            return juce::jmax (0.0, static_cast<double> ((*loop)[1]) - static_cast<double> ((*loop)[0]));
+
+        return 0.0;
+    }
+
+    void stopAfterRecording()
+    {
+        auto& transport = edit->getTransport();
+        transport.stop (false, false);
+        transport.looping = false;
+        loopToArm = {};
+        edit->setClickTrackRange ({});
+        meter->noCountIn();
+    }
+
+    //==============================================================================
+    /* Records what is played, on the track that "live" named (and any armed
+       track of notes, "also"), while the song plays along: {"from": beat,
+       "count_in", "preroll", "loop"} as startForRecording says. Notes are
+       kept from "from" on (midi.h), until "record_stop"; with a loop, their
+       beats are counted on and on, each time round the loop's length more. */
     juce::var record (const juce::var& msg)
     {
         auto& transport = edit->getTransport();
@@ -2598,32 +2712,15 @@ private:
 
         applyMutes();
         const double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
-        const double countIn = juce::jlimit (0.0, 32.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
-        transport.looping = false;
-        edit->clickTrackEnabled = clickWanted;
-        meter->countIn (from, countIn);     // meter.h: a bar of the time recording begins in
-        readyToPlay();
-
-        // Half a beat more than the count-in, as Tracktion's own count-in
-        // has: a click right at the place playing starts from is not
-        // always heard.
-        transport.setPosition (beatToTime (from - countIn - (countIn > 0 ? 0.5 : 0.0)));
-        takePeakDb();
-        midi->startRecording (from);
-        transport.play (false);
-
-        // Tracktion's click sounds inside this range even when it is off,
-        // and never before it. (Starting to play clears the range, so it
-        // is set afterwards.)
-        if (countIn > 0)
-            edit->setClickTrackRange ({ beatToTime (from - countIn - 0.25), beatToTime (from - 0.25) });
-
+        midi->startRecording (from, loopLengthOf (msg));
+        startForRecording (msg, from);
         return state();
     }
 
     /* Ends the recording and stops the song. The answer has "notes":
        [{"pitch", "beat" (from the start of the song), "length",
-       "velocity"}], "from" and "end" (the beat it was stopped at). */
+       "velocity", "device" (the keyboard's name; "" the computer's keys)}],
+       "from" and "end" (the beat it was stopped at). */
     juce::var recordStop()
     {
         if (! midi->isRecording())
@@ -2632,9 +2729,7 @@ private:
         double end = 0;
         const double from = midi->recordingFrom();
         auto notes = midi->finishRecording (end);
-        edit->getTransport().stop (false, false);
-        edit->setClickTrackRange ({});
-        meter->noCountIn();
+        stopAfterRecording();
 
         auto reply = state();
         reply.getDynamicObject()->setProperty ("notes", notes);
@@ -2654,6 +2749,11 @@ private:
         if (audioIn != nullptr)
             audioIn->giveUp();      // audioin.h: the microphone is closed, what it recorded thrown away
 
+        for (auto& lane : recLanes)
+            lane.in->giveUp();
+
+        recLanes.clear();
+        loopToArm = {};
         edit->setClickTrackRange ({});
 
         if (meter != nullptr)
@@ -2674,12 +2774,137 @@ private:
         return audioIn->check (msg);
     }
 
-    /* Records from a sound input while the song plays along: {"input": ID,
-       "path": the sound file to make, "from": beat, "count_in": beats (4 if
-       left out), "monitor": hear the input meanwhile}. The input is opened
-       first (if it can't be, nothing starts); then playing starts as for
-       "record": "count_in" beats before "from", with a click on each of
-       them whether the click is on or not. */
+    /* Input monitoring: the track's first plugin hears its input. */
+    void ensureMonitorPlugin (Slot& slot)
+    {
+        if (slot.feed == nullptr)
+            slot.feed = std::make_shared<MonitorFeed>();
+
+        if (slot.inputMonitor == nullptr)
+        {
+            slot.inputMonitor = edit->getPluginCache().createNewPlugin (InputMonitor::xmlTypeName, {});
+
+            if (slot.inputMonitor == nullptr)
+                return;
+
+            slot.track->pluginList.insertPlugin (slot.inputMonitor, 0, nullptr);
+        }
+
+        if (auto* m = dynamic_cast<InputMonitor*> (slot.inputMonitor.get()))
+            m->setFeed (slot.feed);
+    }
+
+    void dropMonitorPlugin (Slot& slot)
+    {
+        if (slot.inputMonitor != nullptr)
+            slot.inputMonitor->deleteFromParent();
+
+        slot.inputMonitor = nullptr;
+    }
+
+    bool beingRecorded (const juce::String& track) const
+    {
+        for (auto& lane : recLanes)
+            if (lane.track == track && lane.track.isNotEmpty())
+                return true;
+
+        return false;
+    }
+
+    std::map<juce::String, juce::String> monitorSpecs;     // what each monitor was opened with
+
+    /* {"tracks": [{"track", "input", "channels"}]}: those tracks' inputs are
+       heard through the tracks (their effects, volume and pan), all others'
+       not. Answers {"monitoring": [{"track", "ok" or "error"}],
+       "output_ms"}; how late each input is comes in "state" ("monitors"),
+       once some sound came. A track being recorded hears its input through
+       the recording (record_audio's "monitor"). */
+    juce::var monitor (const juce::var& msg)
+    {
+        std::set<juce::String> wanted;
+        juce::Array<juce::var> results;
+
+        if (auto* list = msg["tracks"].getArray())
+        {
+            for (auto& spec : *list)
+            {
+                const auto id = spec["track"].toString();
+                auto found = slots.find (id);
+
+                if (id.isEmpty() || found == slots.end() || found->second.audition)
+                {
+                    results.add (Reply().set ("track", id).set ("ok", false).set ("error", "There is no such track.").toVar());
+                    continue;
+                }
+
+                wanted.insert (id);
+                auto& slot = found->second;
+                ensureMonitorPlugin (slot);
+
+                if (beingRecorded (id))
+                {
+                    results.add (Reply().set ("track", id).set ("ok", true).toVar());
+                    continue;
+                }
+
+                const auto key = juce::JSON::toString (spec, true);
+                auto& in = monitorIns[id];
+
+                if (in != nullptr && in->isMonitoring() && monitorSpecs[id] == key)
+                {
+                    results.add (Reply().set ("track", id).set ("ok", true).toVar());
+                    continue;
+                }
+
+                in = makeAudioIn();
+                in->setFeed (slot.feed);
+                const auto problem = in->startMonitoring (spec);
+
+                if (problem.isNotEmpty())
+                {
+                    monitorIns.erase (id);
+                    monitorSpecs.erase (id);
+                    dropMonitorPlugin (slot);
+                    wanted.erase (id);
+                    results.add (Reply().set ("track", id).set ("ok", false).set ("error", problem).toVar());
+                    continue;
+                }
+
+                monitorSpecs[id] = key;
+                results.add (Reply().set ("track", id).set ("ok", true).toVar());
+            }
+        }
+
+        for (auto it = monitorIns.begin(); it != monitorIns.end();)
+        {
+            if (wanted.count (it->first) == 0)
+            {
+                monitorSpecs.erase (it->first);
+                it = monitorIns.erase (it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
+        for (auto& [id, slot] : slots)
+            if (! slot.audition && wanted.count (id) == 0 && ! beingRecorded (id))
+                dropMonitorPlugin (slot);
+
+        return Reply().set ("ok", true).set ("monitoring", results)
+                      .set ("output_ms", (midi->outputDelaySeconds() + graphDelaySeconds()) * 1000.0).toVar();
+    }
+
+    /* Records from sound inputs while the song plays along: {"lanes":
+       [{"track", "input": ID, "channels": [1-based], "path": the sound file
+       to make, "paths": for loop recording, a file for each time round,
+       "monitor": heard through its track}], "from": beat, "count_in",
+       "preroll", "loop": as startForRecording says, "notes": true to record
+       what MIDI keyboards play as well}. Without "lanes", the one input
+       named in the message itself ("input", "path", "monitor": heard as it
+       is, beside the song), as before. Every input is opened first (if one
+       can't be, nothing starts: the answer names its track). */
     juce::var recordAudio (const juce::var& msg)
     {
         auto& transport = edit->getTransport();
@@ -2694,51 +2919,235 @@ private:
 
         applyMutes();
         const double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
-        const double countIn = juce::jlimit (0.0, 32.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
-        const auto problem = audioIn->startRecording (msg, beatToTime (from).inSeconds());
+        juce::Array<juce::var> specs;
 
-        if (problem.isNotEmpty())
-            return fail (problem);
+        if (auto* list = msg["lanes"].getArray())
+            specs = *list;
+        else
+            specs.add (msg);
+
+        if (specs.isEmpty())
+            return fail ("No sound input was given to record from.");
+
+        juce::Array<juce::var> loopSeconds;
+
+        if (auto* loop = msg["loop"].getArray(); loop != nullptr && loop->size() == 2)
+        {
+            loopSeconds.add (beatToTime (static_cast<double> ((*loop)[0])).inSeconds());
+            loopSeconds.add (beatToTime (static_cast<double> ((*loop)[1])).inSeconds());
+        }
+
+        for (auto& spec : specs)
+        {
+            const auto track = spec.getProperty ("track", juce::String()).toString();
+            juce::DynamicObject::Ptr given (new juce::DynamicObject());
+
+            if (auto* o = spec.getDynamicObject())
+                for (auto& p : o->getProperties())
+                    given->setProperty (p.name, p.value);
+
+            if (! loopSeconds.isEmpty())
+                given->setProperty ("loop_seconds", loopSeconds);
+
+            auto in = makeAudioIn();
+
+            // Heard through its track: the track's first plugin hears it.
+            if (track.isNotEmpty())
+            {
+                const bool hear = static_cast<bool> (spec.getProperty ("monitor", false));
+                given->setProperty ("monitor", false);
+                monitorIns.erase (track);
+                monitorSpecs.erase (track);
+                auto found = slots.find (track);
+
+                if (hear && found != slots.end() && ! found->second.audition)
+                {
+                    ensureMonitorPlugin (found->second);
+                    in->setFeed (found->second.feed);
+                }
+            }
+
+            const auto problem = in->startRecording (juce::var (given.get()), beatToTime (from).inSeconds());
+
+            if (problem.isNotEmpty())
+            {
+                giveUpRecording();
+                return Reply().set ("ok", false).set ("error", problem).set ("track", track).toVar();
+            }
+
+            recLanes.push_back ({ track, std::move (in) });
+        }
+
+        if (static_cast<bool> (msg.getProperty ("notes", false)))
+            midi->startRecording (from, loopLengthOf (msg));
 
         audioFrom = from;
-        transport.looping = false;
-        edit->clickTrackEnabled = clickWanted;
-        meter->countIn (from, countIn);     // meter.h
-        readyToPlay();
-        transport.setPosition (beatToTime (from - countIn - (countIn > 0 ? 0.5 : 0.0)));
-        takePeakDb();
-        transport.play (false);
-
-        if (countIn > 0)
-            edit->setClickTrackRange ({ beatToTime (from - countIn - 0.25), beatToTime (from - 0.25) });
-
+        startForRecording (msg, from);
         return state();
     }
 
-    /* Ends it, closes the input and stops the song. The answer is the
-       state with what AudioIn::finishRecording says, and "from". */
+    /* Ends it, closes the inputs and stops the song. The answer is the
+       state, with "lanes": what AudioIn::finishRecording says of each input
+       (with its "track"), and "from"; the first one's also at the top, as
+       before; and "notes" (as record_stop has them) when notes were
+       recorded too. */
     juce::var recordAudioStop()
     {
-        if (! audioIn->isRecording())
+        if (recLanes.empty())
             return fail ("Nothing is being recorded.");
 
-        auto result = audioIn->finishRecording (midi->outputDelaySeconds(), graphDelaySeconds(),
-                                                [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); });
-        edit->getTransport().stop (false, false);
-        edit->setClickTrackRange ({});
-        meter->noCountIn();
+        juce::Array<juce::var> results;
 
-        if (! static_cast<bool> (result["ok"]))
-            return result;
+        for (auto& lane : recLanes)
+        {
+            auto result = lane.in->finishRecording (midi->outputDelaySeconds(), graphDelaySeconds(),
+                                                    [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); });
+
+            if (auto* o = result.getDynamicObject())
+                o->setProperty ("track", lane.track);
+
+            results.add (result);
+        }
+
+        juce::var notes;
+        double end = 0;
+
+        if (midi->isRecording())
+            notes = juce::var (midi->finishRecording (end));
+
+        recLanes.clear();
+        stopAfterRecording();
+
+        if (results.size() == 1 && ! static_cast<bool> (results[0]["ok"]) && notes.isVoid())
+            return results[0];
 
         auto reply = state();
 
-        if (auto* o = result.getDynamicObject())
-            for (auto& p : o->getProperties())
-                reply.getDynamicObject()->setProperty (p.name, p.value);
+        if (static_cast<bool> (results[0]["ok"]))
+            if (auto* o = results[0].getDynamicObject())
+                for (auto& p : o->getProperties())
+                    reply.getDynamicObject()->setProperty (p.name, p.value);
 
+        reply.getDynamicObject()->setProperty ("ok", true);
+        reply.getDynamicObject()->setProperty ("lanes", results);
         reply.getDynamicObject()->setProperty ("from", audioFrom);
+
+        if (! notes.isVoid())
+        {
+            reply.getDynamicObject()->setProperty ("notes", notes);
+            reply.getDynamicObject()->setProperty ("notes_end", end);
+        }
+
         return reply;
+    }
+
+    /* {"path": the sound file to make, "pieces": [{"file", "offset" (seconds
+       into it), "at" (seconds into the new file), "length", "fade_in",
+       "fade_out" (seconds)}], "seconds": its length}: the pieces added
+       together into one 24-bit sound file (takes.py: a comp made into one
+       clip). Answers {"path", "seconds", "rate", "channels"}. */
+    juce::var joinAudio (const juce::var& msg)
+    {
+        const juce::File dest (msg["path"].toString());
+
+        if (! juce::File::isAbsolutePath (msg["path"].toString()))
+            return fail ("The sound file to make needs a full path.");
+
+        if (dest.exists())
+            return fail ("There is already a sound file called " + dest.getFileName() + ".");
+
+        auto* pieces = msg["pieces"].getArray();
+
+        if (pieces == nullptr || pieces->isEmpty())
+            return fail ("There is nothing to join.");
+
+        auto& formats = engine.getAudioFileFormatManager().readFormatManager;
+        std::vector<std::unique_ptr<juce::AudioFormatReader>> readers;
+        double rate = 0;
+        int channels = 1;
+
+        for (auto& p : *pieces)
+        {
+            std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (juce::File (p["file"].toString())));
+
+            if (r == nullptr)
+                return fail ("The sound file " + juce::File (p["file"].toString()).getFileName() + " could not be read.");
+
+            if (rate == 0)
+                rate = r->sampleRate;
+            else if (std::abs (r->sampleRate - rate) > 0.5)
+                return fail ("The takes were recorded at different sample rates, so they can't be joined.");
+
+            channels = juce::jmax (channels, juce::jmin (2, (int) r->numChannels));
+            readers.push_back (std::move (r));
+        }
+
+        const auto total = (juce::int64) std::llround (juce::jlimit (0.01, 7200.0, static_cast<double> (msg.getProperty ("seconds", 1.0))) * rate);
+        juce::AudioBuffer<float> mix (channels, (int) std::min<juce::int64> (total, 1 << 30));
+        mix.clear();
+        juce::AudioBuffer<float> piece;
+
+        for (int i = 0; i < pieces->size(); ++i)
+        {
+            const auto& p = (*pieces)[i];
+            auto& r = *readers[(size_t) i];
+            const auto at = (juce::int64) std::llround (static_cast<double> (p["at"]) * rate);
+            const auto from = (juce::int64) std::llround (static_cast<double> (p["offset"]) * rate);
+            auto n = (juce::int64) std::llround (static_cast<double> (p["length"]) * rate);
+            n = std::min (n, total - at);
+
+            if (at < 0 || n <= 0)
+                continue;
+
+            piece.setSize (2, (int) n, false, false, true);
+            piece.clear();
+            r.read (&piece, 0, (int) n, from, true, true);
+
+            if (r.numChannels == 1)
+                piece.copyFrom (1, 0, piece, 0, 0, (int) n);
+
+            const auto fadeIn = (juce::int64) (static_cast<double> (p.getProperty ("fade_in", 0.0)) * rate);
+            const auto fadeOut = (juce::int64) (static_cast<double> (p.getProperty ("fade_out", 0.0)) * rate);
+
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                const float* src = piece.getReadPointer (ch);
+                float* dst = mix.getWritePointer (ch, (int) at);
+
+                for (juce::int64 k = 0; k < n; ++k)
+                {
+                    float g = 1.0f;
+
+                    if (fadeIn > 0 && k < fadeIn)           g = (float) k / (float) fadeIn;
+                    if (fadeOut > 0 && n - k <= fadeOut)    g = juce::jmin (g, (float) (n - k - 1) / (float) fadeOut);
+
+                    dst[k] += src[k] * g;
+                }
+            }
+        }
+
+        if (! dest.getParentDirectory().createDirectory())
+            return fail ("The folder " + dest.getParentDirectory().getFullPathName() + " could not be made.");
+
+        auto stream = std::unique_ptr<juce::OutputStream> (dest.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer;
+
+        if (stream != nullptr)
+            writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions()
+                                                                         .withSampleRate (rate)
+                                                                         .withNumChannels (channels)
+                                                                         .withBitsPerSample (24));
+
+        if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (mix, 0, mix.getNumSamples()))
+        {
+            writer.reset();
+            dest.deleteFile();
+            return fail ("The joined sound file could not be written: the disk may be full.");
+        }
+
+        writer.reset();
+        return Reply().set ("ok", true).set ("path", dest.getFullPathName())
+                      .set ("seconds", (double) total / rate).set ("rate", rate).set ("channels", channels).toVar();
     }
 
     double audioFrom = 0;       // the beat the recording from the microphone begins at
@@ -2795,9 +3204,63 @@ private:
                             .set ("recording", midi != nullptr && midi->isRecording())
                             .set ("peak_db", takePeakDb());
 
-        if (audioIn != nullptr)
-            audioIn->addState (reply, midi != nullptr ? midi->outputDelaySeconds() : 0.0,
-                               graphDelaySeconds());      // audioin.h: "recording_audio", "input_open", "take_so_far"
+        // audioin.h: "recording_audio", "input_open", "take_so_far" (the
+        // first input being recorded, or the one checked); and for every
+        // input being recorded, "lanes": [{"track", "input_peak_db",
+        // "input_error", "take_so_far"}]; for every input heard,
+        // "monitors": [{"track", "input_ms", "ms" (how late it is heard)}].
+        {
+            const double out = midi != nullptr ? midi->outputDelaySeconds() : 0.0;
+            const double graph = graphDelaySeconds();
+
+            if (! recLanes.empty())
+            {
+                recLanes.front().in->addState (reply, out, graph);
+                juce::Array<juce::var> lanes;
+
+                for (auto& lane : recLanes)
+                {
+                    Reply one;
+                    lane.in->addState (one, out, graph);
+                    one.set ("track", lane.track);
+                    lanes.add (one.toVar());
+                }
+
+                reply.set ("lanes", lanes);
+            }
+            else if (audioIn != nullptr)
+            {
+                audioIn->addState (reply, out, graph);
+            }
+
+            juce::Array<juce::var> heard;
+
+            for (auto& [id, in] : monitorIns)
+            {
+                const double d = in->inputDelay();
+                auto one = Reply().set ("track", id);
+
+                if (d >= 0)
+                    one.set ("input_ms", d * 1000.0).set ("ms", (d + out + graph) * 1000.0);
+
+                heard.add (one.toVar());
+            }
+
+            for (auto& lane : recLanes)
+                if (lane.track.isNotEmpty())
+                {
+                    const double d = lane.in->inputDelay();
+                    auto one = Reply().set ("track", lane.track);
+
+                    if (d >= 0)
+                        one.set ("input_ms", d * 1000.0).set ("ms", (d + out + graph) * 1000.0);
+
+                    heard.add (one.toVar());
+                }
+
+            if (! heard.isEmpty())
+                reply.set ("monitors", heard);
+        }
 
         if (auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
         {

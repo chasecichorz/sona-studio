@@ -254,6 +254,18 @@ public:
             toldNoInstrument = false;
         }
 
+        // Armed tracks of notes (other than this one) play along.
+        if (msg.hasProperty ("also"))
+        {
+            releaseAlso();
+            also.clear();
+
+            if (auto* list = msg["also"].getArray())
+                for (auto& a : *list)
+                    if (a["track"].toString().isNotEmpty() && a["track"].toString() != target)
+                        also.push_back ({ a["track"].toString(), a.getProperty ("keyboard", juce::String()).toString() });
+        }
+
         return Reply().set ("ok", true)
                       .set ("track", target)
                       .set ("instrument", target.isNotEmpty() && hasInstrument (target))
@@ -384,6 +396,7 @@ public:
         if (msg.hasProperty ("play_on_clicks"))
         {
             clickPitch = juce::jlimit (0, 127, static_cast<int> (msg["play_on_clicks"]));
+            playerDevice = fakeDevices.isEmpty() ? juce::String() : fakeDevices[0];     // (set before it plays)
             clickNoteSeconds = juce::jlimit (10, 2000, static_cast<int> (msg.getProperty ("ms", 120))) / 1000.0;
             clicksToPlay = juce::jlimit (0, 1000, static_cast<int> (msg.getProperty ("count", 4)));
         }
@@ -400,8 +413,11 @@ public:
     /* From now on notes are kept, with where in the song they were heard.
        "fromBeat" is where the recording begins (the count-in is before
        it). */
-    void startRecording (double fromBeat)
+    void startRecording (double fromBeat, double loopLength = 0)
     {
+        loopBeats = juce::jmax (0.0, loopLength);
+        lastRawBeat = -1.0e9;
+        wrapAdded = 0;
         recorded.clear();
         open.clear();
         pedalHeld.clear();
@@ -417,8 +433,10 @@ public:
     {
         double now = recordFrom;
 
-        if (! songBeatHeardAt (wallNow(), now))
-            now = lastHeardBeat;
+        if (songBeatHeardAt (wallNow(), now))
+            now = unwrapped (now);
+        else
+            now = lastHeardBeat + wrapAdded;
 
         endBeat = juce::jmax (recordFrom, now);
         recording = false;
@@ -438,7 +456,7 @@ public:
 
         for (auto& n : recorded)
             notes.add (Reply().set ("pitch", n.pitch).set ("beat", n.beat).set ("length", n.length)
-                              .set ("velocity", n.velocity).toVar());
+                              .set ("velocity", n.velocity).set ("device", n.device).toVar());
 
         recorded.clear();
         return notes;
@@ -581,11 +599,28 @@ private:
     std::uint64_t lastBlockCount = 0;
     double recordShift = 0;
 
-    struct Open   { double beat = 0; int velocity = 100; };
-    struct Kept   { int pitch = 60; double beat = 0, length = 0; int velocity = 100; };
+    struct Open   { double beat = 0; int velocity = 100; juce::String device; };
+    struct Kept   { int pitch = 60; double beat = 0, length = 0; int velocity = 100; juce::String device; };
 
     bool recording = false;
     double recordFrom = 0, lastHeardBeat = 0;
+    // Loop recording: the song goes round from loopFrom for loopBeats, and
+    // places are counted on and on (each time round, loopBeats more).
+    double loopBeats = 0, lastRawBeat = -1.0e9, wrapAdded = 0;
+
+    double unwrapped (double beat)
+    {
+        if (loopBeats > 0 && lastRawBeat > -1.0e8 && beat < lastRawBeat - 0.5 * loopBeats)
+            wrapAdded += loopBeats;
+
+        lastRawBeat = beat;
+        return beat + wrapAdded;
+    }
+
+    // Armed tracks of notes besides the one played (live "also"): each
+    // plays what comes from its keyboard ("" any), moved by its octave.
+    struct Also { juce::String track, keyboard; };
+    std::vector<Also> also;
     std::map<int, Open> open, pedalHeld;
     bool pedalDown = false;
     std::vector<Kept> recorded;
@@ -726,6 +761,16 @@ private:
 
         if (track == nullptr || ! hasInstrument (target))
         {
+            // Armed tracks of notes still record and play it.
+            if (! also.empty())
+            {
+                if (recording)
+                    record (m, arrived, device);
+
+                playOnAlso (m, device);
+                return;
+            }
+
             if (noteOn && ! toldNoInstrument)
             {
                 toldNoInstrument = true;
@@ -766,7 +811,9 @@ private:
 
         // Kept as the key that was played (see transposeFor).
         if (recording)
-            record (m, arrived);
+            record (m, arrived, device);
+
+        playOnAlso (m, device);
 
         if (sounding != pitch)
         {
@@ -781,9 +828,47 @@ private:
         track->injectLiveMidiMessage (m, sourceID);
     }
 
+    /* An armed track of notes plays what comes from its keyboard too
+       (only notes and the pedal; "" any keyboard, or the computer's keys). */
+    void playOnAlso (const juce::MidiMessage& m, const juce::String& device)
+    {
+        if (also.empty() || ! (m.isNoteOnOrOff() || m.isSustainPedalOn() || m.isSustainPedalOff()))
+            return;
+
+        for (auto& a : also)
+        {
+            if (a.keyboard.isNotEmpty() && a.keyboard != device)
+                continue;
+
+            auto* track = trackFor (a.track);
+
+            if (track == nullptr || ! hasInstrument (a.track))
+                continue;
+
+            auto copy = m;
+
+            if (m.isNoteOnOrOff())
+                copy.setNoteNumber (juce::jlimit (0, 127, m.getNoteNumber() + (transposeFor != nullptr ? transposeFor (a.track) : 0)));
+
+            track->injectLiveMidiMessage (copy, sourceID);
+        }
+    }
+
+    void releaseAlso()
+    {
+        for (auto& a : also)
+            if (auto* track = trackFor (a.track))
+            {
+                track->injectLiveMidiMessage (juce::MidiMessage::allNotesOff (1), sourceID);
+                track->injectLiveMidiMessage (juce::MidiMessage::controllerEvent (1, 64, 0), sourceID);
+            }
+    }
+
     /* Lets go of everything held on the track that is played. */
     void releaseAll()
     {
+        releaseAlso();
+
         auto* track = target.isNotEmpty() ? trackFor (target) : nullptr;
 
         if (track != nullptr)
@@ -833,15 +918,17 @@ private:
         if (o.beat < recordFrom - 0.25 || end <= recordFrom)
             return;
 
-        recorded.push_back ({ pitch, start, juce::jmax (0.02, end - start), o.velocity });
+        recorded.push_back ({ pitch, start, juce::jmax (0.02, end - start), o.velocity, o.device });
     }
 
-    void record (const juce::MidiMessage& m, double arrived)
+    void record (const juce::MidiMessage& m, double arrived, const juce::String& device = {})
     {
         double beat = 0;
 
         if (! songBeatHeardAt (arrived, beat))
             return;
+
+        beat = unwrapped (beat);
 
         if (m.isNoteOn())
         {
@@ -856,7 +943,7 @@ private:
             if (auto was = open.find (m.getNoteNumber()); was != open.end())
                 keep (was->first, was->second, beat);
 
-            open[m.getNoteNumber()] = { beat, juce::jlimit (1, 127, (int) m.getVelocity()) };
+            open[m.getNoteNumber()] = { beat, juce::jlimit (1, 127, (int) m.getVelocity()), device };
         }
         else if (m.isNoteOff())
         {
@@ -893,6 +980,7 @@ private:
     // For the tests: a player who plays a note exactly when each click is
     // heard. Runs on the stand-in sound device's thread.
     std::atomic<int> clicksToPlay { 0 };
+    juce::String playerDevice;      // the made-up keyboard the player plays on
     std::atomic<int> clickPitch { 60 };
     std::atomic<double> clickNoteSeconds { 0.12 };
     double quietSince = 0, noteOffAt = 0;
@@ -909,7 +997,7 @@ private:
 
         if (noteOffAt > 0 && noteOffAt <= blockEnd)
         {
-            incoming (juce::MidiMessage::noteOff (1, clickPitch.load()), noteOffAt);
+            incoming (juce::MidiMessage::noteOff (1, clickPitch.load()), noteOffAt, playerDevice);
             noteOffAt = 0;
         }
 
@@ -961,7 +1049,7 @@ private:
                 {
                     measuring = juce::jmax (1, (int) (0.02 * sampleRate));
                     measurePeak = level;
-                    incoming (juce::MidiMessage::noteOn (1, clickPitch.load(), (juce::uint8) 100), now);
+                    incoming (juce::MidiMessage::noteOn (1, clickPitch.load(), (juce::uint8) 100), now, playerDevice);
                     noteOffAt = now + clickNoteSeconds.load();
                 }
             }

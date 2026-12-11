@@ -15,7 +15,7 @@ import os
 
 from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
 from . import automation, mixing
-from . import grid, tempo as tempos, ticks
+from . import grid, recsetup, takes, tempo as tempos, ticks
 from . import words as musical
 
 BEATS_PER_BAR = 4       # in a loop of Sona Studio's own, and in four-four
@@ -140,6 +140,7 @@ class Song:
         self.meter = meter.Meter()  # the time signatures: four-four until changed (meter.py)
         self.automation = []        # the whole song's automation: its volume, its effects' settings (automation.py)
         self.export = None          # how the song is exported, as last chosen (exporting.py); None: as always
+        self.recording = None       # punch, pre-roll, count-in, loop takes (recsetup.py); None: as they come
         self.next_effect = 1
         self.tracks = []
         self.next_track = 1
@@ -698,6 +699,10 @@ class Song:
                 gain = sounds.gain_of(track.get("instrument"), track["sound"])
             clips = []
             for i in track["items"]:
+                if takes.has_takes(i["loop"]) and takes.kind(i["loop"]) == "audio":
+                    # A recording with takes: each section from its take (takes.py).
+                    clips += takes.engine_clips(self, i, resolve)
+                    continue
                 # A recorded loop that follows the tempo is cut where the
                 # tempo changes, each piece stretched to its own (tempo.py).
                 clips += tempos.split_clip(self.engine_clip(i, resolve, track), self.tempos)
@@ -759,6 +764,8 @@ class Song:
                 # those of an effect are written with the effect.
                 out["controls"] = copy.deepcopy(t["controls"])
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
+            if t.get("rec"):
+                out["rec"] = copy.deepcopy(t["rec"])     # armed, its input, monitoring (recsetup.py)
             lanes = automation.write(self, t)
             if lanes:
                 out["automation"] = lanes
@@ -781,6 +788,8 @@ class Song:
             data["markers"] = markers.write(self.markers)       # markers.py
         if self.grid:
             data["grid"] = dict(self.grid)                      # grid.py: quantize and humanize
+        if self.recording:
+            data["recording"] = dict(self.recording)            # recsetup.py: punch, pre-roll, count-in
         return data
 
     def save(self, path):
@@ -809,6 +818,7 @@ class Song:
             song.tempos.set(tempos.read(data.get("tempo_changes")), first=tempos.tidy(data.get("tempo", 110)) or 110)
             song.markers = markers.read(data.get("markers"))
             song.grid = grid.read(data.get("grid"))
+            song.recording = recsetup.read_options(data.get("recording"))
             key = data.get("key") or {}
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"
@@ -848,6 +858,8 @@ class Song:
                     track["controls"] = controls.read_list(t.get("controls"))
                 if octave.read(t.get("octave"), sound):
                     track["octave"] = octave.read(t.get("octave"), sound)
+                if recsetup.read_rec(t.get("rec")):
+                    track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):
@@ -862,6 +874,7 @@ class Song:
                         loop = checked_timing(loop)
                     elif not (int(loop.get("bars", 0)) >= 1 and isinstance(loop.get("notes"), list)):
                         continue
+                    takes.read(loop)        # its takes and comp, if it has any (takes.py)
                     track["items"].append({"start": max(0.0, float(i["start"])), "loop": loop})
                 track["items"].sort(key=lambda i: i["start"])
                 raw_tracks.append((track, t))
