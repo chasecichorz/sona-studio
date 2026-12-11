@@ -124,6 +124,18 @@ def free_number(song):
     return None
 
 
+def default_bus_name(song):
+    """'Reverb bus', then 'Echo bus' and so on, then 'Bus 1', 'Bus 2'."""
+    names = {t["name"] for t in song.tracks}
+    name = next((b for b in BUS_NAMES[:-1] if b not in names), None)
+    if name is None:
+        k = 1
+        while f"Bus {k}" in names:
+            k += 1
+        name = f"Bus {k}"
+    return name
+
+
 def new_bus(song, name=None, at=None):
     """Adds a bus (after the track at "at", or last). Returns (its index,
     words); index -1 when there is no room for another."""
@@ -133,12 +145,7 @@ def new_bus(song, name=None, at=None):
     names = {t["name"] for t in song.tracks}
     name = " ".join(str(name or "").split())
     if not name:
-        name = next((b for b in BUS_NAMES[:-1] if b not in names), None)
-        if name is None:
-            k = 1
-            while f"Bus {k}" in names:
-                k += 1
-            name = f"Bus {k}"
+        name = default_bus_name(song)
     elif name in names:
         return -1, f"There is already a track called {name}. Choose another name."
     song.change(f"add the bus {name}")

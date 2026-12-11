@@ -207,6 +207,8 @@ class ArrangeUI:
             win.say("The song is empty.")
             return
         win.volume_changed()        # one side gets louder: "too loud" is listened for anew
+        if win.mix.record_pan(direction, fine):
+            return                  # written as automation (ui_mix.py)
         win.changed(pan.step(win.song, win.track_index, direction, fine))
 
     def pan_centre(self):
@@ -215,6 +217,8 @@ class ArrangeUI:
             win.say("The song is empty.")
             return
         win.volume_changed()
+        if win.mix.record_pan(0, centre=True):
+            return
         win.changed(pan.centre(win.song, win.track_index))
 
     # ----- pasting a loop -----
@@ -439,6 +443,7 @@ class ArrangeUI:
         menu.append(Gtk.SeparatorMenuItem())
         win.time.fill_song_menu(menu)      # tempo changes and markers (ui_time.py)
         win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
+        win.mix.fill_song_menu(menu)       # automation, buses, export choices, autosave (ui_mix.py)
 
     # ----- time signatures -----
     def time_signature(self, bar=None):

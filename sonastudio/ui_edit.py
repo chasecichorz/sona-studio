@@ -218,7 +218,7 @@ class EditUI:
         for i, t in enumerate(tracks):
             t["audible"] = i == index
         win.engine.send("song", then, bpm=win.song.tempo, tempos=win.song.engine_tempos(), master_db=win.song.master_db(),
-                        effects=win.song.engine_effects(), tracks=tracks)
+                        effects=win.song.engine_effects(), automation=win.song.engine_automation(), tracks=tracks)
 
     # ----- exports -----
     def export_marked(self):
@@ -232,68 +232,15 @@ class EditUI:
             return
         a, b = win.loop_range
         from .song import bars_words
-        name = f"{win.song.name.replace('/', '-')}, {bars_words(a, b)}.wav"
-        path = os.path.join(self.studio_folder(), name)
-        win.stop()
-        win.stop_audition()
-        win.say(f"Exporting {bars_words(a, b)} as a sound file.")
-        win.engine.send("render", lambda m: win.on_exported(m, path), path=path, start=a, end=b, tail=2)
+        # As the song's export choices say (ui_mix.py, exporting.py).
+        win.mix.export(("marked", f"The marked bars, {bars_words(a, b)}", a, b))
 
     def export_tracks(self):
-        """Each track that is heard, as a sound file of its own, all as long
-        as the song, so that they line up when put together elsewhere."""
+        """Each track and each bus that is heard, as a sound file of its
+        own, all as long as the song, so that they line up when put
+        together elsewhere (ui_mix.py)."""
         win = self.win
-        if win.engine is None or not win.engine_ok:
-            win.say("The sound engine is not running.")
-            return
-        if self.busy:
-            win.say("Still measuring or exporting. A moment.")
-            return
-        end = win.song.end()
-        todo = [i for i, t in enumerate(win.song.tracks) if t["items"] and win.song.audible(t)]
-        if not end or not todo:
-            win.say("The song is empty, so there is nothing to export." if not end else "Every track is muted.")
-            return
-        win.stop()
-        win.stop_audition()
-        folder_name = f"{win.song.name.replace('/', '-')} tracks"
-        folder = os.path.join(self.studio_folder(), folder_name)
-        n = len(todo)
-        win.say(f"Exporting {n} tracks, each as a sound file of its own." if n != 1
-                else "Exporting 1 track as a sound file of its own.")
-        self.busy = True
-        made, loud, failed = [], [], []
-
-        def next_one(k):
-            if k >= len(todo):
-                finish()
-                return
-            i = todo[k]
-            track = win.song.tracks[i]
-            path = os.path.join(folder, f"{k + 1:02d} {track['name'].replace('/', '-')}.wav")
-
-            def rendered(msg):
-                if msg.get("ok"):
-                    made.append(track["name"])
-                    if msg.get("too_loud"):
-                        loud.append(track["name"])
-                else:
-                    failed.append(track["name"])
-                next_one(k + 1)
-            self.send_alone(i, lambda _m: win.engine.send("render", rendered, path=path, start=0, end=end,
-                                                          tail=2))
-
-        def finish():
-            self.busy = False
-            win.sync()
-            words = (f"Exported {len(made)} track{'s' if len(made) != 1 else ''} to Music, Sona Studio, "
-                     f"{folder_name}. Each is as long as the song, so they line up.")
-            if failed:
-                words += f" Not exported: {', '.join(failed)}."
-            if loud:
-                words += f" Too loud in places, so it distorts: {', '.join(loud)}."
-            win.say(words)
-        next_one(0)
+        win.mix.export_stems(("song", "The whole song", 0.0, win.song.end()))
 
     # ----- templates -----
     def save_template(self):
@@ -346,7 +293,7 @@ class EditUI:
         menu.append(Gtk.SeparatorMenuItem())
         item("Export the song (Control+E)", win.export)
         item("Export the marked bars", self.export_marked)
-        item("Export each track as a sound file of its own", self.export_tracks)
+        item("Export each track and bus as a sound file of its own", self.export_tracks)
         menu.append(Gtk.SeparatorMenuItem())
         genre = Gtk.MenuItem.new_with_mnemonic("New song from a _genre... (Control+Shift+N)")    # ui_grooves.py
         genre.connect("activate", lambda _m: win.grooves.new_song())

@@ -47,6 +47,15 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: the middle of a real studio:
+  <a href="#automation">automation</a> (volume, pan, mute, sends and any
+  setting moving by itself, as lists of points, or recorded while the
+  song plays), <a href="#buses">buses and sends</a> (one reverb for many
+  tracks, a drums bus), <a href="#sidechain">sidechain</a> (a kick that
+  ducks the bass), <a href="#export-choices">export as FLAC, MP3, Ogg or
+  Opus</a> at the rate, bits and loudness you choose,
+  <a href="#autosave">autosave and backups</a>, and
+  <a href="#rename-move">renaming and moving tracks</a>.</li>
   <li>December 11, 2026: <a href="#tempo-changes">tempo changes</a>, at
   once or gradually, with decimals, 20 to 400 (<kbd>Shift+T</kbd>);
   <a href="#markers">markers</a> at any beat (<kbd>Control+J</kbd>); and
@@ -99,7 +108,7 @@ explains it.</p>
   <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
   <li><a href="#listening">Playing and listening</a></li>
   <li><a href="#arranging">Arranging: bars, sections, time signatures and clips</a> (and <a href="#tempo-changes">tempo changes</a> and <a href="#markers">markers</a>)</li>
-  <li><a href="#mixing">Mixing: volume, left and right, octave</a></li>
+  <li><a href="#mixing">Mixing: volume, left and right, octave, buses, sends, sidechain and automation</a></li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
   <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
@@ -738,6 +747,132 @@ notes (<kbd>F2</kbd>) change how it sounds.</p>
 
 <p>Volume, pan and octave are heard at once, saved with the song, in the
 sound file you export, and undone with <kbd>Control+Z</kbd>.</p>
+
+<h3 id="rename-move">Renaming and moving tracks</h3>
+<ul>
+  <li><kbd>Shift+F2</kbd> on a track gives it another name: "Kick",
+  "Lead vocal". Two tracks can't have the same name.</li>
+  <li><kbd>Alt+Shift+Up</kbd> and <kbd>Alt+Shift+Down</kbd> move the
+  track up or down in Song, so that the order is yours: drums first, or
+  the vocal on top. Buses move the same way.</li>
+  <li>Both are in the track's menu (<kbd>Enter</kbd>) too, and
+  <kbd>Control+Z</kbd> undoes them.</li>
+</ul>
+
+<h3 id="buses">Buses and sends: one reverb for many tracks</h3>
+<p>A bus is a track of its own kind. It plays no loops: it mixes what
+tracks send to it. Song says it with the word "bus", for example "Reverb
+bus, bus, 3 tracks send here". A bus has what a track has for the mix:
+effects (<kbd>E</kbd>), volume, pan, mute and solo, and automation.</p>
+<ul>
+  <li><kbd>Shift+B</kbd> makes a new bus, after the track you are on. It
+  asks for a name; Enter takes "Reverb bus" (then "Echo bus", "Drums
+  bus"...).</li>
+  <li><kbd>B</kbd> on a track opens its Sends window. <kbd>A</kbd> or
+  <kbd>Insert</kbd> adds a send: choose the bus (or make a new one). The
+  track keeps going to the whole song, and also sends some of its sound
+  to the bus, at minus 10 decibels to begin with.</li>
+  <li>In Sends, <kbd>Left</kbd> and <kbd>Right</kbd> make the send a
+  decibel quieter or louder; <kbd>Enter</kbd> types a level;
+  <kbd>P</kbd> takes it before the track's volume (pre-fader: the send
+  stays as it is when you turn the track down) or after it (the
+  default: it follows the track); <kbd>Delete</kbd> takes it away.</li>
+  <li>The last line of Sends is the track's output. <kbd>Enter</kbd>
+  there chooses where its sound goes: to the whole song, or into a bus.
+  Send all your drum tracks into a "Drums bus", and that bus's volume
+  turns all of them up or down together, with its effects on all of
+  them. A bus can go into another bus, never round in a circle.</li>
+  <li>To use a reverb this way: make a Reverb bus, give it a reverb
+  (<kbd>E</kbd> on the bus, and set the reverb's mix all the way wet),
+  and send each track to it as much as you like.</li>
+  <li>Buses are solo-safe: when you solo a track (<kbd>S</kbd>), the
+  buses are still heard, so you hear the track with its reverb. Solo a
+  bus, and the tracks that go into it are heard with it.</li>
+</ul>
+
+<h3 id="sidechain">Sidechain: one track sets off an effect on another</h3>
+<p>Some effects can listen to a second sound. A compressor that listens
+to the kick turns the bass down a little each time the kick plays, so the
+two do not cover each other (in dance music, the "pumping" sound). Sona
+Studio's own Compressor can, and so can the Calf Sidechain compressor,
+gate and limiter of the Calf pack, and other plugins with a second
+input.</p>
+<ul>
+  <li>Add the effect to the track that is to be turned down (the bass),
+  and open its settings (<kbd>Enter</kbd> in Effects).</li>
+  <li>The first line is "Listens to: its own sound". <kbd>Enter</kbd> on
+  it lists the other tracks and buses: choose the kick.</li>
+  <li>Set the compressor's threshold low and its ratio high to hear it
+  clearly. "Listens to" is kept with the song, and undone with
+  <kbd>Control+Z</kbd>.</li>
+  <li>The track it listens to must be playing for it to work: a muted
+  kick sets nothing off.</li>
+</ul>
+
+<h3 id="automation">Automation: settings that move by themselves</h3>
+<p>Automation makes a setting change over time as the song plays: the
+volume rising into the chorus, a track moving from left to right, a
+filter opening over eight bars, a send to the reverb only on the last
+note. Each setting that moves has points: at each point, a place in the
+song and a value. Between two points it goes in a straight line, a smooth
+curve, or holds and jumps.</p>
+<ul>
+  <li><kbd>A</kbd> on a track opens its Automation window
+  (<kbd>Shift+A</kbd>: the whole song's volume and its effects). The
+  list on the left has what can move: Volume, Pan, Mute, a Send to each
+  bus the track sends to, and the settings you added. Each line says how
+  many points it has. Its last line adds a setting of the track's sound
+  or of one of its effects: choose whose, then which.</li>
+  <li><kbd>Tab</kbd> (or <kbd>Enter</kbd>) goes to the Points of the
+  setting: one line each, for example "Bar 9: 3 decibels quieter,
+  straight line to the next point, 2 of 4". Up and Down go from point to
+  point, and the playhead goes with them.</li>
+  <li><kbd>Insert</kbd> or <kbd>A</kbd> adds a point at the playhead,
+  at the value the setting has there. <kbd>Left</kbd> and
+  <kbd>Right</kbd> change it (a decibel, 5 percent of pan, one step of a
+  setting); <kbd>Page Up</kbd> and <kbd>Page Down</kbd> five times as
+  much. <kbd>Enter</kbd> types a value: "minus 6" for volume, "left" or
+  "-40" for pan, "muted" or "heard" for mute, and a plugin's setting in
+  its own words, "1200 Hz".</li>
+  <li><kbd>Shift+Left</kbd> and <kbd>Shift+Right</kbd> move the point a
+  beat earlier or later; with <kbd>Control</kbd> too, a bar. A point
+  never passes the points beside it.</li>
+  <li><kbd>C</kbd> changes how the point goes on to the next: a straight
+  line, a smooth curve (slow at both ends), or a jump (it stays, and
+  jumps at the next point). Mute always jumps.</li>
+  <li><kbd>Delete</kbd> takes the point away; in the left list, all the
+  points of that setting.</li>
+  <li><kbd>Control+C</kbd> copies the points of the bars marked with
+  <kbd>[</kbd> and <kbd>]</kbd> (all of them when none are marked);
+  <kbd>Control+V</kbd> pastes them at the playhead, for example the same
+  swell in every chorus.</li>
+  <li><kbd>Space</kbd> plays the song, so you hear it; <kbd>Escape</kbd>
+  closes. In Song, the track's line says what is automated, and
+  <kbd>T</kbd> says the automated values at the playhead.</li>
+  <li>With classical words a rising volume is said as a crescendo and a
+  falling one as a diminuendo.</li>
+  <li>Points move with bars you insert or delete
+  (<kbd>Control+I</kbd>, <kbd>Control+D</kbd>).</li>
+</ul>
+<p>Recording automation: <kbd>Control+Shift+A</kbd> turns it on (and
+off). While it is on and the song plays, what you move is written as
+points: the volume (<kbd>Control+Up</kbd>, <kbd>Control+Down</kbd>), the
+pan (<kbd>Alt+Left</kbd>, <kbd>Alt+Right</kbd>), mute (<kbd>M</kbd>), the
+whole song's volume, a setting in the Settings window (<kbd>P</kbd>), and
+a knob of a MIDI controller you gave the setting to (MIDI learn). The
+track's own volume and pan stay as they were set: what you move becomes
+automation. How it writes, chosen in the Song menu or with <kbd>R</kbd>
+in the Automation window:</p>
+<ul>
+  <li>Touch (the first choice): written while you move it; a moment
+  after you stop moving, the setting goes back to what was there.</li>
+  <li>Latch: written from the first move until you stop the song; the
+  last value holds.</li>
+  <li>Write: everything from where you started playing until you stop
+  is written anew.</li>
+</ul>
+<p>When the song stops, the moves become points, as one thing to undo
+("Recorded automation: Volume of Bass").</p>
 
 <!-- ================================================================ -->
 <h2 id="sounds">8. Sounds, settings and effects</h2>
@@ -1452,16 +1587,18 @@ gradual change.</p>
   <li><kbd>Control+O</kbd> opens a song, or a MIDI file as a new
   song.</li>
   <li><kbd>Control+N</kbd> starts a new song.</li>
-  <li><kbd>Control+E</kbd> exports the whole song as a sound file (WAV),
-  to share or to play anywhere.</li>
+  <li><kbd>Control+E</kbd> exports the whole song as a sound file, to
+  share or to play anywhere: a WAV file at first, or as you chose with
+  <kbd>Control+Shift+F</kbd> (below).</li>
   <li>In the Song menu (<kbd>F10</kbd>): Export the marked bars, the bars
   marked with <kbd>[</kbd> and <kbd>]</kbd>, as a sound file of their
   own ("SONG, bars 9 to 16.wav").</li>
-  <li>In the Song menu: Export each track as a sound file of its own.
-  They go in a folder "SONG tracks", numbered, each as long as the song,
-  so that they line up when someone mixes them in another program. Muted
-  tracks are left out. Each has the song's own effects and volume on
-  it.</li>
+  <li>In the Song menu: Export each track and bus as a sound file of its
+  own (stems). They go in a folder "SONG tracks", numbered, each as long
+  as the song, so that they line up when someone mixes them in another
+  program. Muted tracks are left out. Each track is as it sounds itself
+  (its effects, volume and pan, without its sends and not through a bus);
+  each bus has what is sent to it and goes into it.</li>
   <li><kbd>Control+Q</kbd> quits. Sona Studio asks first if there are
   changes not saved.</li>
 </ul>
@@ -1474,6 +1611,56 @@ gradual change.</p>
   <li>Music, Sona Studio, Recordings: microphone recordings, a folder for
   each song.</li>
   <li>Music, Sona Studio, Templates: your templates.</li>
+</ul>
+
+<h3 id="export-choices">Export choices: FLAC, MP3, Ogg, Opus, quality and loudness</h3>
+<p><kbd>Control+Shift+F</kbd> (or Export choices in the Song menu) opens
+a short window of choices, each a list with its access key. The choices
+are kept with the song, so the next <kbd>Control+E</kbd> exports the same
+way.</p>
+<ul>
+  <li>What (<kbd>Alt+W</kbd>): the song as one file, or each track and
+  bus as files of their own.</li>
+  <li>Part (<kbd>Alt+P</kbd>): the whole song, the marked bars, or
+  between two markers ("From Verse to Chorus").</li>
+  <li>Kind of file (<kbd>Alt+K</kbd>): WAV (uncompressed, works
+  everywhere), FLAC (lossless, about half the size), MP3 (small, plays
+  everywhere), Ogg Vorbis (small and free) or Opus (the smallest for its
+  quality).</li>
+  <li>Sample rate (<kbd>Alt+S</kbd>): 44.1 kHz as on a CD, 48 kHz as for
+  video, 96 kHz. Opus is always 48 kHz.</li>
+  <li>Bits (<kbd>Alt+B</kbd>), for WAV and FLAC: 16 as on a CD, 24 for
+  more mixing or mastering, 32-bit floating point (WAV only), which is
+  never cut off however loud.</li>
+  <li>Dither (<kbd>Alt+D</kbd>): a faint noise that keeps quiet endings
+  smooth when going down to 16 or 24 bits.</li>
+  <li>Quality (<kbd>Alt+Q</kbd>), for MP3, Ogg and Opus: high, medium,
+  or the smallest file.</li>
+  <li>Loudness (<kbd>Alt+L</kbd>): as it is, or brought to minus 14 LUFS
+  (streaming services), minus 16 (podcasts and Apple Music), minus 9
+  (loud, as many CDs) or minus 23 (broadcast). The loudest moment is
+  always kept a decibel under the top, so a song that can't get that loud
+  without going over stays a little quieter, and Sona Studio says
+  so.</li>
+  <li><kbd>Alt+E</kbd> or <kbd>Enter</kbd> exports; <kbd>Escape</kbd>
+  exports nothing.</li>
+</ul>
+
+<h3 id="autosave">Autosave and backups</h3>
+<ul>
+  <li>Every 2 minutes, a song with changes that are not saved is saved
+  to a file of its own, never over your song. If Sona Studio, or the
+  computer, stops before you save, the next time Sona Studio starts it
+  asks: "Sona Studio stopped without saving SONG. It was autosaved at
+  ... Bring it back?" Bring it back opens it as it was, not saved yet:
+  <kbd>Control+S</kbd> then saves it to its own file. Not now keeps it
+  for next time; Throw it away lets it go.</li>
+  <li>Each time you save a song over its file, the file as it was is
+  kept in Music, Sona Studio, Backups, SONG, named with the date and
+  time. The last 5 are kept. In the Song menu, Open a backup of this song
+  lists them.</li>
+  <li>In the Song menu, choose autosave every 1, 2, 5 or 10 minutes or
+  off, and how many backups to keep (none, 3, 5, 10 or 20).</li>
 </ul>
 
 <h3 id="templates">Templates: starting a song with your own tracks</h3>
@@ -1565,6 +1752,8 @@ Jump to:</p>
   <li><a href="#keys-sounds">In Sounds</a></li>
   <li><a href="#keys-settings">In Settings</a></li>
   <li><a href="#keys-effects">In Effects</a></li>
+  <li><a href="#keys-automation">In Automation</a></li>
+  <li><a href="#keys-sends">In Sends</a></li>
   <li><a href="#keys-windows">In Windows plugins</a></li>
   <li><a href="#keys-notes">In the Notes list</a></li>
   <li><a href="#keys-sections">In Sections</a></li>
@@ -1622,7 +1811,11 @@ field such as Search.</p>
   song</li>
   <li><kbd>Control+N</kbd>: a new song</li>
   <li><kbd>Control+Shift+N</kbd>: a new song from a genre</li>
-  <li><kbd>Control+E</kbd>: export the song as a sound file (WAV)</li>
+  <li><kbd>Control+E</kbd>: export the song as a sound file (WAV, or as
+  chosen with <kbd>Control+Shift+F</kbd>)</li>
+  <li><kbd>Control+Shift+F</kbd>: export choices: kind of file, quality,
+  loudness, part, stems</li>
+  <li><kbd>Control+Shift+A</kbd>: record automation, on or off</li>
   <li><kbd>Control+Shift+O</kbd>: import a MIDI file into this song</li>
   <li><kbd>Control+Shift+E</kbd>: export the notes as a MIDI file</li>
   <li><kbd>F1</kbd>: this guide, in the web browser</li>
@@ -1700,6 +1893,13 @@ field such as Search.</p>
   track, the one before</li>
   <li><kbd>I</kbd>: about the loop, part or recording at the
   playhead</li>
+  <li><kbd>A</kbd>: automation of this track; <kbd>Shift+A</kbd>: of the
+  whole song</li>
+  <li><kbd>B</kbd>: sends and output of this track; <kbd>Shift+B</kbd>: a
+  new bus</li>
+  <li><kbd>Shift+F2</kbd>: rename this track or bus</li>
+  <li><kbd>Alt+Shift+Up</kbd>, <kbd>Alt+Shift+Down</kbd>: move this track
+  up or down</li>
 </ul>
 <p>The clip at the playhead:</p>
 <ul>
@@ -1819,6 +2019,8 @@ field such as Search.</p>
   starts</li>
   <li><kbd>L</kbd>: learn a knob of a MIDI controller for it</li>
   <li><kbd>Shift+Delete</kbd>: take the knob away</li>
+  <li><kbd>Enter</kbd> on "Listens to" (the first line, for an effect
+  that can listen to another track): choose the track</li>
   <li><kbd>Space</kbd>: play the song, or stop</li>
   <li><kbd>F5</kbd>: read the settings again</li>
   <li><kbd>Escape</kbd>: close (or stop learning a knob)</li>
@@ -1837,6 +2039,41 @@ field such as Search.</p>
   <li><kbd>F5</kbd>, <kbd>Shift+F5</kbd>: look for new plugins</li>
   <li><kbd>Escape</kbd>: close</li>
   <li><kbd>F1</kbd>: say these keys</li>
+</ul>
+
+<h3 id="keys-automation">In Automation (A, Shift+A)</h3>
+<ul>
+  <li><kbd>Tab</kbd>: between Settings and Points</li>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: what moves; or the points (the
+  playhead goes with them)</li>
+  <li><kbd>Insert</kbd>, <kbd>A</kbd>: a point at the playhead</li>
+  <li><kbd>Left</kbd>, <kbd>Right</kbd>: the value down, up
+  (<kbd>Page Down</kbd>, <kbd>Page Up</kbd>: more)</li>
+  <li><kbd>Enter</kbd>: type a value</li>
+  <li><kbd>Shift+Left</kbd>, <kbd>Shift+Right</kbd>: the point a beat
+  earlier, later (with <kbd>Control</kbd>: a bar)</li>
+  <li><kbd>C</kbd>: straight line, smooth curve or jump to the next
+  point</li>
+  <li><kbd>Delete</kbd>: take the point away (in Settings: all its
+  points)</li>
+  <li><kbd>Control+C</kbd>, <kbd>Control+V</kbd>: copy the points of the
+  marked bars, paste them at the playhead</li>
+  <li><kbd>R</kbd>: how recording writes: touch, latch or write</li>
+  <li><kbd>Space</kbd>: play the song, or stop</li>
+  <li><kbd>Escape</kbd>: close; <kbd>F1</kbd>: say these keys</li>
+</ul>
+
+<h3 id="keys-sends">In Sends (B)</h3>
+<ul>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: the sends, then the output</li>
+  <li><kbd>A</kbd>, <kbd>Insert</kbd>: add a send to a bus</li>
+  <li><kbd>Left</kbd>, <kbd>Right</kbd>: a decibel quieter, louder</li>
+  <li><kbd>Enter</kbd>: type a level; on the output, choose where the
+  sound goes</li>
+  <li><kbd>P</kbd>: before or after the track's volume</li>
+  <li><kbd>Delete</kbd>: take the send away</li>
+  <li><kbd>Space</kbd>: play the song, or stop</li>
+  <li><kbd>Escape</kbd>: close; <kbd>F1</kbd>: say these keys</li>
 </ul>
 
 <h3 id="keys-windows">In Windows plugins</h3>

@@ -64,7 +64,11 @@ class ControlsUI:
             self.missing = set(msg.get("unresolved") or []) | set(controls.set_aside(self.win.song))
             if self.window is not None:
                 self.window.show_knobs(keep=True)
-        engine.send("controls", told, bindings=controls.engine_bindings(self.win.song, self.program))
+        # While automation is recorded, every move of a knob is told
+        # (ui_mix.py), not only where it stopped.
+        mix = getattr(self.win, "mix", None)
+        engine.send("controls", told, bindings=controls.engine_bindings(self.win.song, self.program),
+                    moves=bool(mix and mix.wants_moves()))
 
     def on_event(self, msg):
         """News from the engine. True if it was about controls."""

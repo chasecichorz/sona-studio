@@ -709,9 +709,24 @@ private:
         juce::String problem;
 
         if (auto* plugin = pluginFor (msg, problem))
-            return plugins->params (*plugin);
+        {
+            // mix.h: whether it can listen to another track (a sidechain).
+            auto reply = plugins->params (*plugin);
+
+            if (auto* o = reply.getDynamicObject())
+                o->setProperty ("sidechain", plugin != slotInstrument (msg) && plugin->canSidechain());
+
+            return reply;
+        }
 
         return fail (problem);
+    }
+
+    /* The instrument of the track a message names, if it names one. */
+    te::Plugin* slotInstrument (const juce::var& msg)
+    {
+        auto found = slots.find (msg.getProperty ("track", juce::String()).toString());
+        return found != slots.end() ? found->second.instrument.get() : nullptr;
     }
 
     juce::var param (const juce::var& msg)

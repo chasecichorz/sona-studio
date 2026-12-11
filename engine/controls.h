@@ -93,6 +93,10 @@ public:
 
         bindings = std::move (next);
         swallow = {};
+        // While automation is recorded (sonastudio/automation.py), every
+        // move of a knob is told ("control_move"), not only where it
+        // stopped.
+        moves = static_cast<bool> (msg.getProperty ("moves", false));
         juce::Array<juce::var> unresolved;
 
         for (auto& b : bindings)
@@ -254,6 +258,7 @@ private:
 
         int lastValue = -1;
         double lastMoved = 0;
+        double lastSent = 0;                // the last "control_move" (while automation is recorded)
         bool tell = false;
 
         bool sameAs (const Binding& o) const
@@ -269,6 +274,7 @@ private:
     Source swallow;
     bool learning = false, learnButton = false, anyToTell = false;
     double settle = 0.35;
+    bool moves = false;             // tell every move (automation is being recorded)
 
     //==============================================================================
     static Source sourceFrom (const juce::var& b)
@@ -402,6 +408,15 @@ private:
         b.lastMoved = now;
         b.tell = true;
         anyToTell = true;
+
+        // At most one a 40 ms: enough points for automation, few lines.
+        if (moves && now - b.lastSent >= 0.04)
+        {
+            b.lastSent = now;
+            sendLine (Reply().set ("event", "control_move").set ("track", b.track).set ("effect", b.effect)
+                             .set ("param", b.paramId).set ("name", b.param.name()).set ("value", b.param.value())
+                             .toVar());
+        }
     }
 
     JUCE_DECLARE_NON_COPYABLE (Controls)

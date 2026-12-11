@@ -1312,6 +1312,62 @@ hearing, the programs of a plugin and the gain are the Sounds window's
 own functions in `ui_plugins.py` (`with_gain`, `audition`,
 `stop_hearing`, `ask_programs`, `demo_notes`).
 
+## Mixing: automation, buses, sends, sidechain, export, autosave
+
+The middle of a working studio (December 11, 2026). The models have no
+window, so `checks/studio-mix-test.py` tries them (programs check) and
+then the real engine with no sound card (studio check); the window side
+is `sonastudio/ui_mix.py`, the engine's `engine/mix.h`.
+
+- `automation.py`: lanes of points (`{"beat", "value", "shape"}`, shape
+  `line`, `smooth` or `jump`) for a track's `volume` (decibels from
+  normal), `pan` (-100 to 100), `mute` (1 muted), a `send` to a bus
+  (decibels) and any `param` of its instrument or an effect (0 to 1,
+  by the setting's id as "params" gives it), in `track["automation"]`;
+  the whole song's volume and its effects' settings in `song.automation`.
+  The engine is only given straight lines `[[beat, value]]`: a jump is
+  two points 1/128 beat apart, a smooth curve 12 short lines, and a
+  straight line of a volume or a send also 12 (Tracktion's lines are
+  straight in fader position, not in decibels). Recording (`Recorder`):
+  touch (let go after a second without a move, back to the lane as it
+  was), latch (the last value to the stop) and write (everything from
+  where playing began), thinned so a slow knob leaves few points.
+  Points move with inserted and deleted bars (bars.py).
+- `mixing.py`: a bus is a track with `"kind": "bus"`, `"sound": "bus"`,
+  no items and a bus number 0 to 31. Sends `[{"to": BUS ID, "db", "pre"}]`
+  and `"output": BUS ID`; no circles. Buses are solo-safe; a soloed bus
+  brings the tracks that go into it. An effect's `"sidechain"` is the id
+  of the track it listens to. Renaming and moving tracks.
+- `exporting.py`: the export choices kept with the song (`"export"`),
+  the engine's "render" arguments, the ffmpeg command for MP3 and Opus,
+  the parts of the song (whole, marked bars, between markers).
+- `autosave.py`: `~/.local/state/sona-studio/autosave/PID.sona-song` and
+  `PID.json`; offered back when that PID no longer runs; backups in
+  Music, Sona Studio, Backups, SONG; choices in
+  `~/.config/sona-studio/autosave.json`.
+
+In the engine (`mix.h`): a bus is an audio track with Tracktion's Aux
+Return first; a send is an Aux Send before the track's pan, mute and
+volume (pre) or after its volume (post); an output into a bus is the
+track's output set to the bus's track; a sidechain sets the effect's
+sidechain source and Tracktion's guess of its wiring (and switches the
+built-in compressor's sidechain trigger on); automation goes on each
+setting's own automation curve (the track's volume plugin, the
+automatable `place` of pan.h's TrackPan, `TrackGate` for mute, the Aux
+Send's level, a plugin's parameter), rebuilt only when its points or the
+tempo change. "render" takes `format` (wav, flac, ogg), `bits`, `rate`,
+`dither`, `quality`, `loudness` (Tracktion's LUFS normalising, true peak
+kept under -1 dB) and `process_muted` (tracks that feed a bus without
+being heard, for a bus's stem). "param_words" says a plugin's words for
+values; "params" says whether a plugin can take a sidechain; while
+automation is recorded, "controls" with `"moves": true` makes the engine
+tell each knob move (`{"event": "control_move"}`, at most one per 40 ms).
+
+Limits: a sidechain only works while the track it listens to plays (a
+muted track sets nothing off); copying and pasting bars (Control+B) does
+not copy automation; automation of tempo is not here (tempo changes are
+their own, tempo.py).
+
 ## Song files
 
 `NAME.sona-song` in Music, Sona Studio: JSON with `"format":
@@ -1337,6 +1393,16 @@ are the same files as before. An older Sona Studio opens such a song:
 tracks are in the centre, there are no section names, pieces of notes
 play right, and a piece of a recorded loop plays the start of its loop
 instead of its own part of it.
+
+Mixing (only written when there is some, so other songs are the same
+files as before): a bus is a track with `"kind": "bus"` and `"bus"` (its
+number); `"sends"` (`[{"to", "db", "pre"}]`), `"output"` and an effect's
+`"sidechain"` name a track by its place in the list (ids are made anew
+when a song is opened); `"automation"` on a track and on the song
+(`[{"what", "points", ...}]`, a send's `"to"` and a setting's `"effect"`
+by place too); `"export"` the song's export choices. An older Sona Studio
+opens such a song with a bus as an empty track, no sends and no
+automation.
 
 A track that was moved an octave or more has `"octave"` (-3 to 3; see "A
 track's octave"). It is only written when it is not 0, so other songs are

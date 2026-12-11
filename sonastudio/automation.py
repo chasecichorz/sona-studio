@@ -408,6 +408,9 @@ def set_shape(song, owner, wanted, k, shape=None):
         return f"It is a {SHAPE_WORDS[shape]} already."
     song.change(f"shape of a point of {lane_name(song, owner, lane)}, {SHAPE_WORDS[now]} to {SHAPE_WORDS[shape]}")
     lane["points"][k]["shape"] = shape
+    if k == len(lane["points"]) - 1:
+        return (f"{SHAPE_WORDS[shape][0].upper()}{SHAPE_WORDS[shape][1:]}: it counts once a point comes after this "
+                f"one, the last.")
     return point_words(song, owner, lane, k) + "."
 
 
