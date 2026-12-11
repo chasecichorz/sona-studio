@@ -99,12 +99,14 @@ class TempoDialog(Gtk.Dialog):
     """Shift+T: a tempo change at a place. The answer: ("set", bpm,
     ramp beats), ("remove",) or None."""
 
-    def __init__(self, win, beat, parent=None):
+    def __init__(self, win, beat, parent=None, first_tempo=False):
         song = win.song
         here = place(song, beat)
         super().__init__(title=musical.text(f"Tempo change at {here}"), transient_for=parent or win, modal=True)
         self.win, self.beat = win, beat
-        had = song.tempos.change_at(beat) if beat > 1e-4 else None
+        # (A gradual change may start at bar 1; the first line of the list
+        # of tempo changes is the song's own tempo all the same.)
+        had = None if first_tempo else song.tempos.change_at(beat)
         self.had = had
         first = beat <= 1e-4
         self.add_button("Cancel", Gtk.ResponseType.CANCEL)
@@ -118,7 +120,7 @@ class TempoDialog(Gtk.Dialog):
         before = song.tempos.bpm_before(beat)
         if had is not None:
             intro = f"{tempo.change_words(song, had)}. Change it:"
-        elif first and not song.tempos.changes:
+        elif first:
             intro = f"The song's tempo is {musical.tempo(song.tempo)}. From the start:"
         else:
             intro = f"The tempo here is {musical.tempo(song.tempos.bpm_at(beat))}. From {here}:"
@@ -239,7 +241,7 @@ class TemposWindow(ui_plugins.Window):
 
     def edit(self):
         index, beat = self.current()
-        self.ui.tempo_at(beat if beat is not None else 0.0, parent=self)
+        self.ui.tempo_at(beat if beat is not None else 0.0, parent=self, first_tempo=beat is None)
         self.show_rows(self.index_of(beat))
 
     def index_of(self, beat):
@@ -418,17 +420,24 @@ class TimeUI:
         return False
 
     # ----- tempo -----
-    def tempo_at(self, beat, parent=None):
+    def tempo_at(self, beat, parent=None, first_tempo=False):
         """Shift+T: asks for a tempo change at a beat."""
         win = self.win
         song = win.song
         beat = max(0.0, float(beat))
-        answer = TempoDialog(win, beat, parent).ask()
+        answer = TempoDialog(win, beat, parent, first_tempo).ask()
         if answer is None:
             win.say("The tempo is as it was.", log=False)
             return
         if answer[0] == "remove":
             win.changed(tempo.remove_change(song, beat))
+        elif first_tempo and answer[2] <= 0 and song.tempos.change_at(0):
+            # Only the tempo the song starts at; its gradual change from
+            # there stays.
+            before = song.tempo
+            bpm = song.set_tempo(answer[1])
+            win.changed(f"The song starts at {tempo.number(bpm)} beats a minute." if bpm != before
+                        else f"The song starts at {tempo.number(bpm)} beats a minute already.")
         else:
             win.changed(tempo.put_change(song, beat, answer[1], answer[2]))
         win.refresh_controls()
