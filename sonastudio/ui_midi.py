@@ -9,7 +9,7 @@ other modules without a display.
 
 import os
 
-from . import a11y, loops, notes as words, octave, parts
+from . import a11y, loops, notes as words, octave, parts, recsetup
 from .song import MAX_BARS, is_audio
 
 # For the tests of the window only: with this set, F9 to F12 stand in for a
@@ -77,7 +77,10 @@ class MidiUI:
             self.target = target
             self.down.clear()
             self.sounding.clear()
-        engine.send("live", track=target)
+        # Armed tracks of notes play what their keyboard plays too.
+        also = [{"track": t["id"], "keyboard": recsetup.rec_of(t)["keyboard"]}
+                for t in recsetup.armed_notes(self.win.song) if t["id"] != target]
+        engine.send("live", track=target, also=also)
 
     def engine_started(self):
         self.target = None
@@ -383,25 +386,32 @@ class MidiUI:
         if not parts.has_instrument(track["sound"]):
             win.say(self.no_instrument_words(track))
             return
-        start = win.song.meter.bar_start_of(win.playhead)
-        if win.song.meter.bar_of(start) >= MAX_BARS:
-            win.say("That is the last bar: there is no room to record.")
+        # Punch, pre-roll, the count-in and loop recording (recsetup.py).
+        plan = recsetup.plan(win.song, win.playhead, win.loop_on, win.loop_bars() if win.loop_on else None)
+        if isinstance(plan, str):
+            win.say(plan)
             return
+        start = plan["from"]
         win.stop()
         win.stop_audition()
         self.all_up()
         self.retarget()
+        self.plan = plan
         self.record_from = start
         self.record_index = win.track_index
         self.recording = True
+        self.last_beat = None
         win.playing = True
         win.play_beat = start
-        engine.send("record", self.on_record_started, **{"from": start, "count_in": win.song.meter.bar_length_at(win.song.meter.bar_of(start))})
+        args = {"from": start, "count_in": plan["count_in"], "preroll": plan["preroll"]}
+        if plan["loop"]:
+            args["loop"] = list(plan["loop"])
+        engine.send("record", self.on_record_started, **args)
         if not win.poll_timer:
             win.poll_timer = self.GLib.timeout_add(250, win.poll)
         win.update_status()
         # Short: the count-in has begun.
-        win.say(f"Recording from bar {win.song.meter.bar_of(start)}.")
+        win.say(recsetup.start_words(plan) or f"Recording from bar {win.song.meter.bar_of(start)}.")
 
     def on_record_started(self, msg):
         if not msg.get("ok") and self.recording:
@@ -418,7 +428,9 @@ class MidiUI:
             return
         win.play_beat = float(msg.get("beat", 0))
         win.update_status()
-        if not msg.get("playing") or win.song.meter.bar_of(win.play_beat) >= MAX_BARS:
+        plan = getattr(self, "plan", None)
+        if (not msg.get("playing") or win.song.meter.bar_of(win.play_beat) >= MAX_BARS
+                or (plan and plan.get("stop_at") is not None and win.play_beat >= plan["stop_at"])):
             self.stop_recording()
 
     def status_words(self):
@@ -449,7 +461,13 @@ class MidiUI:
             win.update_status()
             win.say("The recording was lost. " + msg.get("error", ""))
             return
-        index, said = parts.from_recording(win.song, self.record_index, self.record_from, msg.get("notes") or [])
+        plan = getattr(self, "plan", None) or {"kind": "plain", "from": self.record_from, "loop": None, "to": None}
+        if not 0 <= self.record_index < len(win.song.tracks):
+            win.say("There is no track to record on.")
+            return
+        from .ui_mic import land_played
+        mode = recsetup.rec_of(win.song.tracks[self.record_index])["midi"]
+        index, said = land_played(win.song, self.record_index, msg.get("notes") or [], plan, mode)
         if index is None:
             win.update_status()
             win.say(said)

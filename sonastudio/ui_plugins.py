@@ -1505,8 +1505,18 @@ def track_menu(win, widget):
     # The microphone (ui_mic.py): a group of its own, near the end, just
     # before the whole song's menu, the last line.
     menu.append(Gtk.SeparatorMenuItem())
-    item("Record from the microphone (Control+R)", win.mic.start_recording)
+    from . import recsetup
+    armed = len(recsetup.armed(win.song))
+    item(f"Record the {armed} armed track{'s' if armed != 1 else ''} (Control+R)" if armed
+         else "Record from the microphone (Control+R)", win.mic.start_recording)
     item("Check the microphone... (Control+Shift+R)", win.mic.open_check)
+    # Recording on armed tracks (ui_rec.py).
+    if has:
+        here = recsetup.rec_of(track)
+        item("Not armed for recording (Shift+R)" if here["arm"] else "Arm for recording (Shift+R)", win.rec.toggle_arm)
+        item("Input and monitoring... (Shift+I)", win.rec.open_input)
+        if recsetup.is_audio(track):
+            item(f"Monitoring, now {here['monitor']} (Shift+M)", win.rec.cycle_monitor)
     win.arrange.add_to_track_menu(menu)             # the whole song: bars and sections (ui_arrange.py)
     win.words_menu(menu)              # musicians' words, when they are on (words.py)
     menu.show_all()

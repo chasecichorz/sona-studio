@@ -12,8 +12,10 @@ other modules without a display.
 
 import os
 
-from . import a11y, library, recordings
+from . import a11y, library, recordings, recsetup, takes
 from .song import MAX_BARS
+
+PASSES = 50         # takes kept of one loop recording, for each input
 
 CHECK_HELP = ("Up and Down: the sound inputs. Enter: use this one, and listen to it for three seconds. Speak or "
               "play, and Sona Studio says whether the level is good. H: hear yourself while recording, on or "
@@ -32,6 +34,13 @@ class MicUI:
         self.window = None              # the "Check the microphone" window, while it is open
         self.so_far = None              # the engine's "take_so_far", while recording (rescue, below)
         self.rescued = False            # engine_gone() put what was recorded in the song
+        self.plan = None                # recsetup.plan of the recording going on
+        self.lanes = []                 # each input recorded: {"track" (None: the microphone, no track armed), "index", "numbers"}
+        self.notes_tracks = []          # the armed tracks of notes recorded with them
+        self.so_far_lanes = []
+        self.passes = 0
+        self.last_beat = None
+        self.only_notes = False
 
     def engine(self):
         """The engine, once it is running (None before, and after it stopped)."""
@@ -84,6 +93,10 @@ class MicUI:
 
     # ----- recording -----
     def start_recording(self):
+        """Control+R: every armed track, each from its own input (and the
+        armed tracks of notes from the MIDI keyboards); with none armed, the
+        microphone on the track you are on, as always. Punch, pre-roll, the
+        count-in and loop recording as recsetup.plan says."""
         win = self.win
         engine = self.engine()
         if engine is None:
@@ -91,48 +104,102 @@ class MicUI:
             return
         if self.recording or self.starting or win.midi.recording or self.window is not None:
             return
-        start = win.song.meter.bar_start_of(win.playhead)
-        if win.song.meter.bar_of(start) >= MAX_BARS:
-            win.say("That is the last bar: there is no room to record.")
+        plan = recsetup.plan(win.song, win.playhead, win.loop_on, win.loop_bars() if win.loop_on else None)
+        if isinstance(plan, str):
+            win.say(plan)
             return
+        audio = recsetup.armed_audio(win.song)
+        notes = recsetup.armed_notes(win.song)
         self.starting = True
-        engine.send("inputs", lambda msg: self.begin(start, msg))
+        if not audio and notes:
+            self.begin(plan, [], notes, None)
+            return
+        engine.send("inputs", lambda msg: self.begin(plan, audio, notes, msg))
 
-    def begin(self, start, answer):
-        """The inputs are known: the chosen one is still there, so the
-        engine is asked to record from it."""
+    def begin(self, plan, audio, notes, answer):
+        """The inputs are known: the chosen ones are still there, so the
+        engine is asked to record from them."""
         win = self.win
         self.starting = False
         engine = self.engine()
         if engine is None:
             return
+        song = win.song
         choice = recordings.load_choice()
-        rows = recordings.inputs(answer)
-        if rows is not None and not rows:
-            win.say("No sound input was found. Plug in a microphone or a sound interface, and try again.")
-            return
-        gone = recordings.gone_words(rows, choice)
-        if gone:
-            win.say(gone)
-            return
-        folder = os.path.join(win.recordings_dir, recordings.song_folder(win.song))
-        self.take_number, name = recordings.next_take(folder)
+        legacy = not audio and not notes
+        lanes = []
+        if audio or legacy:
+            rows = recordings.inputs(answer)
+            if rows is not None and not rows:
+                win.say("No sound input was found. Plug in a microphone or a sound interface, and try again.")
+                return
+            for track in audio or [None]:
+                r = recsetup.rec_of(track) if track else recsetup.DEFAULT_REC
+                if r["input"] or r["input_name"]:
+                    if rows is not None and not any(row["id"] == r["input"] for row in rows):
+                        win.say(f"{track['name']}: {r['input_name'] or r['input']} is not connected. Plug it in, "
+                                f"or choose another input with Shift+I.")
+                        return
+                else:
+                    gone = recordings.gone_words(rows, choice)
+                    if gone:
+                        win.say(gone)
+                        return
+                lanes.append(track)
+        folder = os.path.join(win.recordings_dir, recordings.song_folder(song))
+        many = PASSES if plan["kind"] == "loop" else 1
+        names = recordings.next_takes(folder, many * max(1, len(lanes)))
+        specs, self.lanes = [], []
+        for j, track in enumerate(lanes):
+            mine = [names[k * len(lanes) + j] for k in range(many)]
+            path = os.path.join(folder, mine[0][1])
+            if track is None:
+                spec = {"track": "", "input": choice["input"], "path": path, "monitor": bool(choice["hear"])}
+            else:
+                r = recsetup.rec_of(track)
+                spec = recsetup.lane(track, choice, path, monitor=r["monitor"] in ("on", "auto"))
+            if many > 1:
+                spec["paths"] = [os.path.join(folder, name) for _n, name in mine]
+            specs.append(spec)
+            self.lanes.append({"track": track["id"] if track else None, "index": win.track_index if track is None else None,
+                               "numbers": {os.path.join(folder, name): n for n, name in mine}})
+        self.notes_tracks = [t["id"] for t in notes]
         win.stop()
         win.stop_audition()
         win.midi.leave_mode(say=False)
-        self.record_from = start
+        win.midi.retarget()
+        self.plan = plan
+        self.record_from = plan["from"]
         self.record_index = win.track_index
+        self.take_number = self.lanes[0]["numbers"].get(specs[0]["path"], 1) if specs else 1
         self.so_far = None
+        self.so_far_lanes = []
+        self.passes = 0
+        self.last_beat = None
         self.recording = True
+        self.only_notes = not specs
         win.playing = True
-        win.play_beat = start
-        engine.send("record_audio", self.on_started, input=choice["input"], path=os.path.join(folder, name),
-                    monitor=choice["hear"], **{"from": start, "count_in": win.song.meter.bar_length_at(win.song.meter.bar_of(start))})
+        win.play_beat = plan["from"] - plan["count_in"]
+        args = {"from": plan["from"], "count_in": plan["count_in"], "preroll": plan["preroll"]}
+        if plan["loop"]:
+            args["loop"] = list(plan["loop"])
+        if self.only_notes:
+            engine.send("record", self.on_started, **args)
+        else:
+            engine.send("record_audio", self.on_started, lanes=specs, notes=bool(notes), **args)
         if not win.poll_timer:
             win.poll_timer = self.GLib.timeout_add(250, win.poll)
         win.update_status()
+        win.rec.sync_monitors()
+        bar = win.song.meter.bar_of(plan["from"])
         # Short: the count-in has begun.
-        win.say(f"Recording the microphone from bar {win.song.meter.bar_of(start)}.")
+        if legacy and plan["kind"] == "plain":
+            win.say(f"Recording the microphone from bar {bar}.")
+        else:
+            n = len(specs) + len(notes)
+            what = f"{n} track{'s' if n != 1 else ''}" if n != 1 else (audio or notes)[0]["name"]
+            first = recsetup.start_words(plan) or f"Recording from bar {bar}."
+            win.say(f"{first[:-1]}: {what}.")
 
     def on_started(self, msg):
         if getattr(self.win.engine, "gone", False):
@@ -142,27 +209,44 @@ class MicUI:
             self.win.playing = False
             self.win.stop_polling()
             self.win.update_status()
-            self.win.say("Recording could not start. " + msg.get("error", ""))
+            track = next((t["name"] for t in self.win.song.tracks if t["id"] == msg.get("track")), None)
+            self.win.say("Recording could not start. " + (f"{track}: " if track else "") + msg.get("error", ""))
+            self.win.rec.sync_monitors()
 
     def on_poll(self, msg):
         """The engine's answer to "where are you", while recording."""
         win = self.win
         if not self.recording or not msg.get("ok"):
             return
-        win.play_beat = float(msg.get("beat", 0))
+        beat = float(msg.get("beat", 0))
+        plan = self.plan
+        if plan and plan["loop"] and self.last_beat is not None and beat < self.last_beat - (plan["loop"][1] - plan["loop"][0]) / 2:
+            self.passes += 1
+            win.say(f"Take {self.passes + 1}.", log=False)
+        self.last_beat = beat
+        win.play_beat = beat
         if isinstance(msg.get("take_so_far"), dict):
             self.so_far = msg["take_so_far"]
+        if isinstance(msg.get("lanes"), list):
+            self.so_far_lanes = [x.get("take_so_far") for x in msg["lanes"]]
         win.update_status()
-        if (not msg.get("playing") or msg.get("input_error")
-                or win.song.meter.bar_of(win.play_beat) >= MAX_BARS):
+        errors = [x for x in msg.get("lanes") or [] if x.get("input_error")]
+        if (not msg.get("playing") or msg.get("input_error") or errors
+                or win.song.meter.bar_of(win.play_beat) >= MAX_BARS
+                or (plan and plan["stop_at"] is not None and beat >= plan["stop_at"])):
             self.stop_recording()
 
     def status_words(self):
         """What the status line says in place of "Playing"."""
         win = self.win
-        if win.play_beat < self.record_from:
-            return "Recording the microphone: the count-in. "
-        return f"Recording the microphone, bar {win.song.meter.bar_of(win.play_beat)}. "
+        plan = self.plan or {}
+        legacy = self.lanes and self.lanes[0]["track"] is None
+        what = "the microphone" if legacy else "the armed tracks"
+        if win.play_beat < self.record_from and not self.passes:
+            return f"Recording {what}: the count-in. "
+        if plan.get("kind") == "loop":
+            return f"Loop recording {what}, take {self.passes + 1}, bar {win.song.meter.bar_of(win.play_beat)}. "
+        return f"Recording {what}, bar {win.song.meter.bar_of(win.play_beat)}. "
 
     def stop_recording(self):
         win = self.win
@@ -175,28 +259,83 @@ class MicUI:
         if engine is None:
             win.update_status()
             return
-        engine.send("record_audio_stop", self.on_recorded)
+        engine.send("record_stop" if self.only_notes else "record_audio_stop", self.on_recorded)
+
+    def track_index_of(self, lane):
+        if lane["track"] is None:
+            return lane["index"]
+        return next((i for i, t in enumerate(self.win.song.tracks) if t["id"] == lane["track"]), None)
 
     def on_recorded(self, msg):
         win = self.win
-        bar = self.win.song.meter.bar_of(self.record_from)
-        take, words = recordings.outcome(msg, bar)
-        if take is None:
+        song = win.song
+        plan = self.plan
+        bar = song.meter.bar_of(self.record_from)
+        before = len(song.undo_stack)
+        said, first_index = [], None
+        results = msg.get("lanes") if isinstance(msg.get("lanes"), list) else None
+        if not self.only_notes and results is None:
+            # The engine could not record at all (one input, as before).
+            take, words = recordings.outcome(msg, bar)
             win.update_status()
             win.say(words)
+            win.rec.sync_monitors()
             return
-        rel = os.path.relpath(take["path"], win.recordings_dir)
-        loop = recordings.take_loop(self.take_number, rel, take, win.song.tempos, at=self.record_from)
-        index, said = recordings.place(win.song, self.record_index, self.record_from, loop)
-        win.select_track(index)
-        win.changed((said + " " + words).strip())
+        for lane, result in zip(self.lanes, results or []):
+            index = self.track_index_of(lane)
+            name = song.tracks[index]["name"] if index is not None and index < len(song.tracks) else ""
+            legacy = lane["track"] is None
+            prefix = "" if legacy or len(self.lanes) == 1 else f"{name}: "
+            if isinstance(result.get("takes"), list) and result["takes"]:
+                found = [(lane["numbers"].get(t["path"], 0), os.path.relpath(t["path"], win.recordings_dir), t)
+                         for t in result["takes"]]
+                _t, warn = recordings.outcome(dict(result, take=result["takes"][-1]), bar)
+                a, b = plan["loop"]
+                index, words = takes.land_audio(song, index if index is not None else 0, found, a, a, b)
+                said.append((words + " " + warn).strip())
+                first_index = index if first_index is None else first_index
+                continue
+            take, words = recordings.outcome(result, bar)
+            if take is None:
+                said.append(prefix + words)
+                continue
+            rel = os.path.relpath(take["path"], win.recordings_dir)
+            n = lane["numbers"].get(take["path"], self.take_number)
+            beats = recordings.beats_for(float(take.get("seconds") or 0), song.tempos, self.record_from)
+            a, b = recsetup.range_of(plan, beats)
+            if index is None:
+                index = 0
+            index, landed = takes.land_audio(song, index, [(n, rel, take)], self.record_from, a, b, legacy=legacy)
+            said.append((landed + " " + words).strip())
+            first_index = index if first_index is None else first_index
+        notes = msg.get("notes") if isinstance(msg.get("notes"), list) else None
+        if notes is not None:
+            for tid in self.notes_tracks:
+                index = next((i for i, t in enumerate(song.tracks) if t["id"] == tid), None)
+                if index is None:
+                    continue
+                r = recsetup.rec_of(song.tracks[index])
+                mine = [n for n in notes if recsetup.keyboard_of(n, r["keyboard"])]
+                index2, words = land_played(song, index, mine, plan, r["midi"])
+                said.append(words)
+                if index2 is not None and first_index is None:
+                    first_index = index2
+        merge_undo(song, before)
+        if first_index is not None:
+            win.select_track(first_index)
+        if len(song.undo_stack) > before:
+            win.changed(" ".join(w for w in said if w))
+        else:
+            win.update_status()
+            win.say(" ".join(w for w in said if w) or "Nothing was recorded.")
+        win.rec.sync_monitors()
 
     def engine_gone(self, was):
         """The engine stopped by itself (ui_guard.gone). A recording that
         was going is kept up to where the engine last wrote the header of
         its sound file, if that is a whole sound file and the engine had
         said where it belongs; otherwise its part file is removed. The
-        take goes in the song (so the engine started again gets it) and
+        takes go in the song (so the engine started again gets them) and
         the words are returned for the one sentence; "" when nothing was
         being recorded. was: whether a recording was going (the window
         has already set recording to False)."""
@@ -207,18 +346,31 @@ class MicUI:
             self.window.engine_stopped()
         if not was:
             return ""
-        so_far, self.so_far = self.so_far, None
-        kind, take = recordings.rescue(so_far)
-        if kind in ("broken", "missing") and win.play_beat < self.record_from:
-            kind = "early"              # (still in the count-in: the file had nothing to keep yet)
-        if kind != "kept":
-            return recordings.rescue_words(kind)
-        rel = os.path.relpath(take["path"], win.recordings_dir)
-        loop = recordings.take_loop(self.take_number, rel, take, win.song.tempos, at=self.record_from)
-        index, said = recordings.place(win.song, self.record_index, self.record_from, loop)
-        win.track_index = index         # (ui_guard.gone shows it there)
-        self.rescued = True
-        return recordings.rescue_words(kind, said)
+        so_far_lanes = self.so_far_lanes or [self.so_far]
+        self.so_far, self.so_far_lanes = None, []
+        out = []
+        for lane, so_far in zip(self.lanes or [{"track": None, "index": self.record_index, "numbers": {}}], so_far_lanes):
+            kind, take = recordings.rescue(so_far)
+            if kind in ("broken", "missing") and win.play_beat < self.record_from:
+                kind = "early"              # (still in the count-in: the file had nothing to keep yet)
+            if kind != "kept":
+                out.append(recordings.rescue_words(kind))
+                continue
+            index = self.track_index_of(lane)
+            index = 0 if index is None else index
+            rel = os.path.relpath(take["path"], win.recordings_dir)
+            n = lane["numbers"].get(take["path"], self.take_number)
+            if lane["track"] is None:
+                loop = recordings.take_loop(n, rel, take, win.song.tempos, at=self.record_from)
+                index, said = recordings.place(win.song, index, self.record_from, loop)
+            else:
+                beats = recordings.beats_for(float(take.get("seconds") or 0), win.song.tempos, self.record_from)
+                index, said = takes.land_audio(win.song, index, [(n, rel, take)], self.record_from,
+                                               self.record_from, self.record_from + beats)
+            win.track_index = index         # (ui_guard.gone shows it there)
+            self.rescued = True
+            out.append(recordings.rescue_words(kind, said))
+        return " ".join(dict.fromkeys(out))
 
     # ----- checking the microphone -----
     def open_check(self):
@@ -413,3 +565,40 @@ class MicWindow:
             self.listen(self.list.get_selected_row())
             return True
         return False
+
+
+def end_of_notes(song, start, played):
+    """Where a part of played notes recorded from "start" ends: the bar the
+    last note ends in (one bar at least), as parts.from_recording has it."""
+    m = song.meter
+    if not played:
+        return m.bars_from(start, 1)
+    last = max(float(n["beat"]) + float(n["length"]) for n in played)
+    return min(max(m.bars_from(start, 1), m.ceil_bar(last - 0.02)), song.limit())
+
+
+def land_played(song, index, played, plan, mode):
+    """Notes recorded on an armed track (or with R), by the plan of the
+    recording and the track's way of recording notes. (index or None,
+    words)."""
+    if plan["kind"] == "loop":
+        a, b = plan["loop"]
+        passes = takes.note_passes([n for n in played if float(n["beat"]) >= a - 0.25], a, b - a)
+        return takes.land_notes(song, index, played, a, b, mode, passes=passes)
+    if plan["kind"] == "punch":
+        a, b = plan["from"], plan["to"]
+        inside = [n for n in played if a - 1e-6 <= float(n["beat"]) < b - 1e-6]
+        return takes.land_notes(song, index, inside, a, b, mode)
+    start = song.meter.bar_start_of(plan["from"])
+    return takes.land_notes(song, index, played, start, end_of_notes(song, start, played), mode)
+
+
+def merge_undo(song, before):
+    """The changes one recording made to several tracks become one thing to
+    undo (the first one's snapshot, all their words)."""
+    if len(song.undo_stack) - before <= 1:
+        return
+    added = song.undo_stack[before:]
+    del song.undo_stack[before:]
+    words = "; ".join(w for w, _s in added)
+    song.undo_stack.append((words, added[0][1]))

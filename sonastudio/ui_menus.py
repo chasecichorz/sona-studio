@@ -21,7 +21,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, automation, autosave, commands, exporting, preview, samples, templates, ticks  # noqa: E402
+from . import a11y, automation, autosave, commands, exporting, preview, recsetup, samples, templates, ticks  # noqa: E402
 from . import words as musical  # noqa: E402
 from .song import EXTENSION  # noqa: E402
 
@@ -539,6 +539,10 @@ def actions(win, menus):
         # Song
         "play": win.play_or_stop, "stop-here": stop_here,
         "record-notes": notes_track(x.start_recording), "record-mic": win.mic.start_recording,
+        "arm": song_only(win.rec.toggle_arm), "armed": win.rec.say_armed, "punch": win.rec.toggle_punch,
+        "rec-options": win.rec.open_options, "rec-input": song_only(win.rec.open_input),
+        "monitor": song_only(win.rec.cycle_monitor), "take-next": song_only(lambda: win.rec.step_take(1)),
+        "take-previous": song_only(lambda: win.rec.step_take(-1)), "takes": win.rec.open_takes,
         "loop": win.toggle_loop, "loop-start": lambda: win.set_loop_edge(True),
         "loop-end": lambda: win.set_loop_edge(False), "loop-forget": win.forget_loop_marks,
         "click": win.toggle_click, "go-bar": win.go_to_bar,
@@ -612,6 +616,7 @@ def checks(win, menus, cid):
         "loop": win.loop_on, "click": win.click, "follow-key": win.song.follow_key,
         "mute": bool(track and track.get("mute")), "solo": bool(track and track.get("solo")),
         "record-automation": win.mix.recorder.armed, "play-notes": bool(win.midi.mode),
+        "arm": bool(track and recsetup.rec_of(track)["arm"]), "punch": recsetup.options(win.song)["punch"],
         "say-notes": win.midi.say_notes, "bbt": ticks.bbt_on(), "preview": preview.with_song(),
         "preview-key": preview.follow_key(),
     }.get(cid, False)

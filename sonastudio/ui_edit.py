@@ -34,7 +34,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk  # noqa: E402
 
-from . import clips, levels, library, templates  # noqa: E402
+from . import clips, levels, library, takes, templates  # noqa: E402
 from . import words as musical  # noqa: E402
 
 
@@ -376,6 +376,9 @@ class EditUI:
         item("A bar later (Control+Shift+Right)", lambda: self.nudge(1, "bar"))
         win.nudge.fill_clip_menu(menu, item)      # by the nudge amount, slip, trim (ui_nudge.py)
         item("Split it in two here (Control+K)", self.split)
+        if loop is not None and takes.kind(loop) is not None:
+            n = len(takes.takes_of(loop))
+            item(f"Takes and comping, {n} take{'s' if n != 1 else ''} (Control+Shift+Y)", win.rec.open_takes)
         menu.append(Gtk.SeparatorMenuItem())
         why = (lambda: win.say(clips._sound_clip(win.song, win.track_index, win.playhead)[1]))
         if not sound:

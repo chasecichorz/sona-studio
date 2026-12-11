@@ -219,6 +219,7 @@ class Song:
         if track.get("output"):
             words += f", {mixing.output_words(self, track)}"
         words += automation.summary(self, track)         # ", volume automated"
+        words += recsetup.row_note(track)                # ", armed, monitoring automatic"
         return words + guard.row_note(track)       # its sound crashed and is switched off
 
     def audible(self, track):

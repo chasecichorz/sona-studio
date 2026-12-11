@@ -88,9 +88,30 @@ Keys:
     R                   record what you play on this track, from the bar of
                         the playhead, after a bar of clicks; Space, R or
                         Escape stops
-    Control+R           record from the microphone, from the bar of the
-                        playhead, after a bar of clicks, while the song plays
-                        along; Space, Control+R or Escape stops
+    Control+R           record: every armed track at once, each from its own
+                        input (with none armed, the microphone on this
+                        track), from the bar of the playhead after a bar of
+                        clicks, while the song plays along; with Loop on,
+                        round the loop, each time round a take; with punch
+                        on, only between the punch points. Space, Control+R
+                        or Escape stops
+    Shift+R             arm this track for recording, or not: a track of
+                        sound records its input, a track of notes what the
+                        MIDI keyboards play
+    Shift+I             this track's input: the sound input, its channels
+                        (one, mono, or two, stereo), monitoring; for a track
+                        of notes, its keyboard and new takes, merge or
+                        replace
+    Shift+M             monitoring of this track's input, through its
+                        effects: off, on, automatic (while armed, when the
+                        song is stopped or recording); how late it is heard
+                        is said
+    Shift+P             punch in and out on or off: Control+R then records
+                        only between the punch points (at first the bars
+                        marked with [ and ])
+    Y, Shift+Y          the next take of the recording or part at the
+                        playhead, the one before (each recording over the
+                        same bars is a take)
     Q                   quantize the part at the playhead: at first to
                         sixteenth notes; Shift+Q chooses the grid
                         (quarters to thirty-seconds, triplets), the
@@ -208,6 +229,14 @@ Keys:
                         is, and its loudness as streaming services measure it
     Control+Shift+L     how loud the track you are on is, on its own
     W                   what is at the playhead, on every track
+    Shift+W             what is armed, from which inputs, and how the next
+                        recording goes (punch, loop, count-in, pre-roll)
+    Control+Shift+I     recording options: punch points (typed, from the
+                        marked bars or from the markers), pre-roll,
+                        post-roll, count-in, loop recording makes takes
+    Control+Shift+Y     the takes of the clip at the playhead, and its comp:
+                        the takes and the sections as lists, Left and Right
+                        choose a section's take, Space hears it, F flattens
     T                   the tempo here (and the next change), key, time
                         signature and where the playhead is
     K                   recorded loops follow the song's key, or keep their own
@@ -376,10 +405,11 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
 
 from sonastudio import a11y, clips, commands, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio import instrumentpacks  # noqa: E402
-from sonastudio import tempo  # noqa: E402
+from sonastudio import recsetup, takes, tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
+from sonastudio.ui_rec import RecUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
                              bars_words, loop_beats, place_words, volume_words)
 from sonastudio import bars  # noqa: E402
@@ -667,6 +697,7 @@ def run_gui():
             self.grooves = ui_grooves.Grooves(self)             # Grooves in Library (genres.py)
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
+            self.rec = RecUI(self, Gtk, Gdk, GLib)      # arming, inputs, monitoring, punch, takes (ui_rec.py)
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
             self.time = ui_time.TimeUI(self)            # tempo changes, markers, quantize, humanize
             from sonastudio import ui_miditools
@@ -948,6 +979,11 @@ def run_gui():
             words += "."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
+            armed = len(recsetup.armed(song))
+            if armed:
+                words += f" {recsetup.count_words(armed)}"         # recsetup.py
+            if recsetup.options(song)["punch"]:
+                words += f" Punch on, {recsetup.punch_words(song)}."
             if song.volume:
                 words += f" The whole song is {volume_words(song.volume)}."
             if self.click:
@@ -988,6 +1024,8 @@ def run_gui():
                     self.say(ui_plugins.scan_words(msg))
             elif event == "input_level":
                 self.mic.on_event(msg)      # a check of the microphone has ended
+                if hasattr(self.rec.window, "level"):
+                    self.rec.window.level(msg)      # or of a track's input (ui_rec.py)
             elif self.mix.on_event(msg):
                 pass                    # a knob moved while automation is recorded (ui_mix.py)
             elif self.controls.on_event(msg):
@@ -1008,6 +1046,7 @@ def run_gui():
                              effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
+            self.rec.sync_monitors()    # the inputs heard through their tracks (ui_rec.py)
 
         def on_synced(self, msg):
             if not msg.get("ok"):
@@ -1642,11 +1681,12 @@ def run_gui():
                 self.say(f"Nothing on this track at {place_words(self.playhead, False)}." if track
                          else "The song is empty.")
             elif recordings.is_recording(item["loop"]):
-                self.say(recordings.describe(item["loop"]) + clips.describe(item["loop"]))
+                self.say(recordings.describe(item["loop"]) + clips.describe(item["loop"])
+                         + takes.summary(self.song, item))
             elif item["loop"].get("kind") == "audio":
                 self.say(library.details(item["loop"]) + clips.describe(item["loop"]))
             elif parts.is_part(item["loop"]):
-                self.say(parts.describe(item["loop"]))
+                self.say(parts.describe(item["loop"]) + takes.summary(self.song, item))
             else:
                 self.say(loops.describe(item["loop"]))
 
@@ -1901,6 +1941,7 @@ def run_gui():
             self.arrange.play_started(start)
             self.time.play_started(start)
             self.mix.play_started(start)        # automation is recorded from here, if it is on
+            self.rec.sync_monitors()            # automatic monitoring is off while the song plays back
             if not self.poll_timer:
                 self.poll_timer = GLib.timeout_add(250, self.poll)
 
@@ -1926,6 +1967,7 @@ def run_gui():
             self.loud_since = None
             self.stop_polling()
             self.update_status()
+            self.rec.sync_monitors()
 
         def stop_polling(self):
             if self.poll_timer:
@@ -2383,6 +2425,8 @@ def run_gui():
             self.menus.note_key(key, ctrl, shift)       # Alt pressed alone opens the menu bar (ui_menus.py)
             if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
                 return True             # (first: while the microphone records, every key is its own)
+            if self.rec.key_press(key, lower, ctrl, shift, alt, typing):     # Shift+R, Shift+I, Y ... (ui_rec.py)
+                return True
             if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F
                 return True
             if self.menus.key_press(key, ctrl, shift, alt, typing):     # F3, Alt and a letter, Control+X

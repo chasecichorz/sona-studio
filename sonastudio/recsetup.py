@@ -157,6 +157,17 @@ def track_words(track, default_name=""):
     return words
 
 
+def row_note(track):
+    """What a track's line in Song adds: ', armed', ', monitoring on'."""
+    if not isinstance(track.get("rec"), dict):
+        return ""
+    r = rec_of(track)
+    words = ", armed" if r["arm"] else ""
+    if r["monitor"] != "off" and is_audio(track):
+        words += f", {MONITOR_WORDS[r['monitor']]}"
+    return words
+
+
 def toggle_arm(song, track_index, default_name=""):
     """Shift+R: the track armed or not. Returns words."""
     track = song.tracks[track_index]

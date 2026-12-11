@@ -47,6 +47,16 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#arming">recording several tracks at
+  once</a>, each from its own input and channels (<kbd>Shift+R</kbd> arms,
+  <kbd>Shift+I</kbd> chooses the input); <a href="#monitoring">hearing an
+  input through its track's effects</a> (<kbd>Shift+M</kbd>);
+  <a href="#punch">punch in and out, pre-roll and post-roll</a>
+  (<kbd>Shift+P</kbd>, <kbd>Control+Shift+I</kbd>);
+  <a href="#loop-takes">loop recording with a take each time round</a>;
+  <a href="#takes">takes and comping</a> (<kbd>Y</kbd>,
+  <kbd>Control+Shift+Y</kbd>); and <a href="#notes-modes">notes merged or
+  replaced</a>.</li>
   <li>December 11, 2026: <a href="#midi-tools">MIDI tools</a>: the
   <a href="#hihat-roll">hi-hat roll</a> that pans in from the left
   (<kbd>D</kbd>), <a href="#generate">note generators</a> for rhythms,
@@ -149,7 +159,7 @@ explains it.</p>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
   <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
   <li><a href="#recording-notes">Recording what you play, and changing notes</a> (and <a href="#midi-tools">MIDI tools: rolls, generators, transformations, the scale</a>)</li>
-  <li><a href="#microphone">Recording from a microphone</a></li>
+  <li><a href="#microphone">Recording from a microphone</a> (and <a href="#arming">several tracks at once</a>, <a href="#punch">punch</a>, <a href="#loop-takes">loop recording</a>, <a href="#takes">takes and comping</a>)</li>
   <li><a href="#controllers">Knobs and buttons of a MIDI controller</a></li>
   <li><a href="#midi-files">MIDI files</a></li>
   <li><a href="#files">Saving, exporting and where files go</a></li>
@@ -1976,7 +1986,131 @@ the microphone is only open while you check it or record.</p>
   don't want in Files.</li>
   <li>If the chosen microphone is not plugged in, Sona Studio says so and
   records nothing. It never records from another one instead.</li>
+  <li>Recording again from the same bar, over a recording that is there,
+  makes a take of it rather than a new track: see
+  <a href="#takes">Takes and comping</a>.</li>
 </ul>
+
+<h3 id="arming">Several tracks at once: arming</h3>
+<p>To record a band, a drum kit on several microphones, or a voice and a
+guitar together, arm each track that should record, and give each its own
+input.</p>
+<ul>
+  <li><kbd>Shift+R</kbd> in Song arms the track you are on, or takes the arm
+  away. Sona Studio says what the track records from, and how many tracks
+  are armed. The track's line in Song says "armed".</li>
+  <li>A track of recorded sound records its sound input. A track of notes
+  (a piano, a synthesizer) records what MIDI keyboards play, and plays it
+  while you play, so you can record a keyboard part and a voice at the
+  same time.</li>
+  <li><kbd>Shift+I</kbd> chooses the track's input: the list of sound
+  inputs (Enter chooses one, <kbd>L</kbd> listens to it for three seconds),
+  and its channels. "Both sides, as they come" is the usual choice for a
+  microphone or a headset. A sound interface with several inputs has a
+  channel for each: choose "Channel 3, mono" for a microphone on its third
+  input, or "Channels 1 and 2, stereo" for a keyboard on two inputs. For a
+  track of notes, <kbd>Shift+I</kbd> chooses the MIDI keyboard it records
+  (any, or one by name) and how notes are recorded.</li>
+  <li><kbd>Shift+W</kbd>, anywhere, says what is armed, from which inputs,
+  and how the next recording goes.</li>
+  <li><kbd>Control+R</kbd> records every armed track at once. Each takes
+  its sound from its own input, and they all land together, on the beat:
+  each input's own delay is allowed for. One <kbd>Control+Z</kbd> takes
+  the whole recording back. With no track armed, <kbd>Control+R</kbd>
+  records the microphone on the track you are on, as before.</li>
+  <li>Arming and monitoring are kept with the song, but like mute and solo
+  they are not undone.</li>
+</ul>
+
+<h3 id="monitoring">Hearing your input: monitoring</h3>
+<p><kbd>Shift+M</kbd> on a track of sound turns monitoring off, on, or
+automatic. You then hear the input through the track: its effects (a
+guitar through an amplifier effect), its volume and its place between left
+and right.</p>
+<ul>
+  <li>On: the input is heard all the time.</li>
+  <li>Automatic: the input is heard while the track is armed and the song
+  is stopped or recording; while the song plays back, you hear what was
+  recorded instead.</li>
+  <li>When monitoring starts, Sona Studio says how late the input is heard,
+  in milliseconds. That is the time the sound takes through the computer.
+  What you record is placed correctly whatever that time is.</li>
+  <li>Use headphones: with speakers the microphone hears itself and it
+  howls. While an input is heard, it is open.</li>
+  <li>Monitoring is never in an exported file.</li>
+</ul>
+
+<h3 id="punch">Punch in and out, pre-roll and post-roll</h3>
+<p>To fix one bar of a take, play along from a little before it and keep
+only that bar.</p>
+<ol>
+  <li>Mark the bars with <kbd>[</kbd> and <kbd>]</kbd>.</li>
+  <li><kbd>Shift+P</kbd> turns punch on: the marked bars become the punch
+  points. Or type them, as bar.beat.tick, in Recording options
+  (<kbd>Control+Shift+I</kbd>), where they can also be taken from the
+  markers before and after the playhead.</li>
+  <li><kbd>Control+R</kbd> plays from before the punch in (the count-in,
+  or the pre-roll if that is longer) and keeps only what comes in between
+  the punch points. It stops by itself after the post-roll.</li>
+</ol>
+<p>What is outside the punch points stays as it was. Over a recording, the
+new take is heard between the points and the old one around them, joined
+with short crossfades (a comp: see <a href="#takes">Takes and
+comping</a>).</p>
+<p>Recording options (<kbd>Control+Shift+I</kbd>) also set the pre-roll
+(bars the song plays before recording begins), the post-roll (bars it plays
+on after a punch out) and the count-in (none, one or two bars of clicks).
+They are kept with the song.</p>
+
+<h3 id="loop-takes">Loop recording: a take each time round</h3>
+<p>With Loop on (<kbd>L</kbd>, the bars marked with <kbd>[</kbd> and
+<kbd>]</kbd>), <kbd>Control+R</kbd> plays the count-in and pre-roll, then
+goes round the marked bars until you stop it. Each time round is a take,
+said as it begins: "Take 2", "Take 3". Every armed track gets its own
+takes. The last take is heard; a last time round that was stopped part way
+is kept if at least half of it was played. Loop recording can be turned
+off in Recording options.</p>
+
+<h3 id="takes">Takes and comping</h3>
+<p>A recording, or a part you played, can hold takes. <kbd>Y</kbd> in
+Song hears the next take of the clip at the playhead over the whole clip,
+<kbd>Shift+Y</kbd> the one before; each is said with when it was
+recorded, for example "Take 3 of 5, recorded at 14:05, bars 9 to 12".</p>
+<p><kbd>Control+Shift+Y</kbd> opens the clip's Takes window, to make a
+comp: the best parts of several takes, one after another.</p>
+<ul>
+  <li>Takes: <kbd>Enter</kbd> hears a take over the whole clip,
+  <kbd>Space</kbd> hears it alone, <kbd>Delete</kbd> takes it out of the
+  clip (its sound file stays).</li>
+  <li>Sections of the comp: at first one. "Make the sections" cuts the
+  clip every bar, every 2, 4 or 8 bars, or at the markers and sections; or
+  <kbd>K</kbd> cuts the section you are on in two, and <kbd>J</kbd> joins it
+  with the next.</li>
+  <li><kbd>Left</kbd> and <kbd>Right</kbd> choose the take of the section
+  you are on. <kbd>Space</kbd> hears the section with the song, round and
+  round, and keeps playing while you choose; <kbd>A</kbd> hears it
+  alone.</li>
+  <li>Where sections meet they crossfade, 10 milliseconds at first:
+  <kbd>Plus</kbd> and <kbd>Minus</kbd>, or the Crossfade box, change
+  it.</li>
+  <li><kbd>F</kbd> (Flatten) makes the clip one recording, as it is heard,
+  in a new sound file ("Comp 1").</li>
+  <li>Everything here is undone with <kbd>Control+Z</kbd>.</li>
+</ul>
+
+<h3 id="notes-modes">Recording notes: new takes, merge or replace</h3>
+<p>For a track of notes, <kbd>Shift+I</kbd> chooses how what you play is
+recorded over a part that is there:</p>
+<ul>
+  <li>New takes (as it comes): each recording over the part is a take of
+  it. With nothing there, a new part, as <kbd>R</kbd> always made.</li>
+  <li>Merge: what you play is added to the part (overdub). With loop
+  recording, every time round is added: build a drum pattern a drum at a
+  time.</li>
+  <li>Replace: the notes in the bars you recorded are replaced; the rest
+  stays.</li>
+</ul>
+<p><kbd>R</kbd> follows punch, pre-roll and loop recording too.</p>
 
 <!-- ================================================================ -->
 <h2 id="controllers">13. Knobs and buttons of a MIDI controller</h2>
@@ -2250,6 +2384,12 @@ field such as Search.</p>
 <ul>
   <li><kbd>Tab</kbd>, <kbd>Shift+Tab</kbd>: the next or the previous part
   of the window</li>
+  <li><kbd>Shift+W</kbd>: what is armed, and how the next recording
+  goes</li>
+  <li><kbd>Control+Shift+I</kbd>: recording options (punch points,
+  pre-roll, post-roll, count-in, loop recording)</li>
+  <li><kbd>Control+Shift+Y</kbd>: the takes of the clip at the playhead,
+  and its comp</li>
   <li><kbd>Space</kbd>: play from the playhead, or stop (in Loops: hear
   the loop, or stop it; while the song plays, stop both)</li>
   <li><kbd>Shift+Space</kbd>: while playing, stop and leave the playhead
@@ -2464,7 +2604,14 @@ field such as Search.</p>
   <li><kbd>Shift+L</kbd>: forget the marked bars</li>
   <li><kbd>N</kbd>: Play notes on the computer's keys, on or off</li>
   <li><kbd>R</kbd>: record what you play</li>
-  <li><kbd>Control+R</kbd>: record from the microphone</li>
+  <li><kbd>Control+R</kbd>: record the armed tracks (or, with none armed,
+  the microphone on this track)</li>
+  <li><kbd>Shift+R</kbd>: arm this track for recording, or not</li>
+  <li><kbd>Shift+I</kbd>: this track's input, channels and monitoring</li>
+  <li><kbd>Shift+M</kbd>: monitoring off, on, automatic</li>
+  <li><kbd>Shift+P</kbd>: punch in and out on or off</li>
+  <li><kbd>Y</kbd>, <kbd>Shift+Y</kbd>: the next take of the clip at the
+  playhead, the one before</li>
   <li><kbd>Q</kbd>: quantize the part at the playhead;
   <kbd>Shift+Q</kbd>: choose the grid, strength and swing first</li>
   <li><kbd>U</kbd>: humanize the part at the playhead; <kbd>Shift+U</kbd>:
@@ -2723,6 +2870,9 @@ without a key are only in the menu (and in Find a command,
 <li>Previous clip on this track: <kbd>Page Up</kbd> in Song</li>
 <li>The clip's menu: its volume, normalize, fades: <kbd>Shift+Enter</kbd> in Song</li>
 <li>Split the clip at the playhead: <kbd>Control+K</kbd> in Song</li>
+<li>The next take of the clip at the playhead: <kbd>Y</kbd> in Song</li>
+<li>The take before: <kbd>Shift+Y</kbd> in Song</li>
+<li>Takes and comping: <kbd>Control+Shift+Y</kbd></li>
 <li>Where exactly: the playhead and the clip there: <kbd>Slash</kbd> in Song</li>
 <li>The clip a beat earlier: <kbd>Shift+Left</kbd> in Song</li>
 <li>The clip a beat later: <kbd>Shift+Right</kbd> in Song</li>
@@ -2755,7 +2905,11 @@ without a key are only in the menu (and in Find a command,
 <li>Play or stop: <kbd>Space</kbd></li>
 <li>Stop, and the playhead stays there: <kbd>Shift+Space</kbd></li>
 <li>Record what you play on this track: <kbd>R</kbd> in Song</li>
-<li>Record from the microphone: <kbd>Control+R</kbd> in Song</li>
+<li>Record the armed tracks, or the microphone on this track: <kbd>Control+R</kbd> in Song</li>
+<li>Arm this track for recording: <kbd>Shift+R</kbd> in Song</li>
+<li>What is armed, and how recording goes: <kbd>Shift+W</kbd></li>
+<li>Punch in and out: <kbd>Shift+P</kbd> in Song</li>
+<li>Recording options: punch points, pre-roll, count-in: <kbd>Control+Shift+I</kbd></li>
 <li>Loop: <kbd>L</kbd> in Song</li>
 <li>The loop starts at this bar: <kbd>[</kbd> in Song</li>
 <li>The loop ends after this bar: <kbd>]</kbd> in Song</li>
@@ -2795,6 +2949,8 @@ without a key are only in the menu (and in Find a command,
 <li>Sound: <kbd>O</kbd> in Song</li>
 <li>Settings of the sound: <kbd>P</kbd> in Song</li>
 <li>Effects of this track: <kbd>E</kbd> in Song</li>
+<li>Input and monitoring: <kbd>Shift+I</kbd> in Song</li>
+<li>Monitoring: off, on, automatic: <kbd>Shift+M</kbd> in Song</li>
 <li>Sends and output: <kbd>B</kbd> in Song</li>
 <li>Automation: <kbd>A</kbd> in Song</li>
 <li>Switch a crashed sound on again</li>

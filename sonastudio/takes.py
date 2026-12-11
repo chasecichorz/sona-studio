@@ -755,7 +755,7 @@ def audio_take(number, rel_file, take, at, tempo, place, now=None, pass_no=None)
     return out
 
 
-def onto(song, track_index, item, new_takes, a, b, words_what):
+def onto(song, track_index, item, new_takes, a, b, words_what, grow_to=None):
     """New takes (made for this clip: "at" counted from its origin) are
     added to a clip that covers a to b (beats). Recorded over the whole
     clip, the newest is heard; over part of it, the comp has the newest
@@ -765,6 +765,12 @@ def onto(song, track_index, item, new_takes, a, b, words_what):
     song.change(f"record {words_what} on {track['name']}, {_song().bars_words(a, b, song.meter)}")
     _save_edits(song, item)
     make_group(song, item)
+    if grow_to is not None and grow_to > song.item_end(item):
+        # Recorded again from the clip's start, for longer: the clip grows.
+        beats = _round(grow_to - item["start"])
+        loop["beats"] = beats
+        if "bars" in loop:
+            loop["bars"] = beats / 4
     room = MOST_TAKES - len(loop["takes"])
     kept = new_takes[-room:] if room > 0 else []
     loop["takes"].extend(kept)
@@ -841,11 +847,19 @@ def land_audio(song, track_index, results, place, a, b, legacy=False):
     tmap = song.tempos
     what = "takes" if len(results) > 1 else "a take"
     item = covering(song, track, a, b, "audio") if track is not None else None
+    grow = None
+    if item is None and track is not None:
+        # Recorded again from where a recording begins, for longer than it
+        # lasts: a take of it, and the clip grows (when there is room).
+        same = next((i for i in track["items"] if kind(i["loop"]) == "audio" and abs(i["start"] - a) < 1e-4), None)
+        if same is not None and all(i is same or song.item_end(i) <= song.item_end(same) or i["start"] >= b
+                                    for i in track["items"]):
+            item, grow = same, b
     if item is not None:
         o = origin(song, item)
         new = [audio_take(n, rel, take, tmap.seconds_at(place) - o, tmap, place, pass_no=take.get("pass"))
                for n, rel, take in results]
-        return track_index, onto(song, track_index, item, new, a, b, what)
+        return track_index, onto(song, track_index, item, new, a, b, what, grow_to=grow)
     n, rel, take = results[-1]
     plain_length = recordings.beats_for(float(take.get("seconds") or 0), tmap, place)
     if legacy and len(results) == 1 and abs(a - place) < 1e-6 and abs(b - (place + plain_length)) < 1e-6:
