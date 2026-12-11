@@ -61,7 +61,7 @@ def save(song, studio_folder, name):
     n = len(data["tracks"])
     return True, (f"Saved the template {name}: {n} track{'s' if n != 1 else ''}, "
                   f"{tempo.number(song.tempo)} beats a minute, {song.key_words()}. "
-                  f"New songs can start from it: Song menu, New song from a template.")
+                  f"New songs can start from it: File, New song from a template.")
 
 
 def new_song(studio_folder, name):

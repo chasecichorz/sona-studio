@@ -100,7 +100,7 @@ def level():
 
 
 def toggle_with_song():
-    """P in Loops, and the Song menu. Returns what to say."""
+    """P in Loops, and the View menu. Returns what to say."""
     _state["with_song"] = not _state["with_song"]
     save()
     return with_song_words()

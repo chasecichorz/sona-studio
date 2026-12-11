@@ -11,7 +11,7 @@ done and what is said is worked out in pan.py and bars.py, which have no
 window, so the tests can try them; this file is only keys, questions, the
 Song menu and the list of sections.
 
-Keys (all of them are in the Song menu too, F10, and the pan keys in the
+Keys (all of them are in the menu bar too, and the pan keys in the
 track's menu):
 
   In Song
@@ -27,13 +27,12 @@ track's menu):
     Control+Shift+B         paste the copied bars at the playhead
     Control+H               name the section that starts at this bar
     Control+Shift+H         the list of sections
-    F10                     the Song menu
 """
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import GLib, Gdk, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
 from . import bars, meter, pan, ui_plugins, ui_preview  # noqa: E402
 from . import words as musical  # noqa: E402
@@ -183,9 +182,6 @@ class ArrangeUI:
         """A key anywhere in the window. True if it was dealt with here."""
         if alt:
             return False
-        if key == "F10" and not ctrl and not shift:
-            self.song_menu()
-            return True
         if not ctrl or typing:
             return False
         actions = {
@@ -487,26 +483,12 @@ class ArrangeUI:
                 win.playhead = song.meter.bar_start_of(win.playhead)
         win.changed(words)
 
-    def song_menu(self):
-        """F10: the Song menu."""
-        win = self.win
-        widget = win.track_list.get_selected_row() if win.focus_in(win.track_list) else None
-        widget = widget or win.get_focus() or win.track_list
-        menu = Gtk.Menu()
-        self.fill_menu(menu)
-        win.words_menu(menu)          # musicians' words, when they are on (words.py)
-        menu.show_all()
-        menu.attach_to_widget(widget, None)
-        menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
-        menu.select_first(True)     # so the screen reader has a line to read
-        return menu
-
     def add_to_track_menu(self, menu):
         """The last line of a track's menu: the Song menu, inside it."""
         menu.append(Gtk.SeparatorMenuItem())
         inner = Gtk.Menu()
         self.fill_menu(inner)
-        top = Gtk.MenuItem(label="The whole song: bars and sections (F10)")
+        top = Gtk.MenuItem(label="The whole song: bars and sections")
         top.set_submenu(inner)
         menu.append(top)
 

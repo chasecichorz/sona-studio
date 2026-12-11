@@ -2,7 +2,7 @@
 groove chosen in Loops while the song plays is heard along with it, in
 time, through the engine's "preview"; P in Loops switches that on and
 off, Control+Up and Control+Down make the preview louder and quieter, and
-the Song menu (F10) has the same, with "Previews follow the song's key".
+the menus has the same, with "Previews follow the song's key".
 
 Nothing more is said for each loop than before; only the settings say
 what they became.
@@ -84,7 +84,7 @@ def toggle(win):
 
 
 def fill_song_menu(win, menu):
-    """The lines of the Song menu (F10)."""
+    """The lines of the menus."""
     def item(label, action):
         mi = Gtk.MenuItem(label=label)
         mi.connect("activate", lambda _m: action())

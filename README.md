@@ -9,7 +9,11 @@ export. The guide for users is `guide.html` (one HTML page in sections,
 installed in share/doc/sona-studio, opened in the web browser by F1); the
 short list of keys is the docstring of `sona-studio`, shown by Shift+F1
 and `--help`. A new key goes in both, and in README.txt (section "Sona
-Studio").
+Studio"). Every command also goes in `sonastudio/commands.py` (below):
+the menu bar, Find a command, the commands part of Shift+F1 and the
+guide's list of commands (written by `tools/commands-in-guide.py`) are
+made from it, and `checks/studio-menus-test.py` fails when a key of the
+docstring has no command, or a command no action.
 
 Build and try it with:
 
@@ -39,8 +43,7 @@ Build and try it with:
     major", "a quarter note", "bar 2 beat 3 and a half", "loud"), and
     which note each key of the computer plays.
   - `words.py`: the three word modes, producer (the default: exactly
-    what Sona Studio always said), classical and jazz (F10, Words, the
-    last line of the Song menu; kept in
+    what Sona Studio always said), classical and jazz (View, Words; kept in
     `XDG_CONFIG_HOME/sona-studio/words.json` as `{"words": MODE}`; the
     first version's `{"musicians_words": true}` is read as classical).
     Classical: measure for bar, part for track, passage for part and clip,
@@ -80,7 +83,8 @@ Build and try it with:
   - `bars.py`: insert, delete, copy and paste bars of the whole song;
     pieces of loops; the names of a song's sections. No window.
   - `ui_arrange.py`: the window's side of those two: the keys, the
-    questions, the Song menu (F10) and the list of sections.
+    questions, the lines of the track's menu for the whole song, and the
+    list of sections.
   - `octave.py`: a track's octave (below). No window.
   - `controls.py`: the knobs and buttons of a MIDI controller that were
     given a job (below): what the song keeps, the program's own buttons
@@ -102,7 +106,7 @@ Build and try it with:
     as `{"bbt": false, "nudge": "quarter"}`; `fine_words` says a place
     exactly, `parse` reads bar.beat.tick. No window.
   - `ui_nudge.py`: the keys of micro edits (Comma, Period, Slash, with
-    Shift, Control, Alt), the Song menu's lines and the clip menu's, and G
+    Shift, Control, Alt), the lines of the track's menu for the whole song and the clip menu's, and G
     in the Notes window.
   - `clips.py`: the clip at the playhead: the next and previous one,
     moving it, splitting it, moving, slipping and trimming it by the nudge
@@ -112,9 +116,20 @@ Build and try it with:
   - `levels.py`: how loud the song or a track is, in words. No window.
   - `templates.py`: a song's tracks kept as a template, and a new song
     from one. No window.
+  - `commands.py`: every command once: its menu, its line, its keys,
+    where they work, and whether it is a command, a switch or a choice;
+    the access keys of the menus and of the parts of the window; what
+    View hides, kept in `XDG_CONFIG_HOME/sona-studio/view.json` as
+    `{"hidden": [...]}`; the key list and the guide's list made from it;
+    finding a command by words. No window.
+  - `ui_menus.py`: the menu bar made from it (lines never greyed out; a
+    switch is a check line, a choice a submenu, each line's key shown as
+    its shortcut, which screen readers read), what each command does
+    (the same as its key), View, the access keys, Alt pressed alone, and
+    Find a command (F3).
   - `ui_edit.py`: the window's side of those three: Page Down and Up,
     Shift and the arrows, Control+K, Shift+Enter (the clip's menu),
-    Shift+Space, Control+L, and the Song menu's lines for how loud,
+    Shift+Space, Control+L, and the whole song's lines in the track's menu for how loud,
     exporting the marked bars or each track, and templates.
 - `windows-plugins.nix` is the optional program "Windows plugins for Sona
   Studio" (yabridge and the Wine it needs).
@@ -1499,7 +1514,7 @@ its name (`role_of`). The Sounds window plays the demo when the track has
 fewer than `ENOUGH_NOTES` notes, or always when D chose it
 (`~/.config/sona-studio/hearing.json`).
 
-`ui_instruments.py`: "Instruments" in Loop kinds shows `sounds.kinds`
+`ui_instruments.py`: "Instruments" in Library shows `sounds.kinds`
 (drum kits first) in Loops, plays demos, and copies an instrument; the
 window's `paste()` hands such a copy to `ui_instruments.paste`, which
 sets the track's sound (`sounds.set_instrument`) or makes a new track,

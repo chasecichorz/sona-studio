@@ -10,7 +10,7 @@ the tests can try it; this file is only keys, questions and lists. The
 window (sona-studio) makes one TimeUI and calls it from its keys, when
 the playhead moves and while the song plays.
 
-Keys (all in the Song menu, F10; quantize and humanize in a track's menu):
+Keys (all in the menu bar; quantize and humanize in a track's menu):
 
   Anywhere
     Shift+T                 a tempo change at the playhead: the tempo, at
