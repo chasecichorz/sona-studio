@@ -1459,6 +1459,76 @@ private:
        audition track; otherwise the song's tracks that are not muted
        (the window works out mute and solo, and sends "audible"), and the
        tracks a loop is previewed on with the song ("preview"). */
+    /* Before playing starts, from where the transport now is (set the
+       position first). Two things were not ready when playing began, and
+       a loop heard on its own lost its first hit
+       (checks/studio-preview-test.py):
+
+       - Tracktion builds its playing anew a moment after clips, tracks
+         or mutes change (Edit::restartPlayback, on a timer), not at once.
+         Started before that, the old playing was heard for a block or
+         two (the song's first beat, muted a moment before) and the new
+         one came in where the playhead had got to by then. Built now.
+       - Sound files are read through Tracktion's file cache, which while
+         playing never waits: a part of a file not yet in the cache plays
+         as silence. A file just placed is brought in a few thousandths
+         of a second later, by a thread of the cache's own. So for each
+         sound file that begins to play at once, this waits until its
+         first sample is there, a tenth of a second at most. */
+    void readyToPlay()
+    {
+        edit->dispatchPendingUpdatesSynchronously();
+        auto& transport = edit->getTransport();
+        transport.ensureContextAllocated();
+
+        const auto now = transport.getPosition();
+        std::vector<std::pair<te::AudioFile, te::SampleCount>> wanted;
+
+        for (auto* track : te::getAudioTracks (*edit))
+        {
+            if (track->isMuted (true))
+                continue;
+
+            for (auto* c : track->getClips())
+            {
+                auto* clip = dynamic_cast<te::WaveAudioClip*> (c);
+
+                if (clip == nullptr)
+                    continue;
+
+                const auto pos = clip->getPosition();
+
+                if (now < pos.getStart() || now >= pos.getEnd())
+                    continue;
+
+                auto file = clip->getPlaybackFile();
+                const double rate = file.getInfo().sampleRate;
+
+                if (rate <= 0)
+                    continue;
+
+                double into = (now - pos.getStart()).inSeconds() + pos.getOffset().inSeconds();
+
+                if (clip->isLooping() && clip->getLoopLength().inSeconds() > 0)
+                    into = std::fmod (into, clip->getLoopLength().inSeconds()) + clip->getLoopRange().getStart().inSeconds();
+
+                const auto sample = (te::SampleCount) (into * rate);
+
+                // A new reader begins at the start of its file; further in,
+                // the cache only reads ahead once playing is under way.
+                if (sample < 32768)
+                    wanted.push_back ({ file, sample });
+            }
+        }
+
+        auto& cache = engine.getAudioFileManager().cache;
+        const auto until = juce::Time::getMillisecondCounter() + 100;
+
+        for (auto& [file, sample] : wanted)
+            while (! cache.hasMappedReader (file, sample) && juce::Time::getMillisecondCounter() < until)
+                juce::Thread::sleep (1);
+    }
+
     void applyMutes()
     {
         for (auto& [id, slot] : slots)
@@ -1938,8 +2008,8 @@ private:
         edit->clickTrackEnabled = false;     // the click is for the song
         transport.setLoopRange ({ beatToTime (0), beatToTime (length) });
         transport.looping = true;
-        transport.ensureContextAllocated();
         transport.setPosition (beatToTime (0));
+        readyToPlay();
         transport.play (false);
         return state();
     }
@@ -2491,8 +2561,8 @@ private:
             transport.looping = false;
         }
 
-        transport.ensureContextAllocated();
         transport.setPosition (beatToTime (from));
+        readyToPlay();
         edit->clickTrackEnabled = clickWanted;
         takePeakDb();     // what was loud before does not count
         transport.play (false);
@@ -2532,7 +2602,7 @@ private:
         transport.looping = false;
         edit->clickTrackEnabled = clickWanted;
         meter->countIn (from, countIn);     // meter.h: a bar of the time recording begins in
-        transport.ensureContextAllocated();
+        readyToPlay();
 
         // Half a beat more than the count-in, as Tracktion's own count-in
         // has: a click right at the place playing starts from is not
@@ -2634,7 +2704,7 @@ private:
         transport.looping = false;
         edit->clickTrackEnabled = clickWanted;
         meter->countIn (from, countIn);     // meter.h
-        transport.ensureContextAllocated();
+        readyToPlay();
         transport.setPosition (beatToTime (from - countIn - (countIn > 0 ? 0.5 : 0.0)));
         takePeakDb();
         transport.play (false);
