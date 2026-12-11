@@ -302,7 +302,7 @@ class EditUI:
         names = templates.names(self.studio_folder())
         if not names:
             item("New song from a template: none saved yet",
-                 lambda: win.say("No templates yet. Save as a template, in this menu, keeps this song's "
+                 lambda: win.say("No templates yet. File, Save as a template, keeps this song's "
                                  "tracks and their sounds to start new songs from."))
         else:
             top = Gtk.MenuItem(label=f"New song from a template ({len(names)})")

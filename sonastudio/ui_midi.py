@@ -645,6 +645,9 @@ class NotesWindow:
         key = Gdk.keyval_name(event.keyval)
         if event.state & Gdk.ModifierType.CONTROL_MASK:
             return False
+        if key == "F1" and not event.state & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.MOD1_MASK):
+            self.win.say(self.win.words(NOTES_HELP), log=False)      # its keys, as in every other window
+            return True
         if not self.win.inside(self.dialog.get_focus(), self.list):
             return False                    # on the Done button
         shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)

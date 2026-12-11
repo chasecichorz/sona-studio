@@ -1277,7 +1277,7 @@ class Job:
         self._stage("done")
         n = len(index["loops"])
         self.say(f"The loop library is ready: {n:,} recorded loops. The download was removed to free the room. "
-                 "They are in Loop kinds, after Sona Studio's own loops.")
+                 "They are in Library, after Sona Studio's own loops.")
         return True
 
 

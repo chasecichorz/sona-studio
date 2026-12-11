@@ -284,8 +284,8 @@ def switched_words():
         now = (f"This song uses {FAMILY_NAMES[_song_family].lower()} words." if _song_family
                else "This song has no style yet, so producer words until it has.")
         return ("Automatic words: each song uses the words of its style, from the genre it was started "
-                f"from or the first loops you add. {now} F10, Words, changes it.")
-    return _about(_mode) + " F10, Words, changes it."
+                f"from or the first loops you add. {now} View, Words, changes it.")
+    return _about(_mode) + " View, Words, changes it."
 
 
 def decided_words(family, source):

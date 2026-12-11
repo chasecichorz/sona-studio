@@ -401,6 +401,9 @@ class MicWindow:
         key = Gdk.keyval_name(event.keyval)
         if event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
             return False
+        if key == "F1" and not event.state & Gdk.ModifierType.SHIFT_MASK:
+            self.say(CHECK_HELP)            # its keys, as in every other window
+            return True
         if not self.win.inside(self.dialog.get_focus(), self.list):
             return False                    # on the check box or a button
         if key in ("h", "H"):
