@@ -364,6 +364,23 @@ public:
             }
         }
 
+        if (msg.hasProperty ("heard"))
+        {
+            // The loudest moment of each click the player played on, in
+            // order (meter.h: the first beat of a bar is louder than the
+            // others, and an eighth between beats quieter).
+            juce::Array<juce::var> levels;
+            const int n = juce::jmin ((int) heardCount.load(), (int) heardPeaks.size());
+
+            for (int i = 0; i < n; ++i)
+                levels.add (heardPeaks[(size_t) i]);
+
+            if (static_cast<bool> (msg["heard"]))
+                heardCount = 0;
+
+            return Reply().set ("ok", true).set ("levels", levels).toVar();
+        }
+
         if (msg.hasProperty ("play_on_clicks"))
         {
             clickPitch = juce::jlimit (0, 127, static_cast<int> (msg["play_on_clicks"]));
@@ -880,6 +897,11 @@ private:
     std::atomic<double> clickNoteSeconds { 0.12 };
     double quietSince = 0, noteOffAt = 0;
     bool wasQuiet = true;
+    // How loud each click was, for "heard": its peak over 20 ms.
+    std::array<float, 512> heardPeaks {};
+    std::atomic<int> heardCount { 0 };
+    int measuring = 0;
+    float measurePeak = 0;
 
     void playOnClicks (double wallAtStart, const juce::AudioBuffer<float>& sound, int numSamples, double sampleRate)
     {
@@ -907,6 +929,17 @@ private:
 
             const double now = wallAtStart + i / sampleRate;
 
+            if (measuring > 0)
+            {
+                measurePeak = juce::jmax (measurePeak, level);
+
+                if (--measuring == 0 && heardCount.load() < (int) heardPeaks.size())
+                {
+                    heardPeaks[(size_t) heardCount.load()] = measurePeak;
+                    heardCount.fetch_add (1);
+                }
+            }
+
             if (level < 0.003f)
             {
                 if (quietSince == 0)
@@ -926,6 +959,8 @@ private:
 
                 if (clicksToPlay.fetch_sub (1) > 0)
                 {
+                    measuring = juce::jmax (1, (int) (0.02 * sampleRate));
+                    measurePeak = level;
                     incoming (juce::MidiMessage::noteOn (1, clickPitch.load(), (juce::uint8) 100), now);
                     noteOffAt = now + clickNoteSeconds.load();
                 }

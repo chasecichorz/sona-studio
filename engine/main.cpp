@@ -19,7 +19,7 @@
 
     Commands (see the README for the full list and answers):
         hello, scan, instruments, plugins, song, audition, audition_stop,
-        play, stop, click, state, render, measure, programs, params,
+        play, stop, click, click_beats, state, render, measure, programs, params,
         param, plugin_state, quit,
         midi, live, note, notes_off, midi_echo, record, record_stop,
         controls, learn,
@@ -38,6 +38,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 #include <tracktion_engine/3rd_party/signalsmith-stretch/signalsmith-stretch.h>
 
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <condition_variable>
@@ -114,6 +115,7 @@ juce::var okReply()
 #include "midi.h"
 #include "audioin.h"        // recording from a microphone
 #include "levels.h"         // how loud a sound file is (render, file_peak)
+#include "meter.h"          // time signatures: where the click plays
 
 //==============================================================================
 // The lines that arrive on standard input, read on their own thread and
@@ -373,6 +375,15 @@ public:
         if (nullAudio != nullptr)
             nullAudio->tap = midi.get();
 
+        // meter.h: the click follows the song's time signatures; the Edit
+        // stays in four-four. Its first bar is made as long as a bar can be
+        // (16 beats), so that Tracktion allows a count-in of up to two of
+        // them before the start of the song: a bar of 12/8 is 6 beats, of
+        // 16/2 is 32.
+        meter = std::make_unique<Meter>();
+        edit->tempoSequence.getTimeSig (0)->numerator = 16;
+        edit->setCountInMode (te::Edit::CountIn::twoBar);
+
         // audioin.h: the microphone. Nothing is opened here.
         audioIn = std::make_unique<AudioIn> (engine, midi->songClock(), nullAudio != nullptr);
 
@@ -458,6 +469,7 @@ public:
         if (cmd == "play")           return play (msg);
         if (cmd == "stop")           return stop();
         if (cmd == "click")          return click (msg);
+        if (cmd == "click_beats")    return clickBeats (msg);
         if (cmd == "state")          return state();
         if (cmd == "render")         return render (msg);
         if (cmd == "file_peak")      return filePeak (msg);
@@ -494,6 +506,7 @@ private:
     const bool debug = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_DEBUG", {}).isNotEmpty();
     te::Engine engine { "SonaStudio", std::make_unique<UI>(), std::make_unique<Behaviour>() };
     std::unique_ptr<NullAudio> nullAudio;
+    std::unique_ptr<Meter> meter;           // meter.h (before the Edit: it goes after it)
     std::unique_ptr<te::Edit> edit;
     std::unique_ptr<Plugins> plugins;       // plugins.h
     EffectChain songEffects;                // plugins.h: the effects of the whole song
@@ -1321,6 +1334,9 @@ private:
 
         pan::songBpm = edit->tempoSequence.getTempo (0)->getBpm();     // pan.h: Auto pan keeps time with it
 
+        if (msg.hasProperty ("meter"))
+            meter->set (msg["meter"]);      // meter.h: where the click plays
+
         if (msg.hasProperty ("master_db"))
             edit->getMasterVolumePlugin()->setVolumeDb (static_cast<float> (
                 juce::jlimit (-60.0, 6.0, static_cast<double> (msg["master_db"]))));
@@ -1574,9 +1590,10 @@ private:
 
         applyMutes();
         const double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
-        const double countIn = juce::jlimit (0.0, 4.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
+        const double countIn = juce::jlimit (0.0, 32.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
         transport.looping = false;
         edit->clickTrackEnabled = clickWanted;
+        meter->countIn (from, countIn);     // meter.h: a bar of the time recording begins in
         transport.ensureContextAllocated();
 
         // Half a beat more than the count-in, as Tracktion's own count-in
@@ -1609,6 +1626,7 @@ private:
         auto notes = midi->finishRecording (end);
         edit->getTransport().stop (false, false);
         edit->setClickTrackRange ({});
+        meter->noCountIn();
 
         auto reply = state();
         reply.getDynamicObject()->setProperty ("notes", notes);
@@ -1629,6 +1647,9 @@ private:
             audioIn->giveUp();      // audioin.h: the microphone is closed, what it recorded thrown away
 
         edit->setClickTrackRange ({});
+
+        if (meter != nullptr)
+            meter->noCountIn();
     }
 
     //==============================================================================
@@ -1663,7 +1684,7 @@ private:
 
         applyMutes();
         const double from = juce::jmax (0.0, static_cast<double> (msg.getProperty ("from", 0.0)));
-        const double countIn = juce::jlimit (0.0, 4.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
+        const double countIn = juce::jlimit (0.0, 32.0, static_cast<double> (msg.getProperty ("count_in", 4.0)));
         const auto problem = audioIn->startRecording (msg, beatToTime (from).inSeconds());
 
         if (problem.isNotEmpty())
@@ -1672,6 +1693,7 @@ private:
         audioFrom = from;
         transport.looping = false;
         edit->clickTrackEnabled = clickWanted;
+        meter->countIn (from, countIn);     // meter.h
         transport.ensureContextAllocated();
         transport.setPosition (beatToTime (from - countIn - (countIn > 0 ? 0.5 : 0.0)));
         takePeakDb();
@@ -1694,6 +1716,7 @@ private:
                                                 [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); });
         edit->getTransport().stop (false, false);
         edit->setClickTrackRange ({});
+        meter->noCountIn();
 
         if (! static_cast<bool> (result["ok"]))
             return result;
@@ -1733,6 +1756,17 @@ private:
         return Reply().set ("ok", true).set ("click", clickWanted).toVar();
     }
 
+    /* {"from": beat, "to": beat}: where the click plays between them, by
+       the song's time signatures (and the count-in while recording):
+       {"clicks": [[beat, level]]}, level 2 the first beat of a bar, 1 a
+       beat, 0 a quieter eighth. For the tests. */
+    juce::var clickBeats (const juce::var& msg)
+    {
+        const double from = static_cast<double> (msg.getProperty ("from", 0.0));
+        const double to = juce::jmin (from + 512.0, static_cast<double> (msg.getProperty ("to", from + 16.0)));
+        return Reply().set ("ok", true).set ("clicks", meter->clicks (from, to)).toVar();
+    }
+
     juce::var state()
     {
         auto& transport = edit->getTransport();
@@ -1744,7 +1778,7 @@ private:
                             .set ("auditioning", auditioning.isNotEmpty() && transport.isPlaying())
                             .set ("bpm", edit->tempoSequence.getTempo (0)->getBpm())
                             .set ("beat", beats)
-                            .set ("bar", int (beats / 4.0) + 1)
+                            .set ("bar", meter->barOf (beats))
                             .set ("seconds", pos.inSeconds())
                             .set ("click", clickWanted)
                             .set ("recording", midi != nullptr && midi->isRecording())

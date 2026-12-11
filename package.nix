@@ -28,7 +28,7 @@
 # Synth has organs) and the MDA set (seven more instruments and thirty
 # small effects with names that say little: too much to wade through; the
 # studio check still uses it, to try an LV2 effect).
-{ lib, stdenv, fetchFromGitHub, fetchFromGitLab, cmake, pkg-config, python3, gtk3
+{ lib, stdenv, fetchFromGitHub, fetchFromGitLab, applyPatches, cmake, pkg-config, python3, gtk3
 , gobject-introspection, wrapGAppsHook3, speechd
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
@@ -40,11 +40,22 @@ let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
   # copy of JUCE is a git submodule, so JUCE is fetched on its own at the
   # commit that submodule names.
-  tracktion = fetchFromGitHub {
-    owner = "Tracktion";
-    repo = "tracktion_engine";
-    rev = "a0d03c5d7f2c6c24c7c25f6e8ead39e7cccf2d99";
-    hash = "sha256-LVitmW7Np6BRLUh15PWksnCuNDMWiQzbivIBr4EH/7Q=";
+  #
+  # One change (engine/tracktion-click.patch): its click can follow a
+  # pattern Sona Studio gives it, for time signatures. Tracktion counts the
+  # beats of a bar in the time signature's bottom note (eighths in 6/8),
+  # while Sona Studio counts every place in quarter notes; so the Edit stays
+  # in four-four and the engine says where each click goes and how strong
+  # it is (the first beat of a bar, a beat, an eighth between them).
+  tracktion = applyPatches {
+    name = "tracktion-engine-sona";
+    src = fetchFromGitHub {
+      owner = "Tracktion";
+      repo = "tracktion_engine";
+      rev = "a0d03c5d7f2c6c24c7c25f6e8ead39e7cccf2d99";
+      hash = "sha256-LVitmW7Np6BRLUh15PWksnCuNDMWiQzbivIBr4EH/7Q=";
+    };
+    patches = [ ./engine/tracktion-click.patch ];
   };
   juce = fetchFromGitHub {
     owner = "juce-framework";

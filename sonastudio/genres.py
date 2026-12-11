@@ -1308,7 +1308,7 @@ def pulse_words(g, bpm):
     """', the dotted quarter at 60' for a style counted in dotted quarters
     (the tempo is quarter notes); '' for the others."""
     plen = meters.pulse_length(g["sig"])
-    return "" if plen == 1 else f", the {meters.pulse_name(g['sig'])} at {bpm / plen:g}"
+    return "" if plen == 1 else f", the {meters.pulse_name(g['sig'])} at {round(bpm / plen, 1):g}"
 
 
 def describe(g):

@@ -43,7 +43,7 @@ In Sona Studio itself, <kbd>F1</kbd> opens this guide and
   <li><a href="#loops">Finding loops</a></li>
   <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
   <li><a href="#listening">Playing and listening</a></li>
-  <li><a href="#arranging">Arranging: bars and sections</a></li>
+  <li><a href="#arranging">Arranging: bars and sections</a> (and <a href="#time-signatures">time signatures</a>)</li>
   <li><a href="#mixing">Mixing: volume, left and right, octave</a></li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
@@ -314,6 +314,10 @@ the one the track started with:</p>
   key. Parts you recorded keep their own notes when you change the key,
   but follow the tempo. Microphone recordings follow neither, so set
   tempo and key before you record.</li>
+  <li>The tempo always counts quarter notes. In six-eight and twelve-eight
+  <kbd>T</kbd> also says how fast the dotted quarter goes, for example
+  "the dotted quarter note at 60". For the time signature, see
+  <a href="#time-signatures">Time signatures</a>.</li>
 </ul>
 
 <!-- ================================================================ -->
@@ -393,6 +397,57 @@ the whole song, every track at once, at the bar the playhead is in.
   copying a whole chorus is one key and <kbd>Enter</kbd>.</li>
   <li>Section names and marked bars move along when bars are inserted or
   deleted. All of it is undone with <kbd>Control+Z</kbd>.</li>
+</ul>
+
+<h3 id="time-signatures">Time signatures: three-four, six-eight, seven-eight and more</h3>
+<p>A new song is in four-four time: four beats in each bar. You can put
+the whole song in another time, and change time at any bar, for example
+four-four for eight bars and then three-four.</p>
+<ul>
+  <li>The <strong>Time signature</strong> box, after Key
+  (<kbd>Tab</kbd> to it), sets the time of the whole song. It offers the
+  usual ones (4/4, 3/4, 2/4, 6/8, 12/8, 9/8, 2/2, 5/4, 7/8 and more), and
+  "Other..." for any other.</li>
+  <li><kbd>Control+Shift+T</kbd> sets the time from the bar of the
+  playhead on. Type it like 3/4, 6/8 or 7/8 (or in words, "six eight"),
+  then <kbd>Enter</kbd>. Sona Studio says, for example, "Now in
+  three-four time from bar 9. 3 beats a bar." It goes on until the next
+  change after it. Setting a bar to the time of the bar before it takes
+  the change away again. It is in the Song menu (<kbd>F10</kbd>) too, and
+  <kbd>Control+Z</kbd> undoes it.</li>
+  <li>The top number is how many beats a bar has, 1 to 16; the bottom is
+  the kind of note that is a beat: 2 a half note, 4 a quarter note, 8 an
+  eighth, 16 a sixteenth.</li>
+  <li>Six-eight, nine-eight and twelve-eight are counted the way musicians
+  count them: in dotted quarters, each three eighths. Six-eight has two
+  beats in a bar, twelve-eight four. Places are said that way too, for
+  example "bar 5 beat 2, second eighth" (with classical or jazz words,
+  "the and of beat 2"). Two-two (cut time) is counted in two half notes;
+  seven-eight and five-eight in eighths.</li>
+  <li>Everything counts the bars of the song's own time: the playhead
+  (<kbd>Left</kbd> and <kbd>Right</kbd> go a bar, <kbd>Control+Left</kbd>
+  and <kbd>Control+Right</kbd> a counted beat), <kbd>Control+G</kbd>,
+  the loop marks, pasting at a bar, inserting, deleting and copying bars,
+  sections, the count-in before recording (one bar of the time you
+  record in), the click, the notes list, "too loud at bar 9", and MIDI
+  files.</li>
+  <li><strong>The click</strong> (<kbd>C</kbd>) plays a higher click on
+  the first beat of each bar. In six-eight, nine-eight and twelve-eight it
+  plays every eighth note, the first of each dotted quarter louder, so
+  you hear "one two three, four five six".</li>
+  <li>Loops keep their place in time when you change the time signature;
+  only the bar numbers around them change. Sona Studio's own loops and
+  the recorded loops of the loop library are in four-four. Pasted into a
+  song in another time they are pasted all the same, and Sona Studio
+  says so plainly, for example "Basic beat is in four-four time and the
+  song is in three-four time here, so its bars are not the song's: it
+  ends inside bar 2. Pasted 3 times one after another, it ends on a bar
+  line." <kbd>Control+Shift+V</kbd> pastes a number of times.</li>
+  <li>Copying bars (<kbd>Control+B</kbd>) takes their time signatures
+  along: pasted into a waltz, two bars of four-four stay four-four, and
+  the waltz goes on after them.</li>
+  <li><kbd>T</kbd> says the time signature, with the others when the song
+  changes time, for example "three-four time here".</li>
 </ul>
 
 <h3 id="clips">Clips: going from one to the next, moving and splitting</h3>
@@ -906,8 +961,9 @@ because speech always comes a moment after the music.</p>
 <h3 id="record">Recording</h3>
 <ol>
   <li>In Song, go to the track and the bar where you want to start.</li>
-  <li>Press <kbd>R</kbd>. You hear four clicks, one bar, and then it
-  records, while the rest of the song plays along.</li>
+  <li>Press <kbd>R</kbd>. You hear one bar of clicks (four in four-four,
+  three in three-four), and then it records, while the rest of the song
+  plays along.</li>
   <li>Play on a MIDI keyboard, or on the computer's keys with Play notes
   on.</li>
   <li>Press <kbd>Space</kbd> or <kbd>R</kbd> to stop. Sona Studio says,
@@ -1065,9 +1121,12 @@ pass them to one another, and they can be found for many songs.</p>
   whole import back.</li>
   <li>An empty song takes the file's tempo and key. A song with music in
   it already asks whether to keep its own tempo or take the file's.</li>
-  <li>A file that changes tempo plays all at its first tempo. A file not
-  in four-four time gets bar numbers that differ from the file's. Sona
-  Studio says when either happens.</li>
+  <li>A file that changes tempo plays all at its first tempo, and Sona
+  Studio says so. An empty song also takes the file's time signatures,
+  with every change of time. A file in another time than the song you
+  import it into keeps the song's time, and Sona Studio says that the
+  file's bars are not the song's; <kbd>Control+Shift+T</kbd> changes the
+  song's time.</li>
   <li>What you imported are parts: <kbd>F2</kbd>, <kbd>Q</kbd>,
   <kbd>O</kbd>, the octave keys, copy and paste all work on them.</li>
 </ul>
@@ -1077,7 +1136,8 @@ pass them to one another, and they can be found for many songs.</p>
 Music, Sona Studio. It has a track for each track with notes, with the
 standard instrument nearest its sound. Tracks of recorded loops and
 microphone recordings hold sound, not notes, so they are left out, and
-so are muted tracks. Sona Studio says which.</p>
+so are muted tracks. Sona Studio says which. The song's time signatures
+go into the file, every change at its bar.</p>
 
 <!-- ================================================================ -->
 <h2 id="files">15. Saving, exporting and where files go</h2>
@@ -1316,9 +1376,13 @@ In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
 <h2 id="words">18. Words musicians use</h2>
 <ul>
   <li><strong>Beat</strong>: one count of the music, as you would tap
-  your foot. Sona Studio has four beats in a bar.</li>
-  <li><strong>Bar</strong>: a group of four beats. Songs are counted in
-  bars: bar 1, bar 2 and so on.</li>
+  your foot. A bar of four-four has four of them.</li>
+  <li><strong>Bar</strong>: a group of beats: four in four-four, three in
+  three-four. Songs are counted in bars: bar 1, bar 2 and so on.</li>
+  <li><strong>Time signature</strong>: how many beats a bar has, and what
+  kind of note a beat is: three-four is three quarter notes a bar,
+  six-eight six eighth notes counted in two. See
+  <a href="#time-signatures">Time signatures</a>.</li>
   <li><strong>Tempo</strong>: how fast the song goes, in beats a minute.
   120 is a common pop tempo.</li>
   <li><strong>Key</strong>: the set of notes a song is built on, such as
@@ -1519,11 +1583,15 @@ everyone ends together on the last chord. Press <kbd>Space</kbd> to hear
 it. Each part on a track is named for its section and pattern, for
 example "Verse: Root eighths". Change it as you like: paste other
 grooves, record your own, change sounds with <kbd>O</kbd>.</p>
-<p>A style in three (a waltz, a minuet, a six eight ballad) is written in
-its own bars of three beats. Sona Studio counts bars in fours, so four
-bars of the waltz are three of Sona Studio's bars, and its sections start
-where both meet: 16 bars of a waltz are 12 of Sona Studio's. The click
-(<kbd>C</kbd>) still clicks in fours.</p>
+<p>Each style is in its own time signature: a waltz, a jazz waltz and a
+minuet in three-four, the soul ballad in six-eight, the slow blues and
+the gospel ballad in twelve-eight, the others in four-four. The new song
+is in that time, so its bars, its sections and the click
+(<kbd>C</kbd>) are the style's own: 16 bars of a waltz are 16 bars. The
+tempo of a twelve-eight style counts quarter notes, as every tempo in
+Sona Studio does; Sona Studio also says how fast its dotted quarter goes.
+A groove copied on its own keeps its time: pasted into a song in another
+time, Sona Studio says so.</p>
 
 <h3 id="grooves">Grooves: one pattern at a time</h3>
 <ol>

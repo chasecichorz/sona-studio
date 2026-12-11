@@ -1,0 +1,130 @@
+diff -ru a/modules/tracktion_engine/model/edit/tracktion_Edit.h b/modules/tracktion_engine/model/edit/tracktion_Edit.h
+--- a/modules/tracktion_engine/model/edit/tracktion_Edit.h	2026-12-10 23:34:07.821932594 -0600
++++ b/modules/tracktion_engine/model/edit/tracktion_Edit.h	2026-12-10 23:34:23.319961952 -0600
+@@ -65,6 +65,27 @@
+ 
+     @see EditFileOperations, tracktion_EditUtilities.h
+ */
++//==============================================================================
++/** Sona Studio: where the click plays, when the program says so (time
++    signatures of its own: the Edit itself stays in four-four). Both
++    functions take and give beats of the Edit's tempo sequence, and give
++    the level of that click: 2 the first beat of a bar (the big click), 1
++    another beat, 0 a quieter one between beats. They are called on the
++    audio thread and must neither wait nor allocate.
++*/
++struct SonaClickPattern
++{
++    virtual ~SonaClickPattern() = default;
++    /** The click at or before this beat. */
++    virtual double clickAtOrBefore (double beat, int& level) const = 0;
++    /** The click after this one. */
++    virtual double clickAfter (double beat, int& level) const = 0;
++};
++
++/** When set, every ClickGenerator follows it instead of the beats of the
++    tempo sequence. */
++inline std::atomic<const SonaClickPattern*> sonaClickPattern { nullptr };
++
+ class Edit  : public Selectable,
+               private juce::Timer
+ {
+diff -ru a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp	2026-12-10 23:34:07.832032482 -0600
++++ b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp	2026-12-10 23:34:23.320132316 -0600
+@@ -110,11 +110,29 @@
+     {
+         TimePosition time;
+         bool isFirstBeatOfBar = false;
++        int level = 1;          // Sona Studio: 0 for a quieter click
++        double beat = 0;
+     };
+ 
++    // Sona Studio: the click after this one, by the program's own pattern.
++    inline BeatInfo nextSonaBeat (const tempo::Sequence& sequence, const SonaClickPattern& pattern, double beat)
++    {
++        int level = 1;
++        const double next = pattern.clickAfter (beat, level);
++        return { sequence.toTime (BeatPosition::fromBeats (next)), level == 2, level, next };
++    }
++
+     inline BeatInfo getBeatInfo (const tempo::Sequence& sequence, tempo::Sequence::Position& tempoPosition)
+     {
+         const auto beats = tempoPosition.getBeats().inBeats();
++
++        if (auto* pattern = sonaClickPattern.load (std::memory_order_acquire))
++        {
++            int level = 1;
++            const double at = pattern->clickAtOrBefore (beats, level);
++            return { sequence.toTime (BeatPosition::fromBeats (at)), level == 2, level, at };
++        }
++
+         int beat = static_cast<int> (std::floor (beats));
+         const auto beatTime = sequence.toTime (BeatPosition::fromBeats (beat));
+         const bool isFirstBeatOfBar = tempoPosition.getBarsBeats().getWholeBeats() == 0;
+@@ -153,8 +171,16 @@
+                                                        (t - editTime.getStart()).inSeconds(),
+                                                        {});
+ 
+-            tempoPosition.add (1_bd);
+-            beatInfo = getBeatInfo (sequence, tempoPosition);
++            if (auto* pattern = sonaClickPattern.load (std::memory_order_acquire))
++            {
++                beatInfo = nextSonaBeat (sequence, *pattern, beatInfo.beat);
++            }
++            else
++            {
++                tempoPosition.add (1_bd);
++                beatInfo = getBeatInfo (sequence, tempoPosition);
++            }
++
+             t = beatInfo.time;
+         }
+     }
+@@ -183,6 +209,7 @@
+                 const auto clickStartOffset = static_cast<int> (toSamples (clickStartTime, sampleRate));
+ 
+                 trigger (b);
++                levelGain = beatInfo.level == 0 ? 0.45f : 1.0f;
+                 isMutedAtTime (t);
+ 
+                 auto num = std::min (samplesRemaining(), int (destBuffer->getNumFrames()) - int (clickStartOffset));
+@@ -191,8 +218,16 @@
+                 render (dstView);
+             }
+ 
+-            tempoPosition.add (1_bd);
+-            beatInfo = getBeatInfo (sequence, tempoPosition);
++            if (auto* pattern = sonaClickPattern.load (std::memory_order_acquire))
++            {
++                beatInfo = nextSonaBeat (sequence, *pattern, beatInfo.beat);
++            }
++            else
++            {
++                tempoPosition.add (1_bd);
++                beatInfo = getBeatInfo (sequence, tempoPosition);
++            }
++
+             t = beatInfo.time;
+         }
+     }
+@@ -237,7 +272,7 @@
+     auto gain = edit.getClickTrackVolume();
+ 
+     copyRemappingChannels (view, toBufferView (*currentSample).getFrameRange ({ choc::buffer::FrameCount (samplePos), choc::buffer::FrameCount (samplePos) + todo }));
+-    applyGain (view, gain);
++    applyGain (view, gain * levelGain);
+ 
+     samplePos += static_cast<int> (todo);
+     if (samplePos >= currentSample->getNumSamples())
+diff -ru a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h
+--- a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h	2026-12-10 23:34:07.826940796 -0600
++++ b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h	2026-12-10 23:34:23.320060001 -0600
+@@ -58,6 +58,7 @@
+ 
+     juce::AudioBuffer<float>* currentSample = nullptr;
+     int samplePos = -1;
++    float levelGain = 1.0f;     // Sona Studio: a quieter click between beats
+ 
+     //==============================================================================
+     bool isMutedAtTime (TimePosition) const;

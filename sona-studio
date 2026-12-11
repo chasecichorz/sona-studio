@@ -6,7 +6,7 @@ tempo and key by themselves.
 
 Keys:
     Tab, Shift+Tab      move between Loop kinds, the search and filters,
-                        Loops, Song, Tempo, Key, Messages
+                        Loops, Song, Tempo, Key, Time signature, Messages
 
   In Loop kinds
     Up, Down            Sona Studio's own loops, then the loop library's
@@ -54,7 +54,8 @@ Keys:
   In Song (the tracks)
     Up, Down            the tracks; each says what it has at the playhead
     Left, Right         the playhead one bar back or on
-    Control+Left/Right  the playhead one beat back or on
+    Control+Left/Right  the playhead one beat back or on (the beat that is
+                        counted: a dotted quarter in six-eight)
     Home, End           the start of the song, the end of the song
     Delete              remove the loop at the playhead on this track
     Control+Delete      remove this track
@@ -62,9 +63,9 @@ Keys:
     N                   play notes: the computer's keys become a piano for
                         this track (N or Escape leaves)
     R                   record what you play on this track, from the bar of
-                        the playhead, after four clicks; Space or R stops
+                        the playhead, after a bar of clicks; Space or R stops
     Control+R           record from the microphone, from the bar of the
-                        playhead, after four clicks, while the song plays
+                        playhead, after a bar of clicks, while the song plays
                         along; Space or Control+R stops
     Q                   tidy the timing of the part at the playhead, to
                         sixteenth notes
@@ -104,6 +105,9 @@ Keys:
     Control+Shift+V     paste it a number of times, one after another
     Control+T           paste it on a new track, with its own sound
     Control+G           go to a bar
+    Control+Shift+T     the time signature from the playhead's bar on: type
+                        it like 3/4, 6/8 or 7/8. The Time signature box (after
+                        Key) sets the whole song's
     Control+I           insert empty bars at the playhead: from there on the
                         whole song moves later, to make room for a new part
     Control+D           delete bars at the playhead, on every track
@@ -124,7 +128,7 @@ Keys:
                         is, and its loudness as streaming services measure it
     Control+Shift+L     how loud the track you are on is, on its own
     W                   what is at the playhead, on every track
-    T                   tempo, key and where the playhead is
+    T                   tempo, key, time signature and where the playhead is
     K                   recorded loops follow the song's key, or keep their own
     C                   a click on each beat while the song plays, on or off
     Control+Shift+Up, Control+Shift+Down  the whole song louder, quieter
@@ -726,7 +730,7 @@ def run_gui():
             words += f", {song.meter_words(here)}"
             if meter.pulse_length(sig) != 1:
                 # The tempo counts quarter notes; say what the beat counted here is.
-                words += f", the {meter.pulse_name(sig)} at {song.tempo / meter.pulse_length(sig):g}"
+                words += f", the {meter.pulse_name(sig)} at {round(song.tempo / meter.pulse_length(sig), 1):g}"
             words += "."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
