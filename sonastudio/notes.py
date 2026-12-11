@@ -111,7 +111,7 @@ def played_words(pitches, flats=False, drum_track=False):
         return ", ".join(drum_name(p) or note_name(p, flats) for p in pitches[:4])
     if len(pitches) == 1:
         return note_name(pitches[0], flats)
-    chord = musical.jazz_chord(pitches, flats) if musical.jazz() else chord_name(pitches, flats)
+    chord = musical.chord(pitches, flats) if musical.symbols() else chord_name(pitches, flats)
     if chord:
         return chord
     return ", ".join(note_name(p, flats) for p in pitches[:5])
@@ -140,12 +140,8 @@ def length_words(beats):
         value = musical.note_value(beats)   # 'quarter note', 'triplet eighth note'
         if value:
             return value
-        was = musical.mode()
-        musical.set_mode(musical.PRODUCER)
-        try:
+        with musical.producer_for_now():
             said = length_words(beats)      # as it is always said, without its "a"
-        finally:
-            musical.set_mode(was)
         for article in ("a ", "an "):
             if said.startswith(article):
                 return said[len(article):]

@@ -376,8 +376,9 @@ def ask(win, gid):
         tempo.set_value(g["tempo"][1])
         key_combo.remove_all()
         state["keys"] = genres.key_choices(g)
-        for k in state["keys"]:
-            key_combo.append_text(musical.key(_key_name(*k)) if musical.jazz() else _key_name(*k))
+        with musical.using(musical.family_of_genre(g["id"])):     # automatic: the genre's own words
+            for k in state["keys"]:
+                key_combo.append_text(musical.key(_key_name(*k)) if musical.symbols() else _key_name(*k))
         key_combo.set_active(0)
         length_combo.remove_all()
         state["lengths"] = g["lengths"]

@@ -1557,10 +1557,16 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
     names = ", ".join(t["name"] for t in song.tracks)
     shape = ", ".join(name for _k, name, _n in sections)
     counted = f"{bars} bars"
-    words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}"
-             f"{pulse_words(g, song.tempo)}, {musical.key(loops.key_name(song.root, song.mode))}, "
-             f"{'' if g['sig'] == meters.DEFAULT else musical.time_signature(*g['sig']) + ', '}{counted}: {shape}. "
-             f"Space plays it.")
+    # The song's own words (words.py): its genre's. With automatic words
+    # it says itself in them, and says so once.
+    song.set_words(musical.family_of_genre(gid), "genre")
+    with musical.using(song.words):
+        words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}"
+                 f"{pulse_words(g, song.tempo)}, {musical.key(loops.key_name(song.root, song.mode))}, "
+                 f"{'' if g['sig'] == meters.DEFAULT else musical.time_signature(*g['sig']) + ', '}{counted}: {shape}. "
+                 f"Space plays it.")
+    if musical.automatic():
+        words += " " + musical.decided_words(song.words, "genre")
     return song, words
 
 

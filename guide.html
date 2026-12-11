@@ -56,7 +56,7 @@ In Sona Studio itself, <kbd>F1</kbd> opens this guide and
   <li><a href="#trouble">When something goes wrong</a></li>
   <li><a href="#keys">Every key, by where you are</a></li>
   <li><a href="#words">Words musicians use</a></li>
-  <li><a href="#musicians-words">Words: producer, classical or jazz</a></li>
+  <li><a href="#musicians-words">Words: automatic, producer, classical, jazz or band</a></li>
   <li><a href="#genres">Any style: a band and grooves from a genre</a></li>
 </ol>
 </nav>
@@ -421,7 +421,7 @@ four-four for eight bars and then three-four.</p>
   <li>Six-eight, nine-eight and twelve-eight are counted the way musicians
   count them: in dotted quarters, each three eighths. Six-eight has two
   beats in a bar, twelve-eight four. Places are said that way too, for
-  example "bar 5 beat 2, second eighth" (with classical or jazz words,
+  example "bar 5 beat 2, second eighth" (with classical, jazz or band words,
   "the and of beat 2"). Two-two (cut time) is counted in two half notes;
   seven-eight and five-eight in eighths.</li>
   <li>Everything counts the bars of the song's own time: the playhead
@@ -1259,7 +1259,7 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Control+Shift+Up</kbd>, <kbd>Control+Shift+Down</kbd>: the
   whole song louder or quieter</li>
   <li><kbd>F4</kbd>: say notes as they are played, on or off</li>
-  <li><kbd>F10</kbd>: the Song menu (its last line, Words, chooses <a href="#musicians-words">producer, classical or jazz words</a>)</li>
+  <li><kbd>F10</kbd>: the Song menu (its last line, Words, chooses <a href="#musicians-words">automatic, producer, classical, jazz or band words</a>)</li>
   <li><kbd>Control+L</kbd>: how loud the whole song is</li>
   <li><kbd>Control+Shift+L</kbd>: how loud the track you are on is,
   alone</li>
@@ -1438,22 +1438,73 @@ In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
 <p><a href="#contents">Back to the contents</a></p>
 
 <!-- ================================================================ -->
-<h2 id="musicians-words">19. Words: producer, classical or jazz</h2>
-<p>Sona Studio can speak three ways. Press F10 for the Song menu, choose
+<h2 id="musicians-words">19. Words: automatic, producer, classical, jazz or band</h2>
+<p>Sona Studio can speak four ways, and by itself it chooses the one
+that fits your song. Press F10 for the Song menu, choose
 <strong>Words</strong>, its last line, and then one of:</p>
 <ul>
+  <li><strong>Automatic, from the song</strong>: each song speaks the
+  words of its own style (see below). This is how Sona Studio speaks
+  unless you choose otherwise.</li>
   <li><strong>Producer words (bars, decibels, tracks)</strong>: a
-  recording studio's words. This is how Sona Studio speaks unless you
-  choose otherwise.</li>
+  recording studio's words, for every song.</li>
   <li><strong>Classical words (measures, forte, Allegro)</strong>: for
   those who learned music in a school band, an orchestra or lessons.</li>
   <li><strong>Jazz words (bars, choruses, D minor 7)</strong>: for those
   who learned music on the bandstand.</li>
+  <li><strong>Band words (bars, verse, chorus)</strong>: for those who
+  play in a pop, rock or country band.</li>
 </ul>
 <p>The line you chose is checked. Sona Studio says which words it uses
 now, the lists change at once, and the choice is kept for next time. It
-changes only what is said and shown, never your songs. If you turned on
-"Use musicians' words" in the first version, you have classical words.</p>
+changes only what is said and shown, never the music in your songs. A
+choice of producer, classical, jazz or band words is used for every
+song, whatever its style: it always wins over Automatic. If you chose
+words before Automatic came (December 10, 2026), your choice is kept as
+it was; if you turned on "Use musicians' words" in the first version, you
+have classical words.</p>
+<h3 id="automatic-words">Automatic: the words follow the song</h3>
+<p>With Automatic, every song has words of its own:</p>
+<ul>
+  <li>A <strong>new song from a genre</strong> (Control+Shift+N) speaks
+  its genre's words from the start, and says so once: "Jazz words, from
+  the genre."</li>
+  <li>Any other song decides from the <strong>first loops and grooves you
+  add</strong>. A loop of the library has its style, and a groove its
+  genre. One loop of one style decides at once; with a loop of two
+  styles, the next one decides when most of them agree; the third always
+  decides, by the style most of them had (the tempo breaks a tie). Sona
+  Studio says it once: "Producer words, from your loops." Its own loops,
+  recordings and notes you play tell nothing, so they do not count.</li>
+  <li>Once decided, the words <strong>stay</strong>, even when later loops
+  come from another style, and even when you undo. They are kept in the
+  song file, so the song speaks the same way next time. A song from
+  before has none kept: its own loops tell them when it is opened, if they
+  can.</li>
+  <li>Until a song has decided, it speaks producer words.</li>
+</ul>
+<p>Which words each style gets:</p>
+<ul>
+  <li><strong>Producer words</strong>: electronic music and hip hop. The
+  genres Hip hop, trap, house, techno, drum and bass and ambient; the loop
+  styles Electronic, House and techno, Bass music, Dance and Hip hop. A
+  style Sona Studio does not know gets producer words too.</li>
+  <li><strong>Classical words</strong>: Orchestral and film, string
+  quartet, minuet; the loop style Cinematic.</li>
+  <li><strong>Jazz words</strong>: jazz, jazz waltz, swing and big band,
+  blues and slow blues, funk, soul and R and B, gospel.</li>
+  <li><strong>Band words</strong>: pop, rock, metal, country and country
+  waltz, bluegrass, folk, salsa, bossa nova, cumbia, reggaeton, reggae;
+  the loop styles Live sounds and World.</li>
+</ul>
+<p>To change a song's words, press F10, Words, and the line
+<strong>This song's words</strong>, which says what the song has and where
+it came from, for example "This song's words: Jazz, from its genre". Its
+lines are Producer words, Classical words, Jazz words, Band words, and
+<strong>Decide again, from its loops</strong>. What you choose there is
+kept in the song. With a fixed choice for every song, the song's words
+are kept for later, and Sona Studio tells you that your fixed choice is
+used.</p>
 <h3>Classical words</h3>
 <p>With classical words:</p>
 <ul>
@@ -1530,6 +1581,38 @@ changes only what is said and shown, never your songs. If you turned on
   <strong>the whole form</strong>, and each time it starts again Sona
   Studio says the <strong>chorus</strong>: "Chorus 2."</li>
 </ul>
+<h3>Band words</h3>
+<p>With band words:</p>
+<ul>
+  <li>A bar stays a <strong>bar</strong>: "Bar 9, beat 3", "bars 9 to
+  16".</li>
+  <li>A track is a <strong>part</strong>, named by its instrument: "the
+  part Drums", "Rhythm guitar". Notes you recorded or wrote are a
+  <strong>take</strong>: "Take 2".</li>
+  <li>Tempo gets a plain word: "120 beats a minute, upbeat". The words:
+  slow below 80, mid-tempo 80 to 109, upbeat 110 to 139, fast 140 and
+  faster.</li>
+  <li>The key is said "in G" or "in E minor".</li>
+  <li>Volume is in plain <strong>levels</strong>: barely there, very
+  quiet, quiet, soft, medium, loud, very loud, full blast. A part as it
+  comes is medium. Four presses of Control+Up or Control+Down go from one
+  level to the next, and each says the way and the level: "Bass: turned
+  up, now loud." In between: "a little over medium".</li>
+  <li>A muted part is <strong>sitting out</strong>; M again and it
+  <strong>comes back in</strong>.</li>
+  <li>When the song is too loud: "The mix is too loud at bar 9 and will
+  distort. Turn it down about 3 steps."</li>
+  <li>In the Notes list (F2), a note reads "C sharp 4, quarter note, bar
+  3, the and of beat 2, loud".</li>
+  <li><strong>Chords</strong> are named the way a band reads a chart: "G",
+  "E minor", "D 7", "C add 9", "C major 7", "B minor 7 flat 5", and "G
+  over B" when the lowest note is not the root. In the Notes list each
+  note that starts with others ends with the chord, and Grooves name
+  their chords the same way.</li>
+  <li>Tidy timing (Q) is <strong>tighten up the timing</strong>.</li>
+  <li>Naming a section (Control+H) suggests a band's: Intro, Verse,
+  Pre-chorus, Chorus, Bridge, Solo, Breakdown or Outro.</li>
+</ul>
 <h3>What stays as it is</h3>
 <p>Some things keep their studio words in every mode, because they have
 no band equivalent: loops, the playhead (the place you are at), pan (left and
@@ -1554,6 +1637,12 @@ Buskman's Holiday percussion (congas, claves, cowbell, cajon, shakers)
 for Latin music and folk. Electronic styles use Sona Studio's own
 synthesizers and drum kit. Bluegrass and the classical styles have no
 drums, as they have none; the orchestra has timpani.</p>
+
+<p>A new song from a genre speaks that genre's words when Words is on
+Automatic (the usual): a jazz song jazz words, a country song band words
+(see <a href="#automatic-words">Automatic: the words follow the
+song</a>). A groove pasted into a song that has not decided yet tells its
+genre too.</p>
 
 <p>Everything is written as notes, new each time, in the song's key and
 at its tempo: nothing is a recording and nothing is anyone's song. The

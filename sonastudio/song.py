@@ -110,6 +110,13 @@ class Song:
         self.volume_run = None      # (whose, from): volume steps that undo as one
         self.effects = []           # the effects of the whole song (sounds.py)
         self.sections = []          # names for parts of the song: [{"beat", "name"}] (bars.py)
+        # The song's own words (words.py, automatic): "producer", "classical",
+        # "jazz" or "band", and where they came from ("genre", "loops",
+        # "song" for an old song's loops, "chosen"); None until decided.
+        # Not undone: once decided they stay.
+        self.words = None
+        self.words_from = None
+        self.word_votes = []        # what the first additions told, until it is decided
         self.moved = None           # how places moved with the last change of bars (bars.py)
         self.meter = meter.Meter()  # the time signatures: four-four until changed (meter.py)
         self.next_effect = 1
@@ -265,6 +272,7 @@ class Song:
         with new_track it always goes on a new track with its own sound.
         Returns (index of the track it went on, words to say)."""
         times = max(1, min(64, int(times)))
+        vote = musical.loop_vote(loop)          # before the copy: a groove's genre is in "_genre"
         loop = song_copy(loop)
         if is_audio(loop) and not loop.get("stretch", True):
             # Played as it is: it takes the beats its seconds fill now.
@@ -314,6 +322,8 @@ class Song:
             item = {"start": beat + n * length, "loop": copy.deepcopy(loop)}
             track["items"].append(item)
         track["items"].sort(key=lambda i: i["start"])
+        news = self.vote_words(vote)
+        why = (why + " " + news).strip() if news else why
         # Where it went comes first, always in the same words; then why,
         # when it is not the track the person was on: "Pasted Basic beat
         # on Drum kit, a new track, bars 5 to 8. A drum loop can't go on
@@ -350,6 +360,45 @@ class Song:
             if self.meter.on_bar_line(beat + length * times * more):
                 return words + f" Pasted {times * more} times one after another, it ends on a bar line."
         return words
+
+    # ----- the song's own words (words.py, automatic) -----
+    def vote_words(self, vote):
+        """Something added to the song told its style (words.loop_vote):
+        counted until the song's words are decided, then never again.
+        Returns what to say when this decided them ('Jazz words, from
+        your loops.', only with automatic), else ''."""
+        if self.words or not vote:
+            return ""
+        self.word_votes.append(vote)
+        found = musical.decide(self.word_votes, self.tempo)
+        if not found:
+            return ""
+        self.words, self.words_from = found, "loops"
+        self.word_votes = []
+        return musical.decided_words(found, "loops") if musical.automatic() else ""
+
+    def guess_words(self):
+        """The words of a song that has none (an old song, or "decide
+        again"): from its loops, the earliest first, as if they had been
+        added in that order. Returns the words, or None."""
+        items = sorted(((i["start"], n, i["loop"]) for n, t in enumerate(self.tracks) for i in t["items"]),
+                       key=lambda x: (x[0], x[1]))
+        votes = []
+        for _start, _n, loop in items:
+            vote = musical.loop_vote(loop)
+            if not vote:
+                continue
+            votes.append(vote)
+            found = musical.decide(votes, self.tempo)
+            if found:
+                return found
+        return None
+
+    def set_words(self, family, source):
+        """The song's words, given (source "genre", "chosen") or None."""
+        self.words = family if family in musical.MODES else None
+        self.words_from = source if self.words else None
+        self.word_votes = []
 
     @staticmethod
     def takes(track, loop):
@@ -637,6 +686,8 @@ class Song:
             data["sections"] = bars.write_sections(self.sections, self.meter)      # names for parts of the song (bars.py)
         if not self.meter.plain():
             data["meter"] = self.meter.to_json()      # time signatures (meter.py); none: four-four
+        if self.words:
+            data["words"] = {"family": self.words, "from": self.words_from or "loops"}     # words.py
         return data
 
     def save(self, path):
@@ -707,5 +758,13 @@ class Song:
                 track["items"].sort(key=lambda i: i["start"])
         except (KeyError, TypeError, ValueError) as e:
             raise ValueError("Part of the song is damaged, so it was not opened.") from e
+        # Its own words (words.py, automatic); an older song has none, and
+        # its loops tell them if they can.
+        kept = data.get("words")
+        if isinstance(kept, dict) and kept.get("family") in musical.MODES:
+            source = kept.get("from") if kept.get("from") in ("genre", "loops", "song", "chosen") else "loops"
+            song.set_words(kept["family"], source)
+        else:
+            song.set_words(song.guess_words(), "song")
         song.path = path
         return song
