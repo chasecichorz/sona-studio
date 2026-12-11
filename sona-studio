@@ -74,8 +74,13 @@ Keys:
     Control+R           record from the microphone, from the bar of the
                         playhead, after a bar of clicks, while the song plays
                         along; Space, Control+R or Escape stops
-    Q                   tidy the timing of the part at the playhead, to
-                        sixteenth notes
+    Q                   quantize the part at the playhead: at first to
+                        sixteenth notes; Shift+Q chooses the grid
+                        (quarters to thirty-seconds, triplets), the
+                        strength and the swing, kept with the song
+    U, Shift+U          humanize the part at the playhead: its timing and
+                        velocities a little loose; Shift+U chooses how much
+    J, Shift+J          the next marker, the one before
     F2                  the notes of the part or loop at the playhead, as a
                         list to read, hear and change
     Control+C           copy the loop or part at the playhead on this track
@@ -124,6 +129,16 @@ Keys:
                         Chorus. It is said when the playhead comes into it
     Control+Shift+H     the sections of the song, as a list: Enter goes to
                         one, F2 renames it, Delete takes its name away
+    Shift+T             a tempo change at the playhead: the tempo (decimals
+                        too, 20 to 400), at once or gradually over some
+                        bars; on a change, change it or take it away
+    Control+Shift+P     the tempo changes, as a list: Enter changes one,
+                        Delete takes it away
+    Control+J           a marker at the playhead (while playing: where the
+                        song is), called Marker 1, Marker 2...
+    Control+Shift+J     the markers, as a list: Enter goes to one, F2
+                        renames it, Delete takes it away
+    Control+1 to 9      go to marker 1 to 9
     F10                 the Song menu: bars and sections, how loud, export
                         the marked bars or each track, templates, and
                         Words: automatic (each song in the words of its
@@ -140,7 +155,8 @@ Keys:
                         is, and its loudness as streaming services measure it
     Control+Shift+L     how loud the track you are on is, on its own
     W                   what is at the playhead, on every track
-    T                   tempo, key, time signature and where the playhead is
+    T                   the tempo here (and the next change), key, time
+                        signature and where the playhead is
     K                   recorded loops follow the song's key, or keep their own
     C                   a click on each beat while the song plays, on or off
     Control+Shift+Up, Control+Shift+Down  the whole song louder, quieter
@@ -152,7 +168,8 @@ Keys:
     Control+Shift+M     MIDI controls: the buttons of a MIDI controller for
                         play and stop, record, the click and go to the
                         start, and the knobs set in this song
-    Minus, Plus         tempo 5 slower or faster
+    Minus, Plus         the tempo 5 slower or faster: the song's, or the
+                        tempo change the playhead is after
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
     Control+O, Control+N  open a song (or a MIDI file, as a new song), start
@@ -265,6 +282,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         break
 
 from sonastudio import a11y, clips, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
+from sonastudio import tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
@@ -361,6 +379,7 @@ def run_gui():
     from sonastudio import ui_instruments  # Instruments in Loop kinds
     from sonastudio import ui_grooves      # Grooves in Loop kinds, New song from a genre
     from sonastudio import ui_edit         # clips, how loud, exporting tracks, templates
+    from sonastudio import ui_time         # tempo changes, markers, quantize and humanize
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -494,7 +513,7 @@ def run_gui():
 
             controls = Gtk.Box(spacing=6)
             self.tempo_label = tlabel = Gtk.Label(label="T_empo, beats a minute:", use_underline=True)
-            self.tempo_spin = Gtk.SpinButton.new_with_range(40, 240, 1)
+            self.tempo_spin = ui_time.make_tempo_spin()      # 20 to 400, 92.5 too (tempo.py)
             self.tempo_spin.set_value(self.song.tempo)
             self.tempo_spin.get_accessible().set_name("Tempo, beats a minute")
             self.tempo_spin.connect("value-changed", self.on_tempo_spin)
@@ -536,6 +555,7 @@ def run_gui():
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
+            self.time = ui_time.TimeUI(self)            # tempo changes, markers, quantize, humanize
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.connect("key-press-event", self.on_window_key)
@@ -788,13 +808,15 @@ def run_gui():
                 words += f"Playhead at {place_words(self.playhead, False)}. "
             if not self.midi.recording:
                 words += self.arrange.where_words(self.play_beat if self.playing else self.playhead)   # the section
-            words += f"{musical.tempo(song.tempo)}, {musical.key(song.key_words())}"
             here = self.play_beat if self.playing else self.playhead
+            # The tempo here, and the next change (tempo.py).
+            key = musical.key(song.key_words())
+            words += f"{tempo.here_words(song, here)}. {key[0].upper()}{key[1:]}"
             sig = song.meter.sig_at(here)
             words += f", {song.meter_words(here)}"
             if meter.pulse_length(sig) != 1:
                 # The tempo counts quarter notes; say what the beat counted here is.
-                words += f", the {meter.pulse_name(sig)} at {round(song.tempo / meter.pulse_length(sig), 1):g}"
+                words += f", the {meter.pulse_name(sig)} at {round(song.bpm_at(here) / meter.pulse_length(sig), 1):g}"
             words += "."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
@@ -847,7 +869,8 @@ def run_gui():
             if self.engine is None or not self.engine_ok:
                 return
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
-            self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
+            self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
+                             master_db=self.song.master_db(),
                              effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
@@ -1357,6 +1380,7 @@ def run_gui():
             if words is None:
                 words = place_words(beat)
                 words += self.arrange.entering(came_from, beat)     # ", Chorus": it came into a section
+                words += self.time.entering(beat)                   # ", marker Hit": a marker is here
                 track = self.current_track()
                 item = self.song.item_at(track, beat) if track else None
                 if item:
@@ -1629,6 +1653,7 @@ def run_gui():
             self.playing = True
             self.play_beat = start
             self.arrange.play_started(start)
+            self.time.play_started(start)
             if not self.poll_timer:
                 self.poll_timer = GLib.timeout_add(250, self.poll)
 
@@ -1684,6 +1709,7 @@ def run_gui():
             self.update_status()
             self.check_loudness(msg.get("peak_db"))
             self.arrange.playing(self.play_beat)        # a section is said as it begins
+            self.time.playing(self.play_beat)           # and a marker as it is passed
             if not self.loop_on and self.play_beat >= self.song.end() + BEATS_PER_BAR / 2:
                 self.say_too_loud()
                 self.stop()
@@ -1855,7 +1881,11 @@ def run_gui():
             self.follow_song_words()        # automatic: the song's own words, before it is said
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
-                         f"{bars.end_bar(song)} bars, {musical.tempo(song.tempo)}, "
+                         f"{bars.end_bar(song)} bars, {musical.tempo(song.tempo)}"
+                         + (f" with {len(song.tempos.changes)} tempo change{'s' if len(song.tempos.changes) != 1 else ''}"
+                            if song.tempos.changes else "")
+                         + (f", {len(song.markers)} marker{'s' if len(song.markers) != 1 else ''}" if song.markers else "")
+                         + ", "
                          f"{musical.key(song.key_words())}, {song.meter_words()}."
                          + (f" {musical.FAMILY_NAMES[musical.mode()]} words, for this song."
                             if musical.mode() != was else ""))
@@ -1932,16 +1962,9 @@ def run_gui():
 
         # ----- tempo and key -----
         def on_tempo_spin(self, spin):
-            self.song.set_tempo(spin.get_value_as_int())
+            self.song.set_tempo(spin.get_value())
             self.update_status()
             self.sync()
-
-        def step_tempo(self, step):
-            bpm = self.song.set_tempo(self.song.tempo + step)
-            self.refresh_controls()
-            self.update_status()
-            self.sync()
-            self.say(f"{musical.tempo(bpm)}.")
 
         def name_key_button(self):
             """The Key box is a button inside; it gets the name and the key,
@@ -2102,6 +2125,9 @@ def run_gui():
             # Bars, sections, paste on a new track, the Song menu: ui_arrange.py.
             if self.arrange.window_key(key, lower, ctrl, shift, alt, typing):
                 return True
+            # Tempo changes, markers, quantize and humanize: ui_time.py.
+            if self.time.window_key(key, lower, ctrl, shift, alt, typing):
+                return True
             # Stop here, how loud (ui_edit.py).
             if self.edit.window_key(key, lower, ctrl, shift, alt, typing):
                 return True
@@ -2181,10 +2207,10 @@ def run_gui():
                     self.say(loops.describe(item["loop"]))
                 return True
             if key in ("minus", "KP_Subtract"):
-                self.step_tempo(-5)
+                self.time.step(-5)
                 return True
             if key in ("plus", "equal", "KP_Add"):
-                self.step_tempo(5)
+                self.time.step(5)
                 return True
             return False
 

@@ -286,17 +286,21 @@ def seconds_words(seconds):
     return " ".join(words)
 
 
-def beats_for(seconds, tempo):
-    """The whole beats a sound of so many seconds covers."""
-    beats = float(seconds) * tempo / 60.0
+def beats_for(seconds, tempo, at=0.0):
+    """The whole beats a sound of so many seconds covers, from beat "at"
+    (tempo: the song's tempos, tempo.py, or one tempo)."""
+    from . import tempo as tempos
+    beats = tempos.beats_for(tempo, at, seconds)
     return max(1, int(beats) + (1 if beats - int(beats) > 0.02 else 0))
 
 
-def take_loop(number, rel_file, take, tempo, now=None):
+def take_loop(number, rel_file, take, tempo, now=None, at=0.0):
     """The item for the song, from what the engine said of the take:
-    {"seconds", "lead"}."""
+    {"seconds", "lead"}. at: the beat it was recorded from."""
+    from . import tempo as tempos
     seconds = float(take.get("seconds") or 0)
-    beats = beats_for(seconds, tempo)
+    beats = beats_for(seconds, tempo, at)
+    tempo = tempos.tidy(tempos.bpm_at(tempo, at))
     return {"kind": "audio", "source": SOURCE, "id": "rec:" + rel_file, "name": f"Take {number}", "file": rel_file,
             "sound": SOUND, "category": "Recordings", "seconds": round(seconds, 3),
             "lead": round(float(take.get("lead") or 0), 4), "beats": beats, "bars": beats / 4,
@@ -370,14 +374,17 @@ def engine_clip(clip, loop, tempo):
     is now."""
     if not is_recording(loop) or "audio" not in clip:
         return clip
+    from . import tempo as tempos
+    tmap = tempos.as_map(tempo)
     lead = max(0.0, float(loop.get("lead") or 0.0))
-    lead_beats = lead * tempo / 60.0
     start = float(clip["start"])
-    length = max(float(clip["length"]), float(loop.get("seconds") or 0) * tempo / 60.0)
-    if start >= lead_beats:
-        clip["start"], clip["length"] = start - lead_beats, length + lead_beats
+    at = tmap.seconds_at(start)          # where its bar is heard, in seconds
+    length = max(float(clip["length"]), tmap.beats_after(start, float(loop.get("seconds") or 0)))
+    if at >= lead:
+        begin = tmap.beat_at(at - lead)
+        clip["start"], clip["length"] = begin, length + (start - begin)
     else:
-        clip["audio"]["offset"] = (lead_beats - start) * 60.0 / tempo
+        clip["audio"]["offset"] = lead - at
         clip["start"], clip["length"] = 0.0, length + start
     return clip
 

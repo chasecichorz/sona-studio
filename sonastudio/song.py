@@ -13,7 +13,8 @@ import copy
 import json
 import os
 
-from . import bars, clips, controls, guard, kits, library, loops, meter, octave, pan, recordings, samples, sounds
+from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
+from . import grid, tempo as tempos
 from . import words as musical
 
 BEATS_PER_BAR = 4       # in a loop of Sona Studio's own, and in four-four
@@ -102,7 +103,9 @@ def bars_words(start, end, m=None):
 class Song:
     def __init__(self, name="New song"):
         self.name = name
-        self.tempo = 110
+        self.tempos = tempos.TempoMap(110)     # the first tempo and its changes (tempo.py)
+        self.markers = []           # named places, at any beat: [{"beat", "name"}] (markers.py)
+        self.grid = None            # quantize and humanize as chosen for this song (grid.py); None: as Q always did
         self.root = 0
         self.mode = "major"
         self.follow_key = True      # recorded loops are moved to the song's key
@@ -126,6 +129,19 @@ class Song:
         self.redo_stack = []
         self.changed = False
         self.path = None
+
+    # ----- the tempo -----
+    @property
+    def tempo(self):
+        """The song's first tempo (the Tempo box); tempo.py has the changes."""
+        return self.tempos.first
+
+    @tempo.setter
+    def tempo(self, bpm):
+        self.tempos.set(self.tempos.changes, first=bpm)
+
+    def bpm_at(self, beat):
+        return self.tempos.bpm_at(beat)
 
     # ----- what there is -----
     @staticmethod
@@ -190,13 +206,16 @@ class Song:
 
     # ----- changes that can be undone -----
     def _snapshot(self):
-        return {"tempo": self.tempo, "root": self.root, "mode": self.mode, "volume": self.volume,
+        return {"tempo": self.tempo, "tempo_changes": self.tempos.to_json(),
+                "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
 
     def _restore(self, snap):
-        self.tempo, self.root, self.mode = snap["tempo"], snap["root"], snap["mode"]
+        self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
+        self.markers = copy.deepcopy(snap.get("markers", []))
+        self.root, self.mode = snap["root"], snap["mode"]
         self.volume = snap.get("volume", 0)
         self.effects = copy.deepcopy(snap.get("effects", []))
         self.next_effect = max(self.next_effect, snap.get("next_effect", 1))
@@ -276,7 +295,7 @@ class Song:
         loop = song_copy(loop)
         if is_audio(loop) and not loop.get("stretch", True):
             # Played as it is: it takes the beats its seconds fill now.
-            loop["beats"] = library.beats_at(loop, self.tempo)
+            loop["beats"] = library.beats_at(loop, self.tempos, beat)
         length = loop_beats(loop)
         total = length * times
         if beat + total > self.limit() + 1e-6:
@@ -443,9 +462,13 @@ class Song:
         return f"Deleted the track {track['name']}."
 
     def set_tempo(self, bpm):
-        bpm = max(40, min(240, int(bpm)))
+        """The first tempo, from bar 1 (the Tempo box): 20 to 400, to a
+        hundredth."""
+        bpm = tempos.tidy(bpm)
+        if bpm is None:
+            return self.tempo
         if bpm != self.tempo:
-            self.change(f"tempo {self.tempo} to {bpm}")
+            self.change(f"tempo {tempos.number(self.tempo)} to {tempos.number(bpm)}")
             self.tempo = bpm
         return bpm
 
@@ -620,11 +643,11 @@ class Song:
             if path is None:
                 return None
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
-            recordings.engine_clip(clip, lp, self.tempo)     # a microphone recording begins a moment before its bar
+            recordings.engine_clip(clip, lp, self.tempos)     # a microphone recording begins a moment before its bar
         else:
             clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
-        clip = bars.engine_clip(clip, item, self.tempo)     # a piece of a recorded loop that was cut (bars.py)
-        return clips.engine_clip(clip, item, self.tempo)    # its own volume and fades (clips.py)
+        clip = bars.engine_clip(clip, item, self.tempos)     # a piece of a recorded loop that was cut (bars.py)
+        return clips.engine_clip(clip, item, self.tempos)    # its own volume and fades (clips.py)
 
     def engine_tracks(self, drums_dir, surge_patches, resolve=None):
         """resolve(loop) gives the full path of a recorded loop's sound."""
@@ -636,7 +659,11 @@ class Song:
                 # Its own sound, or the instrument it was given (sounds.py).
                 sound = sounds.engine_sound(track.get("instrument"), track["sound"], drums_dir, surge_patches)
                 gain = sounds.gain_of(track.get("instrument"), track["sound"])
-            clips = [self.engine_clip(i, resolve, track) for i in track["items"]]
+            clips = []
+            for i in track["items"]:
+                # A recorded loop that follows the tempo is cut where the
+                # tempo changes, each piece stretched to its own (tempo.py).
+                clips += tempos.split_clip(self.engine_clip(i, resolve, track), self.tempos)
             out.append({
                 "id": track["id"],
                 "sound": sound,
@@ -651,6 +678,10 @@ class Song:
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
         return out
+
+    def engine_tempos(self):
+        """The tempo's steps, for the engine (tempo.py)."""
+        return self.tempos.engine()
 
     def engine_effects(self):
         """The effects of the whole song, for the engine."""
@@ -688,6 +719,12 @@ class Song:
             data["meter"] = self.meter.to_json()      # time signatures (meter.py); none: four-four
         if self.words:
             data["words"] = {"family": self.words, "from": self.words_from or "loops"}     # words.py
+        if self.tempos.changes:
+            data["tempo_changes"] = self.tempos.to_json()      # tempo.py: changes after the first tempo
+        if self.markers:
+            data["markers"] = markers.write(self.markers)       # markers.py
+        if self.grid:
+            data["grid"] = dict(self.grid)                      # grid.py: quantize and humanize
         return data
 
     def save(self, path):
@@ -713,7 +750,9 @@ class Song:
             raise ValueError("It is not a Sona Studio song.")
         song = cls(str(data.get("name") or os.path.splitext(os.path.basename(path))[0]))
         try:
-            song.tempo = max(40, min(240, int(data.get("tempo", 110))))
+            song.tempos.set(tempos.read(data.get("tempo_changes")), first=tempos.tidy(data.get("tempo", 110)) or 110)
+            song.markers = markers.read(data.get("markers"))
+            song.grid = grid.read(data.get("grid"))
             key = data.get("key") or {}
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"

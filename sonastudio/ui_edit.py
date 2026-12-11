@@ -199,7 +199,7 @@ class EditUI:
             if track is not None:
                 win.sync()          # every track as it was
             if msg.get("ok"):
-                win.say(levels.words(what, msg, 0.0, win.song.tempo))
+                win.say(levels.words(what, msg, 0.0, win.song.tempos))
             else:
                 win.say(f"{what} could not be measured. {msg.get('error', '')}")
 
@@ -217,7 +217,7 @@ class EditUI:
         tracks = win.song.engine_tracks(win.drums, win.patches, win.resolve)
         for i, t in enumerate(tracks):
             t["audible"] = i == index
-        win.engine.send("song", then, bpm=win.song.tempo, master_db=win.song.master_db(),
+        win.engine.send("song", then, bpm=win.song.tempo, tempos=win.song.engine_tempos(), master_db=win.song.master_db(),
                         effects=win.song.engine_effects(), tracks=tracks)
 
     # ----- exports -----

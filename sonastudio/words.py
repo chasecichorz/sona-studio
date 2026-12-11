@@ -646,14 +646,85 @@ def band_tempo(bpm):
 def tempo(bpm):
     """'120 beats a minute'; with classical words '120 beats per minute,
     Allegro'; with jazz words '120 beats a minute, medium tempo'; with
-    band words '120 beats a minute, upbeat'."""
+    band words '120 beats a minute, upbeat'. A tempo that is not a whole
+    number is said with its decimals: '92.5 beats a minute'."""
+    n, bpm = _number(bpm), _value(bpm)
     if _mode == CLASSICAL:
-        return f"{bpm} beats per minute, {tempo_marking(bpm)}"
+        return f"{n} beats per minute, {tempo_marking(bpm)}"
     if _mode == JAZZ:
-        return f"{bpm} beats a minute, {jazz_tempo(bpm)}"
+        return f"{n} beats a minute, {jazz_tempo(bpm)}"
     if _mode == BAND:
-        return f"{bpm} beats a minute, {band_tempo(bpm)}"
-    return f"{bpm} beats a minute"
+        return f"{n} beats a minute, {band_tempo(bpm)}"
+    return f"{n} beats a minute"
+
+
+def _number(bpm):
+    """A tempo as a word: 110, 92.5 (tempo.py)."""
+    from . import tempo as tempos
+    said = tempos.number(bpm)
+    return said if said else bpm
+
+
+def _value(bpm):
+    try:
+        return float(bpm)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def tempo_change(before, bpm, over=None, first=None):
+    """How a change of tempo is said (tempo.py), without its place:
+    before: the tempo just before it; bpm: the one it goes to; over: how
+    long a gradual change takes, in words ("4 bars", "6 beats"), None
+    for one at once; first: the song's first tempo.
+
+    producer   'speeding up to 128 beats a minute over 2 bars',
+               'down to 90 beats a minute'
+    classical  'ritardando to 80 beats per minute over 4 measures,
+               Andante', 'accelerando ...', 'a tempo, 110 beats per
+               minute, Moderato' (back to the song's tempo after another),
+               'più mosso' (faster at once), 'meno mosso' (slower)
+    jazz       'slowing down to 80 over 4 bars, ballad tempo', 'double
+               time, 240 beats a minute', 'half time, ...', 'up to 140
+               beats a minute, medium tempo'
+    band       'slowing down to 80 over 4 bars, mid-tempo', 'up to 140
+               beats a minute, fast'
+    """
+    before, value = _value(before), _value(bpm)
+    n = _number(bpm)
+    if abs(value - before) < 0.005:
+        return f"staying at {tempo(bpm)}"
+    faster = value > before
+    if _mode == CLASSICAL:
+        mark = tempo_marking(value)
+        if over:
+            return f"{'accelerando' if faster else 'ritardando'} to {n} beats per minute over {over}, {mark}"
+        if first is not None and abs(value - _value(first)) < 0.005:
+            return f"a tempo, {n} beats per minute, {mark}"
+        return f"{'più mosso' if faster else 'meno mosso'}, {n} beats per minute, {mark}"
+    if _mode in (JAZZ, BAND):
+        word = jazz_tempo(value) if _mode == JAZZ else band_tempo(value)
+        if over:
+            return f"{'speeding up' if faster else 'slowing down'} to {n} over {over}, {word}"
+        if _mode == JAZZ and abs(value - 2 * before) < 0.01:
+            return f"double time, {n} beats a minute"
+        if _mode == JAZZ and abs(2 * value - before) < 0.01:
+            return f"half time, {n} beats a minute"
+        return f"{'up' if faster else 'down'} to {n} beats a minute, {word}"
+    if over:
+        return f"{'speeding up' if faster else 'slowing down'} to {n} beats a minute over {over}"
+    return f"{'up' if faster else 'down'} to {n} beats a minute"
+
+
+def tempo_in_ramp(now, bpm, by_place):
+    """The tempo in the middle of a gradual change: 'slowing down, now
+    104.5 beats a minute, to 80 by bar 19'; classical 'ritardando, now
+    104.5 beats per minute, to 80 by measure 19'."""
+    faster = _value(bpm) > _value(now)
+    n, to = _number(now), _number(bpm)
+    if _mode == CLASSICAL:
+        return f"{'accelerando' if faster else 'ritardando'}, now {n} beats per minute, to {to} by {by_place}"
+    return f"{'speeding up' if faster else 'slowing down'}, now {n} beats a minute, to {to} by {by_place}"
 
 
 def key(name):

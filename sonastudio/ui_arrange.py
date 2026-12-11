@@ -436,6 +436,8 @@ class ArrangeUI:
         here = win.song.meter.bar_of(win.playhead)
         item(f"Time signature from bar {here}, now {meter.name(win.song.meter.sig_at_bar(here))}... "
              f"(Control+Shift+T)", self.time_signature)
+        menu.append(Gtk.SeparatorMenuItem())
+        win.time.fill_song_menu(menu)      # tempo changes and markers (ui_time.py)
         win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
 
     # ----- time signatures -----

@@ -901,14 +901,16 @@ def my_loops(folder, cache_path=None, ffmpeg="ffmpeg"):
     return found
 
 
-def beats_at(loop, tempo):
+def beats_at(loop, tempo, at=0.0):
     """How many beats a loop takes in the song: its own length for a loop
     that follows the tempo; for one that plays as it is, its seconds at
-    the song's tempo, made up to whole beats."""
+    the song's tempo (from beat "at", with tempo changes; tempo.py), made
+    up to whole beats."""
+    from . import tempo as tempos
     if loop.get("stretch", True) and loop.get("beats"):
         return int(loop["beats"])
     seconds = float(loop.get("seconds") or 1)
-    beats = seconds * tempo / 60.0
+    beats = tempos.beats_for(tempo, at, seconds)
     return max(1, int(beats) + (1 if beats - int(beats) > 0.02 else 0))
 
 

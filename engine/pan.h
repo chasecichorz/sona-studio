@@ -28,8 +28,9 @@
 
 namespace pan
 {
-/* The song's tempo, for Auto pan: one tempo for the whole song, which
-   starts at beat 0. Set whenever "song" gives one. */
+/* The song's first tempo, for Auto pan while nothing plays (while the
+   song plays it follows the Edit's tempo sequence, tempo changes and
+   all). Set whenever "song" gives one. */
 inline std::atomic<double> songBpm { 110.0 };
 
 /* How loud left and right are, for a place from -1 (hard left) to 1 (hard
@@ -262,15 +263,19 @@ public:
         if (fc.destBuffer == nullptr || fc.destBuffer->getNumChannels() < 2 || sampleRate <= 0)
             return;
 
-        const double bpm = juce::jlimit (20.0, 400.0, songBpm.load());
+        const bool going = fc.isPlaying || fc.isRendering;
+        // The song's tempo where it is now (it may change: tempo.py), and
+        // the beat it is on, from the Edit's own tempo sequence.
+        const auto& sequence = edit.tempoSequence.getInternalSequence();
+        const double bpm = juce::jlimit (20.0, 400.0, going ? sequence.getBpmAt (fc.editTime.getStart())
+                                                            : songBpm.load());
         const double sweepBeats = beatsFor (juce::roundToInt (speed->getCurrentValue()));
         const float widthNow = juce::jlimit (0.0f, 1.0f, width->getCurrentValue() / 100.0f);
         const double beatsPerSample = bpm / 60.0 / sampleRate;
 
         // By the place in the song while it plays (or is made into a sound
         // file); by itself, from where it was, while nothing plays.
-        double beat = (fc.isPlaying || fc.isRendering) ? fc.editTime.getStart().inSeconds() * bpm / 60.0
-                                                       : freeBeat;
+        double beat = going ? sequence.toBeats (fc.editTime.getStart()).inBeats() : freeBeat;
 
         auto* l = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
         auto* r = fc.destBuffer->getWritePointer (1, fc.bufferStartSample);

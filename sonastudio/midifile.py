@@ -9,8 +9,17 @@ events; the other events are passed over). parse() makes of that what a
 song needs: the notes of each MIDI track, or of each channel when a track
 holds several (format 0 always does), with their places in beats; the
 instrument of each (its General MIDI program); the first tempo, and how
-often the file changes it; the key; the time signatures. A note held by
-the pedal lasts until the pedal comes up, as when notes are recorded.
+often the file changes it, and every change ("tempo_map"); the key; the
+time signatures; the markers. A note held by the pedal lasts until the
+pedal comes up, as when notes are recorded.
+
+Tempo changes. A MIDI file has no gradual changes, only changes at once:
+a song's gradual change is written as its steps, four to a beat
+(tempo.py), and a run of three or more changes evenly apart, going in a
+straight line from the tempo before them, is read back as one gradual
+change. So a song written and read back has the same changes; a file
+from elsewhere keeps its changes as they are. Markers are marker events
+(FF 06) both ways; cue points (FF 07) are read as markers too.
 
 Into a song. into_song() gives each of those a track of its own with one
 part holding its notes: channel 10 a drum track with Sona Studio's drum
@@ -30,7 +39,8 @@ import math
 import os
 import struct
 
-from . import loops, meter as meters, octave, parts, sounds
+from . import loops, markers as marks, meter as meters, octave, parts, sounds
+from . import tempo as tempos
 from . import words as musical
 from .song import MAX_BARS, TRACK_VOLUME, bar_of, is_audio
 
@@ -129,6 +139,8 @@ def _track(data):
                 events.append((tick, "name", _text(body)))
             elif kind == 0x04:
                 events.append((tick, "instrument", _text(body)))
+            elif kind in (0x06, 0x07):
+                events.append((tick, "marker", _text(body)))
             continue
         if byte in (0xF0, 0xF7):            # system exclusive: passed over
             length, pos = _number(data, pos + 1)
@@ -276,11 +288,14 @@ def parse(data):
             return tick / per_beat
 
     tempos, signatures, key, programs, volumes = [], [], None, {}, {}
+    markers = []
     times = {}                  # tick -> the time signature that begins there
     for events in midi["tracks"]:
         for event in events:
             if event[1] == "tempo" and event[2] > 0:
                 tempos.append((event[0], 60000000.0 / event[2]))
+            elif event[1] == "marker" and event[2]:
+                markers.append((to_beat(event[0]), event[2]))
             elif event[1] == "time":
                 if (event[2], event[3]) not in signatures:
                     signatures.append((event[2], event[3]))
@@ -292,9 +307,11 @@ def parse(data):
             elif event[1] == "control" and event[3] == 7:
                 volumes.setdefault(event[2], event[4])
     tempos.sort(key=lambda t: t[0])
+    tempo_map = []
     if midi["division"] is None:
         first, changes = 120.0, 0
     else:
+        tempo_map = [(to_beat(t), bpm) for t, bpm in tempos]
         first, changes = (tempos[0][1] if tempos else None), 0
         now = first
         for _tick, bpm in tempos[1:]:
@@ -331,6 +348,7 @@ def parse(data):
             })
     end = max((n["beat"] + n["length"] for p in out_parts for n in p["notes"]), default=0.0)
     return {"format": midi["format"], "name": piece, "tempo": first, "tempo_changes": changes,
+            "tempo_map": tempo_map, "markers": sorted(markers, key=lambda m: m[0]),
             "signatures": signatures or [(4, 4)], "meter": meter_of(times, to_beat), "key": key,
             "parts": out_parts, "beats": end, "notes": sum(len(p["notes"]) for p in out_parts)}
 
@@ -372,11 +390,63 @@ def load(path):
 # ----- into a song -----
 
 def song_tempo(midi):
-    """The file's first tempo as a song can have it (whole, 40 to 240);
-    None when the file gives none."""
+    """The file's first tempo as a song can have it (20 to 400, to a
+    hundredth); None when the file gives none."""
     if midi.get("tempo") is None:
         return None
-    return max(40, min(240, int(round(midi["tempo"]))))
+    return tempos.tidy(midi["tempo"])
+
+
+def changes_of(tempo_map):
+    """The file's tempo events [(beat, bpm)] as a song's changes
+    (tempo.py): the first is the song's tempo; a run of three or more
+    evenly apart (a beat apart at most) that goes in a straight line from
+    the tempo before it is one gradual change. Returns (first, changes)."""
+    events = {}
+    for beat, bpm in tempo_map:
+        events[round(beat, 6)] = bpm            # two at one place: the last
+    ordered = sorted(events.items())
+    if not ordered:
+        return None, []
+    first = ordered[0][1] if ordered[0][0] < 1e-6 else None
+    rest = ordered[1:] if first is not None else ordered
+    now = first if first is not None else 120.0
+    clean = []
+    for beat, bpm in rest:
+        if abs(bpm - now) > 0.005:
+            clean.append((beat, bpm))
+            now = bpm
+    now = first if first is not None else 120.0
+    out, i = [], 0
+    tol = 0.02
+    while i < len(clean):
+        best = 0
+        if i + 2 < len(clean):
+            d = clean[i + 1][0] - clean[i][0]
+            b = clean[i + 1][1] - clean[i][1]
+            a = clean[i][1]
+            if 0 < d <= 1.0 + 1e-6 and abs((a - b / 2) - now) < tol + abs(b) * 0.01:
+                n = 2
+                while (i + n < len(clean) and abs(clean[i + n][0] - (clean[i][0] + n * d)) < 1e-4
+                       and abs(clean[i + n][1] - (a + b * n)) < tol):
+                    n += 1
+                if n >= 3:
+                    best = n
+        if best:
+            d = clean[i + 1][0] - clean[i][0]
+            a, b = clean[i][1], clean[i + 1][1] - clean[i][1]
+            target = a + b * best - b / 2
+            end = clean[i][0] + best * d
+            out.append({"beat": clean[i][0], "bpm": tempos.tidy(target), "ramp": round(best * d, 6)})
+            now = target
+            i += best
+            if i < len(clean) and abs(clean[i][0] - end) < 1e-4 and abs(clean[i][1] - target) < tol + abs(b):
+                i += 1                  # where the gradual change is over: its own tempo, already said
+            continue
+        out.append({"beat": clean[i][0], "bpm": tempos.tidy(clean[i][1])})
+        now = clean[i][1]
+        i += 1
+    return first, out
 
 
 def sound_for(program, drums=False):
@@ -435,11 +505,17 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
 
     song.change(f"import {file_name}")
     tempo = song_tempo(midi)
+    file_changes = changes_of(midi.get("tempo_map") or [])[1]
     if take_tempo and tempo is not None:
-        song.tempo = tempo
-        if abs(tempo - midi["tempo"]) >= 1:
+        song.tempos.set([c for c in song.tempos.changes if c["beat"] < start - 1e-6]
+                        + [dict(c, beat=c["beat"] + start) for c in file_changes if start + c["beat"] < song.limit()],
+                        first=tempo if start < 1e-6 else None)
+        if start > 1e-6 and abs(song.tempos.bpm_at(start) - tempo) > 0.005:
+            song.tempos.put(start, tempo)
+        if abs(tempo - midi["tempo"]) >= 0.01:
             way = "faster" if midi["tempo"] > tempo else "slower"
-            said.append(f"The file's tempo, {midi['tempo']:.0f}, is {way} than Sona Studio goes: it plays at {tempo}.")
+            said.append(f"The file's tempo, {midi['tempo']:.0f}, is {way} than Sona Studio goes: it plays at "
+                        f"{tempos.number(tempo)}.")
     if take_key and midi.get("key"):
         song.root, song.mode = midi["key"]
     file_meter = midi.get("meter") or [(1, meters.DEFAULT)]
@@ -498,11 +574,21 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
     if take_key and midi.get("key"):
         said.insert(0, f"The key is the file's, {loops.key_name(*midi['key'])}.")
     if take_tempo and tempo is not None:
-        said.insert(0, f"The tempo is the file's, {tempo} beats a minute.")
-    if midi.get("tempo_changes"):
-        n = midi["tempo_changes"]
-        said.append(f"The file changes its tempo {n} time{'s' if n != 1 else ''}; Sona Studio plays all of it at "
-                    f"one tempo, the file's first.")
+        said.insert(0, f"The tempo is the file's, {tempos.number(tempo)} beats a minute.")
+    if file_changes:
+        n = len(file_changes)
+        if take_tempo:
+            said.append(f"The file changes its tempo {n} time{'s' if n != 1 else ''}, and so does the song now. "
+                        f"Control+Shift+P lists the tempo changes.")
+        else:
+            said.append(f"The file changes its tempo {n} time{'s' if n != 1 else ''}; the song keeps its own tempo.")
+    added = 0
+    for beat, name in midi.get("markers") or []:
+        if start + beat < song.limit() and not marks.at(song, start + beat):
+            marks.put(song, start + beat, name)
+            added += 1
+    if added:
+        said.append(f"{added} marker{'s' if added != 1 else ''} came with it. Control+Shift+J lists them.")
     if took_meter:
         said.append(f"The time is the file's: {_meter_words(file_meter)}.")
     elif any(m.sig_at_bar(m.bar_of(start) + bar - 1) != sig for bar, sig in file_meter):
@@ -619,8 +705,13 @@ def from_song(song):
         (0, 0, _meta(0x03, song.name.encode("utf-8"))),
         (0, 1, _meta(0x58, time_event(song.meter.changes[0][1]))),
         (0, 2, _meta(0x59, bytes([sharps[major_root] & 0xFF, 1 if song.mode == "minor" else 0]))),
-        (0, 3, _meta(0x51, int(round(60000000 / song.tempo)).to_bytes(3, "big"))),
     ]
+    # The tempo and each of its steps (a gradual change is written as its
+    # steps, four to a beat: tempo.py).
+    for beat, bpm in song.tempos.engine():
+        first.append((int(round(beat * DIVISION)), 3, _meta(0x51, int(round(60000000 / bpm)).to_bytes(3, "big"))))
+    for mk in song.markers:
+        first.append((int(round(mk["beat"] * DIVISION)), 6, _meta(0x06, mk["name"].encode("utf-8"))))
     for bar, sig in song.meter.changes[1:]:
         # Each change of time signature, at the start of its bar.
         first.append((int(round(song.meter.bar_start(bar) * DIVISION)), 1, _meta(0x58, time_event(sig))))

@@ -186,7 +186,7 @@ class MicUI:
             win.say(words)
             return
         rel = os.path.relpath(take["path"], win.recordings_dir)
-        loop = recordings.take_loop(self.take_number, rel, take, win.song.tempo)
+        loop = recordings.take_loop(self.take_number, rel, take, win.song.tempos, at=self.record_from)
         index, said = recordings.place(win.song, self.record_index, self.record_from, loop)
         win.select_track(index)
         win.changed((said + " " + words).strip())
@@ -214,7 +214,7 @@ class MicUI:
         if kind != "kept":
             return recordings.rescue_words(kind)
         rel = os.path.relpath(take["path"], win.recordings_dir)
-        loop = recordings.take_loop(self.take_number, rel, take, win.song.tempo)
+        loop = recordings.take_loop(self.take_number, rel, take, win.song.tempos, at=self.record_from)
         index, said = recordings.place(win.song, self.record_index, self.record_from, loop)
         win.track_index = index         # (ui_guard.gone shows it there)
         self.rescued = True

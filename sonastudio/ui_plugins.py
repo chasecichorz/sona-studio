@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, demos, effectpacks, guard, loops, octave, parts, sounds, ui_samples  # noqa: E402
+from . import a11y, demos, effectpacks, guard, loops, octave, sounds, ui_samples  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -1386,7 +1386,7 @@ def track_menu(win, widget):
     item("Stop playing notes (N)" if win.midi.mode else "Play notes (N)", win.midi.toggle_mode, notes)
     item("Record (R)", win.midi.start_recording, notes)
     item("Notes... (F2)", win.midi.open_notes, notes)
-    item("Tidy the timing (Q)", lambda: win.changed(parts.tidy(win.song, win.track_index, win.playhead)), notes)
+    win.time.add_to_track_menu(item, notes)         # quantize and humanize (ui_time.py)
     item("Copy (Control+C)", win.copy_loop, has)
     item("Paste on a new track (Control+T)", lambda: win.paste(new_track=True), win.clipboard is not None)
     menu.append(Gtk.SeparatorMenuItem())
