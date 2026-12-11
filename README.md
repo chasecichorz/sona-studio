@@ -688,6 +688,53 @@ keeps it with the undo entry; `Song.undo` and `Song.redo` set it for the
 way they go (`bars.carry`), and the window moves its marks by it
 (`ArrangeUI.follow`).
 
+## Tempo changes, markers, quantize and humanize
+
+`sonastudio/tempo.py` (no window): the song's first tempo (`Song.tempo`,
+20 to 400, to a hundredth) and its changes, `Song.tempos.changes`:
+`[{"beat", "bpm", "ramp"}]`, `ramp` (beats) only for a gradual change. A
+gradual change goes in a straight line from the tempo before it to its
+own; the next change cuts it short. Time is counted by `steps()`: a ramp
+is a staircase of steps four to a beat, each at the tempo of the line in
+its middle. `seconds_at`, `beat_at`, `bpm_at` and `pieces` use them, and
+the engine is given the same steps (`engine()`, the `tempos` of `song`),
+each a tempo setting of the Edit with the curve 1, so the window and the
+engine agree to the sample. Everything in the model that turned beats
+into seconds takes the map and where the thing is: pieces of sounds
+played as they are (`bars.piece(..., at)`), recordings
+(`recordings.engine_clip`), fades, how loud, pasting a loop that plays as
+it is. A recorded loop that follows the tempo is cut where the tempo
+changes (`tempo.split_clip`; in a ramp a beat at a time), each piece
+stretched to its own tempo (`"song_bpm"` in its `audio`). Inserted and
+deleted bars move the changes; a bar inserted inside a ramp lengthens
+it; deleted bars keep the tempo after the gap. Copied bars keep their
+tempo when pasted. `ui_time.py`: Shift+T (`TempoDialog`), Control+Shift+P
+(`TemposWindow`), Minus and Plus (the change the playhead is in).
+
+`sonastudio/markers.py`: `Song.markers`, `[{"beat", "name"}]` in order,
+numbered from 1. Control+J adds "Marker N" at the playhead with no
+question; J, Shift+J, Control+1 to 9 go to one; Control+Shift+J lists
+them (`MarkersWindow`). Said as the song plays past (`markers.passed`).
+
+`sonastudio/grid.py`: quantize (`GRIDS` quarter to thirty-second notes
+and triplets, strength, swing 0 to 75 percent of a grid step for every
+second line, counted from each bar's start) and humanize (up to N
+milliseconds by the tempo where each note is, and up to N velocity, from
+a seed made of the notes themselves: the same notes always change the
+same way). `Song.grid` keeps the choices; with none Q is `parts.tidy`, as
+always.
+
+MIDI files: every step of the tempo is a tempo event, so a ramp is
+written as steps; `midifile.changes_of` reads three or more evenly spaced
+events in a straight line from the tempo before them back as one ramp.
+Markers are FF 06 events (FF 07 cue points read as markers too).
+
+Tests: `checks/studio-tempo-test.py` (programs check);
+`tempo_engine_tests` and `tempo_click_tests` in `checks/studio-test.py`
+(studio check) render a song with a change at once and a ramp and find
+every kick, every beat of a stretched loop and every click where the
+window says; the keys with Linda in `checks/studio-keys-test.py`.
+
 ## A track's octave
 
 Shift+Up and Shift+Down in Song (`octave.step`) move the track the person
@@ -1258,6 +1305,11 @@ come with Sona Studio change).
 
 A track that is not in the centre has `"pan"` (-100 to 100). A song with
 named sections has `"sections"`: `[{"bar": 17, "name": "Chorus"}]`. A
+song whose tempo changes has `"tempo_changes"` (`[{"beat", "bpm",
+"ramp"}]`, tempo.py; `"tempo"` stays the first, and may have decimals),
+one with markers `"markers"` (`[{"beat", "name"}]`), one whose quantize
+or humanize was chosen `"grid"` (grid.py). An older Sona Studio plays
+such a song at its first tempo (cut to 40 to 240). A
 piece of a loop that was cut by inserting or deleting bars is a loop like
 any other; a piece of a recorded loop has `"cut"`, and a piece of notes
 that is not whole bars has `"beats"` (all under "Bars and sections"
@@ -1347,7 +1399,8 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   /run/current-system/sw. `instruments`: what the last scan found.
   `plugins`: the same lists without looking again, and `builtin`
   (Tracktion's effects, by type).
-- `song`: `bpm`, `master_db` (the level of everything together; -6 when
+- `song`: `bpm`, `tempos` (`[[beat, bpm]]`, the tempo's steps from
+  `tempo.py`; one tempo when left out), `master_db` (the level of everything together; -6 when
   never given), `effects` (the whole song's; they stay as they are when it
   is left out), and `tracks`, each `{"id", "sound", "gain_db", "audible",
   "effects", "transpose", "clips": [{"start", "length", "notes": [{"pitch", "beat" (from the
@@ -1362,7 +1415,8 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   recorded loop is `{"start", "length", "name", "audio": {"file" (full
   path), "bpm" (its own tempo), "beats" (one time round, at that tempo),
   "stretch" (follow the song's tempo and go round; false: play once, as
-  it is), "semitones", "gain_db"}}`. For a piece of a loop that was cut
+  it is), "semitones", "gain_db", "song_bpm" (the tempo this piece is
+  stretched to, when the song's tempo changes)}}`. For a piece of a loop that was cut
   (`bars.py`), `audio` also has `"offset"` (seconds into the sound where
   the clip begins: into one time round the loop, at the song's tempo, for
   a loop that goes round; into the file for a sound played once) and

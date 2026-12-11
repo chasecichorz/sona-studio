@@ -43,7 +43,7 @@ In Sona Studio itself, <kbd>F1</kbd> opens this guide and
   <li><a href="#loops">Finding loops</a></li>
   <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
   <li><a href="#listening">Playing and listening</a></li>
-  <li><a href="#arranging">Arranging: bars and sections</a> (and <a href="#time-signatures">time signatures</a>)</li>
+  <li><a href="#arranging">Arranging: bars and sections</a> (and <a href="#time-signatures">time signatures</a>, <a href="#tempo-changes">tempo changes</a> and <a href="#markers">markers</a>)</li>
   <li><a href="#mixing">Mixing: volume, left and right, octave</a></li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
@@ -307,9 +307,11 @@ the one the track started with:</p>
 <h3 id="tempo-key">Tempo and key</h3>
 <ul>
   <li><kbd>Minus</kbd> and <kbd>Plus</kbd> make the song 5 beats a minute
-  slower or faster.</li>
+  slower or faster. When the song changes tempo, they change the tempo
+  the playhead is in (see <a href="#tempo-changes">Tempo changes</a>).</li>
   <li>The Tempo and Key fields (<kbd>Tab</kbd> to them) set them
-  exactly.</li>
+  exactly. The tempo goes from 20 to 400 beats a minute, and may have
+  decimals: type 92.5.</li>
   <li>Every loop follows the tempo. Every loop but the drums follows the
   key. Parts you recorded keep their own notes when you change the key,
   but follow the tempo. Microphone recordings follow neither, so set
@@ -448,6 +450,65 @@ four-four for eight bars and then three-four.</p>
   the waltz goes on after them.</li>
   <li><kbd>T</kbd> says the time signature, with the others when the song
   changes time, for example "three-four time here".</li>
+</ul>
+
+<h3 id="tempo-changes">Tempo changes: faster, slower, gradually</h3>
+<p>A song can change tempo at any bar, or any beat: at once, or
+gradually over some bars, as an orchestra slows down at the end
+(ritardando) or a band speeds up into the last chorus.</p>
+<ul>
+  <li><kbd>Shift+T</kbd> asks for a tempo change at the playhead. Type the
+  tempo (decimals too, 20 to 400), <kbd>Tab</kbd> to How: "At once" or
+  "Gradually, from the tempo before, over some bars", and
+  <kbd>Tab</kbd> to how many bars. <kbd>Enter</kbd> makes it, and Sona
+  Studio says it, for example "Bar 29: slowing down to 80 beats a minute
+  over 4 bars". At bar 1 it sets the song's own tempo (or, gradually, how
+  the song speeds up or slows down from its start). On a change,
+  <kbd>Shift+T</kbd> changes it, or takes it away.</li>
+  <li><kbd>Control+Shift+P</kbd> lists the song's tempo and every change,
+  in order. <kbd>Enter</kbd> changes one, <kbd>Delete</kbd> takes it
+  away, Go there moves the playhead to it, Add a change at the playhead
+  adds one. <kbd>Control+Z</kbd> undoes any of it.</li>
+  <li><kbd>T</kbd> says the tempo where the playhead is, and the next
+  change: "110 beats a minute; next, bar 29: slowing down to 80". Inside a
+  gradual change it says where it is going: "slowing down, now 95 beats a
+  minute, to 80 by bar 33".</li>
+  <li><kbd>Minus</kbd> and <kbd>Plus</kbd> change the tempo the playhead
+  is in: the song's own before the first change, else the change before
+  the playhead.</li>
+  <li>Everything follows the tempo where it is: notes and parts, loops
+  (recorded loops are stretched piece by piece, so every beat lands in
+  time, also inside a gradual change), the click and the count-in, Auto
+  pan, how long the exported sound file is, where a recording begins,
+  and "too loud at bar 9".</li>
+  <li>Inserting, deleting, copying and pasting bars take the tempo
+  changes along. Pasted bars keep the tempo they had, and the song goes
+  on at its own tempo after them.</li>
+  <li>With classical words, a change is said the way it is written in a
+  score: "ritardando", "accelerando", "a tempo" (back to the song's
+  tempo), "più mosso" (faster at once) and "meno mosso" (slower). With
+  jazz words, "double time" and "half time" when the tempo doubles or
+  halves.</li>
+</ul>
+
+<h3 id="markers">Markers</h3>
+<p>A marker is a name for a place: a beat, a hit, where the solo starts.
+Unlike a section, it is at any beat, and it is only a place, not a part
+of the song.</p>
+<ul>
+  <li><kbd>Control+J</kbd> puts a marker at the playhead at once, with no
+  question, called Marker 1, Marker 2 and so on. While the song plays it
+  goes where the song is, so you can tap <kbd>Control+J</kbd> along with
+  the music and name the markers later.</li>
+  <li><kbd>J</kbd> and <kbd>Shift+J</kbd> in Song go to the next marker
+  and the one before. <kbd>Control+1</kbd> to <kbd>Control+9</kbd> go to
+  the first nine, by number.</li>
+  <li><kbd>Control+Shift+J</kbd> lists the markers: <kbd>Enter</kbd> goes
+  to one, <kbd>F2</kbd> gives it a name, <kbd>Delete</kbd> takes it
+  away.</li>
+  <li>A marker is said when the playhead lands on it, and while the song
+  plays, as it is passed. Markers move with inserted and deleted bars,
+  and go into MIDI files and come out of them.</li>
 </ul>
 
 <h3 id="clips">Clips: going from one to the next, moving and splitting</h3>
@@ -978,10 +1039,35 @@ because speech always comes a moment after the music.</p>
   wheel are heard, but not recorded.</li>
 </ul>
 
-<h3 id="tidy">Tidying the timing</h3>
+<h3 id="tidy">Quantize and humanize: tidying the timing, or loosening it</h3>
 <p>Notes land where you played them. <kbd>Q</kbd> moves every note of the
-part at the playhead to the nearest sixteenth note. <kbd>Control+Z</kbd>
-brings your own timing back.</p>
+part at the playhead onto a grid (quantize): at first, the nearest
+sixteenth note, start and length. <kbd>Control+Z</kbd> brings your own
+timing back.</p>
+<ul>
+  <li><kbd>Shift+Q</kbd> asks how first: the <strong>grid</strong>
+  (quarter, eighth, sixteenth or thirty-second notes, or quarter-,
+  eighth- or sixteenth-note triplets), the <strong>strength</strong> (100
+  percent puts every note on the grid; 50 moves it half way, so some of
+  your feel stays) and the <strong>swing</strong> (0 to 75 percent: every
+  second grid line moves later; 33 is a triplet shuffle, 50 a dotted
+  feel; not with triplets). <kbd>Alt+Q</kbd> or <kbd>Enter</kbd> on
+  Quantize does it. The song keeps your choices, and <kbd>Q</kbd> uses
+  them from then on.</li>
+  <li>The grid is counted from the start of each bar, so it always meets
+  the bar lines, in seven-eight too.</li>
+  <li><kbd>U</kbd> humanizes the part at the playhead: each note a few
+  milliseconds earlier or later, a little softer or harder, as a player
+  plays. <kbd>Shift+U</kbd> asks how much (up to 5 to 30 milliseconds; the
+  velocity up to 4 to 20 up or down). The changes look random but come
+  from the notes themselves, so undo and redo give back exactly the
+  same.</li>
+  <li>Quantizing or humanizing one of Sona Studio's own loops makes it a
+  part of the song (as changing its notes does), for example "Pop chords,
+  changed".</li>
+  <li>Both are in the track's menu too (<kbd>Enter</kbd> on the
+  track).</li>
+</ul>
 
 <h3 id="notes-list">The notes as a list</h3>
 <p><kbd>F2</kbd> in Song opens the notes of the part or loop at the
@@ -1121,8 +1207,10 @@ pass them to one another, and they can be found for many songs.</p>
   whole import back.</li>
   <li>An empty song takes the file's tempo and key. A song with music in
   it already asks whether to keep its own tempo or take the file's.</li>
-  <li>A file that changes tempo plays all at its first tempo, and Sona
-  Studio says so. An empty song also takes the file's time signatures,
+  <li>A file that changes tempo brings its changes into an empty song (or
+  a song that takes the file's tempo); a song that keeps its own tempo
+  keeps it, and Sona Studio says so. Markers in the file become the
+  song's markers. An empty song also takes the file's time signatures,
   with every change of time. A file in another time than the song you
   import it into keeps the song's time, and Sona Studio says that the
   file's bars are not the song's; <kbd>Control+Shift+T</kbd> changes the
@@ -1137,7 +1225,10 @@ Music, Sona Studio. It has a track for each track with notes, with the
 standard instrument nearest its sound. Tracks of recorded loops and
 microphone recordings hold sound, not notes, so they are left out, and
 so are muted tracks. Sona Studio says which. The song's time signatures
-go into the file, every change at its bar.</p>
+go into the file, every change at its bar, and so do its tempo changes
+and markers. A MIDI file has no gradual changes, so one is written as
+small steps, four to a beat; Sona Studio reads such steps back as one
+gradual change.</p>
 
 <!-- ================================================================ -->
 <h2 id="files">15. Saving, exporting and where files go</h2>
@@ -1251,11 +1342,19 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Control+T</kbd>: paste it on a new track</li>
   <li><kbd>Control+G</kbd>: go to a bar</li>
   <li><kbd>W</kbd>: what is at the playhead, on every track</li>
-  <li><kbd>T</kbd>: tempo, key, and where the playhead is</li>
+  <li><kbd>T</kbd>: the tempo here and the next change, key, and where
+  the playhead is</li>
+  <li><kbd>Shift+T</kbd>: a tempo change at the playhead</li>
+  <li><kbd>Control+Shift+P</kbd>: the tempo changes, as a list</li>
+  <li><kbd>Control+J</kbd>: a marker at the playhead</li>
+  <li><kbd>Control+Shift+J</kbd>: the markers, as a list</li>
+  <li><kbd>Control+1</kbd> to <kbd>Control+9</kbd>: go to marker 1 to
+  9</li>
   <li><kbd>K</kbd>: recorded loops follow the song's key, or keep their
   own</li>
   <li><kbd>C</kbd>: the click, on or off</li>
-  <li><kbd>Minus</kbd>, <kbd>Plus</kbd>: tempo 5 slower or faster</li>
+  <li><kbd>Minus</kbd>, <kbd>Plus</kbd>: the tempo the playhead is in, 5
+  slower or faster</li>
   <li><kbd>Control+Shift+Up</kbd>, <kbd>Control+Shift+Down</kbd>: the
   whole song louder or quieter</li>
   <li><kbd>F4</kbd>: say notes as they are played, on or off</li>
@@ -1305,6 +1404,8 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Home</kbd>, <kbd>End</kbd>: the start, the end</li>
   <li><kbd>H</kbd>, <kbd>Shift+H</kbd>: the next section, the one
   before</li>
+  <li><kbd>J</kbd>, <kbd>Shift+J</kbd>: the next marker, the one
+  before</li>
   <li><kbd>Page Down</kbd>, <kbd>Page Up</kbd>: the next clip on this
   track, the one before</li>
   <li><kbd>I</kbd>: about the loop at the playhead</li>
@@ -1348,7 +1449,10 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>N</kbd>: Play notes on the computer's keys, on or off</li>
   <li><kbd>R</kbd>: record what you play</li>
   <li><kbd>Control+R</kbd>: record from the microphone</li>
-  <li><kbd>Q</kbd>: tidy the timing of the part at the playhead</li>
+  <li><kbd>Q</kbd>: quantize the part at the playhead;
+  <kbd>Shift+Q</kbd>: choose the grid, strength and swing first</li>
+  <li><kbd>U</kbd>: humanize the part at the playhead; <kbd>Shift+U</kbd>:
+  choose how much first</li>
   <li><kbd>F2</kbd>: the notes of the part or loop at the playhead</li>
 </ul>
 <p>The whole song (also in the Song menu, <kbd>F10</kbd>):</p>
@@ -1385,6 +1489,15 @@ In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
   <a href="#time-signatures">Time signatures</a>.</li>
   <li><strong>Tempo</strong>: how fast the song goes, in beats a minute.
   120 is a common pop tempo.</li>
+  <li><strong>Ritardando, accelerando</strong>: gradually slower,
+  gradually faster. <strong>A tempo</strong>: back to the song's tempo.
+  See <a href="#tempo-changes">Tempo changes</a>.</li>
+  <li><strong>Marker</strong>: a name for a place in the song, at any
+  beat.</li>
+  <li><strong>Quantize</strong>: moving notes onto a grid, so the timing
+  is tidy. <strong>Swing</strong>: every second note of the grid a little
+  late, for a lilting, shuffling feel. <strong>Humanize</strong>: the
+  timing and loudness of notes loosened a little, as a person plays.</li>
   <li><strong>Key</strong>: the set of notes a song is built on, such as
   C major or A minor. Loops in the same key sound right together.</li>
   <li><strong>Loop</strong>: a short piece of music, often one to four
