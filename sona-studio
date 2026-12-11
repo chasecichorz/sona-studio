@@ -492,7 +492,9 @@ def run_gui():
                                                   ("none", "No key")]
                                           + [(k, loops.key_name(*k)) for k in key_choices()])
             self.sort_combo = self.choice("Sort", library.SORT_CHOICES)
-            for w in (slabel, self.search, self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo):
+            self.timing_combo = self.choice("Timing", library.TIMING_CHOICES)     # the timing check (library.py)
+            for w in (slabel, self.search, self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo,
+                      self.timing_combo):
                 self.filters.pack_start(w, w is self.search, w is self.search, 0)
                 w.show()
             right.pack_start(self.filters, False, False, 0)
@@ -548,7 +550,8 @@ def run_gui():
             box.pack_start(self.titled("_Messages", self.log, height=80), False, True, 0)
 
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
-                          self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo,
+                          self.sort_combo, self.timing_combo, self.loop_list, self.track_list, self.tempo_spin,
+                          self.key_combo,
                           self.meter_combo, self.log]
             self.instruments = ui_instruments.Browser(self)     # Instruments in Loop kinds
             self.grooves = ui_grooves.Grooves(self)             # Grooves in Loop kinds (genres.py)
@@ -940,7 +943,7 @@ def run_gui():
                 self.grooves.stop()
             self.kind = kind
             self.filters.set_visible(self.recorded() or kind == ui_instruments.KIND)
-            for combo in (self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo):
+            for combo in (self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo, self.timing_combo):
                 combo.set_visible(kind != ui_instruments.KIND)
             self.search.get_accessible().set_name("Search instruments" if kind == ui_instruments.KIND
                                                   else "Search loops")
@@ -981,7 +984,8 @@ def run_gui():
                                       tempo=self.filter_value(self.tempo_combo) or "any",
                                       key=self.filter_value(self.keyf_combo), words=self.search.get_text(),
                                       sort=self.filter_value(self.sort_combo) or "name",
-                                      song_tempo=self.song.tempo, song_key=(self.song.root, self.song.mode))
+                                      song_tempo=self.song.tempo, song_key=(self.song.root, self.song.mode),
+                                      timing=self.filter_value(self.timing_combo) or "any")
             self.shown = 0
             had_focus = self.focus_in(self.loop_list)
             self.filling = True
@@ -1141,6 +1145,10 @@ def run_gui():
                 # stretched or moved. It is fitted to the song's tempo and
                 # key only once it is pasted in the song.
                 audio = dict(audio, stretch=False, semitones=0)
+                audio.pop("start", None)
+                if (loop.get("start") or 0) > 0:
+                    # The timing check: heard from its first beat.
+                    audio["offset"] = loop["start"]
                 as_recorded = dict(loop, stretch=False)
                 if not as_recorded.get("seconds") and loop.get("file_bpm") and loop.get("beats"):
                     as_recorded["seconds"] = loop["beats"] * 60.0 / loop["file_bpm"]

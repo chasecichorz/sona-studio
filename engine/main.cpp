@@ -828,6 +828,7 @@ private:
     {
         juce::File source, result;
         double bpm = 0, beats = 0, songBpm = 0, semitones = 0;
+        double start = 0;       // seconds into the file where one time round begins (library.py, the timing check)
         juce::String error;
     };
 
@@ -849,7 +850,20 @@ private:
         songBpm = bpmFor (a, songBpm);
         return a["file"].toString() + "|" + juce::String (static_cast<double> (a["bpm"]), 4) + "|"
              + juce::String (static_cast<double> (a["beats"]), 3) + "|" + juce::String (songBpm, 4) + "|"
-             + juce::String (static_cast<double> (a.getProperty ("semitones", 0.0)), 2);
+             + juce::String (static_cast<double> (a.getProperty ("semitones", 0.0)), 2)
+             + (startOf (a) != 0.0 ? "|" + juce::String (startOf (a), 5) : juce::String());
+    }
+
+    /* Where one time round of a loop that follows the tempo begins in its
+       file, in seconds: the timing check (library.py, apply_timing) found
+       its first beat there. Less than 0: that far before the end of one
+       time round (a loop that came in early). */
+    static double startOf (const juce::var& a)
+    {
+        if (! static_cast<bool> (a.getProperty ("stretch", true)))
+            return 0.0;
+
+        return juce::jlimit (-1.0, 1.0, static_cast<double> (a.getProperty ("start", 0.0)));
     }
 
     static bool needsStretch (const juce::var& a, double songBpm)
@@ -862,7 +876,7 @@ private:
         if (! stretch || bpm < 20.0 || bpm > 400.0 || static_cast<double> (a.getProperty ("beats", 0.0)) <= 0)
             return semitones != 0.0;
 
-        return std::abs (bpm - songBpm) > 1.0e-6 || semitones != 0.0;
+        return std::abs (bpm - songBpm) > 1.0e-6 || semitones != 0.0 || startOf (a) != 0.0;
     }
 
     juce::File folderForStretches()
@@ -920,7 +934,38 @@ private:
 
         juce::AudioBuffer<float> cycle (channels, cycleIn);
         cycle.clear();
-        reader->read (&cycle, 0, (int) std::min<juce::int64> (cycleIn, reader->lengthInSamples), 0, true, channels > 1);
+        const int startIn = stretch ? (int) std::llround (job.start * rate) : 0;
+
+        if (startIn == 0)
+        {
+            reader->read (&cycle, 0, (int) std::min<juce::int64> (cycleIn, reader->lengthInSamples), 0, true, channels > 1);
+        }
+        else
+        {
+            // The timing check: one time round begins at the loop's first
+            // beat. What is before it (or, for a loop that came in early,
+            // the end of the time round) goes round to the other end.
+            const int fileLen = (int) std::min<juce::int64> (reader->lengthInSamples, (juce::int64) rate * 600);
+            juce::AudioBuffer<float> whole (channels, fileLen);
+            whole.clear();
+            reader->read (&whole, 0, fileLen, 0, true, channels > 1);
+
+            for (int i = 0; i < cycleIn; ++i)
+            {
+                int pos = startIn + i;
+
+                if (pos >= fileLen)
+                    pos -= cycleIn;
+                else if (pos < 0)
+                    pos += cycleIn;
+
+                if (pos < 0 || pos >= fileLen)
+                    continue;
+
+                for (int ch = 0; ch < channels; ++ch)
+                    cycle.setSample (ch, i, whole.getSample (ch, pos));
+            }
+        }
 
         // A loop goes round: a piece of its end before it and of its start
         // after it. A sound played once gets silence there instead.
@@ -940,6 +985,17 @@ private:
                 in.copyFrom (ch, pad + cycleIn, cycle, ch, 0, pad);
         }
 
+        juce::AudioBuffer<float> result (channels, cycleOut);
+
+        if (std::abs (factor - 1.0) < 1.0e-9 && job.semitones == 0.0)
+        {
+            // Only moved to its first beat: nothing to stretch.
+            for (int ch = 0; ch < channels; ++ch)
+                result.copyFrom (ch, 0, cycle, ch, 0, std::min (cycleIn, cycleOut));
+
+            return writeStretch (job, result, rate, channels);
+        }
+
         const int totalOut = (int) std::llround (totalIn * factor);
         juce::AudioBuffer<float> out (channels, totalOut);
         out.clear();
@@ -955,11 +1011,16 @@ private:
         }
 
         const int startOut = (int) std::llround (pad * factor);
-        juce::AudioBuffer<float> result (channels, cycleOut);
 
         for (int ch = 0; ch < channels; ++ch)
             result.copyFrom (ch, 0, out, ch, startOut, std::min (cycleOut, totalOut - startOut));
 
+        writeStretch (job, result, rate, channels);
+    }
+
+    /* Keeps a stretched loop in its file. */
+    static void writeStretch (Stretch& job, const juce::AudioBuffer<float>& result, double rate, int channels)
+    {
         job.result.deleteFile();
         auto stream = std::unique_ptr<juce::OutputStream> (job.result.createOutputStream());
 
@@ -1009,6 +1070,7 @@ private:
             job.beats = static_cast<double> (a.getProperty ("beats", 0.0));
             job.songBpm = bpmFor (a, songBpm);
             job.semitones = juce::jlimit (-12.0, 12.0, static_cast<double> (a.getProperty ("semitones", 0.0)));
+            job.start = startOf (a);
             job.result = folderForStretches().getChildFile (juce::String::toHexString (key.hashCode64()) + ".wav");
             jobs.push_back (job);
             keys.push_back (key);
