@@ -101,7 +101,7 @@ class TempoDialog(Gtk.Dialog):
 
     def __init__(self, win, beat, parent=None):
         song = win.song
-        here = place(song, beat, True)
+        here = place(song, beat)
         super().__init__(title=musical.text(f"Tempo change at {here}"), transient_for=parent or win, modal=True)
         self.win, self.beat = win, beat
         had = song.tempos.change_at(beat) if beat > 1e-4 else None
