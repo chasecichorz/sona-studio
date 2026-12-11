@@ -120,12 +120,12 @@ class EffectPacksDialog(ui_plugins.Window):
             self.before = effectpacks.effect_keys(self.win_plugins())
             doing = f"Installing {pack['title']}, {effectpacks.size_words(pack)}."
             self.say(doing + (" The password window asks for your password first." if cmd[0] == "pkexec" else "")
-                     + " This takes a few minutes. You can close this window meanwhile only when it is done.")
+                     + " This takes a few minutes. The window can be closed when it is done.")
         else:
             doing = f"Removing {pack['title']}."
             self.say(doing)
         self.set_working(doing)
-        threading.Thread(target=self.run, args=(cmd, what), daemon=True).start()
+        threading.Thread(target=self.run_sona, args=(cmd, what), daemon=True).start()
 
     def win_plugins(self):
         """The effects the window knew of before (the Effects window under
@@ -133,7 +133,7 @@ class EffectPacksDialog(ui_plugins.Window):
         under = getattr(self, "under", None)
         return list(getattr(under, "plugins", []) or [])
 
-    def run(self, cmd, what):
+    def run_sona(self, cmd, what):
         """On a thread: runs sona, passing on its lines."""
         last = ""
         try:
