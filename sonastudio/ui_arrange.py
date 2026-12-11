@@ -334,7 +334,7 @@ class ArrangeUI:
         win = self.win
         beat, bar = self.at()
         had = next((s for s in win.song.sections if abs(s["beat"] - beat) < bars.EPS), None)
-        question = (f"Name of the section that starts at bar {bar}, for example Verse or Chorus"
+        question = (f"Name of the section that starts at bar {bar}, for example {musical.section_examples()}"
                     + (" (nothing takes the name away):" if had else ":"))
         name = ask_name(win, "Name a section", question, had["name"] if had else "")
         if name is None or (not name and had is None):

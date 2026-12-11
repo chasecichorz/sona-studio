@@ -13,6 +13,7 @@ import copy
 import math
 
 from . import library, loops, notes as words, octave
+from . import words as musical
 from .song import BEATS_PER_BAR, MAX_BARS, bars_words, is_audio
 
 GRID = words.SIXTEENTH      # what "tidy" and the Notes keys move by
@@ -208,7 +209,15 @@ class Notes:
         return dict(note, pitch=octave.shifted(note["pitch"], self.shift)) if self.shift else note
 
     def line(self, note):
-        return words.describe(self.sounding(note), self.start, self.flats, self.drums)
+        said = words.describe(self.sounding(note), self.start, self.flats, self.drums)
+        chord = self.chord_with(note) if musical.jazz() and not self.drums else None
+        return f"{said}, chord: {chord}" if chord else said
+
+    def chord_with(self, note):
+        """Jazz words: the chord symbol of the notes that start together
+        with this one ('D minor 7'), or None."""
+        together = [self.sounding(n)["pitch"] for n in self.notes if abs(n["beat"] - note["beat"]) < 0.02]
+        return musical.jazz_chord(together, self.flats) if len(together) >= 3 else None
 
     def lines(self):
         return [self.line(n) for n in self.notes]

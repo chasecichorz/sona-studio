@@ -1,11 +1,19 @@
-"""Musicians' words: Sona Studio in the words of a school band or an
-orchestra, for those to whom "track", "bar" and "decibel" are a studio's
-jargon. Off unless the person turns it on (F10, the Song menu, "Use
-musicians' words"); the choice is kept in
-XDG_CONFIG_HOME/sona-studio/words.json, not in the song.
+"""Word modes: Sona Studio in the words of a studio, a school band or
+orchestra, or a jazz band. Three choices (F10, the Song menu, Words):
 
-With it off, everything here gives back exactly what Sona Studio always
-said. With it on:
+    producer     bars, tracks, decibels: what Sona Studio always said.
+                 The default; with it, everything here gives back exactly
+                 what Sona Studio always said.
+    classical    measures, parts, dynamics, Italian tempo markings (the
+                 "musicians' words" of December 10, 2026).
+    jazz         bars and beats as counted, parts and takes, plain levels,
+                 jazz tempo words, keys and chord symbols, choruses.
+
+The choice is kept in XDG_CONFIG_HOME/sona-studio/words.json as
+{"words": "jazz"}, not in the song. The first version kept
+{"musicians_words": true}; that is read as classical, false as producer.
+
+Classical words:
 
     bar          measure ("measure 5", "measures 9 to 16")
     track        part ("part 3: Piano", "the Trumpet part")
@@ -22,9 +30,33 @@ said. With it on:
                  "the and of beat 2", "the a of beat 2"
     time         "four-four time"
 
+Jazz words:
+
+    bar          stays bar: "Bar 9, beat 3"
+    track        part ("Deleted the part Bass")
+    part         take (what is recorded or written as notes: "Take 1")
+    timing       time ("tighten the time")
+    muted        laying out; "plays again" is "comes back in"
+    tempo        the number and a jazz tempo word: "120 beats a minute,
+                 medium tempo" (JAZZ_TEMPOS). No feel (swing, straight
+                 eighths) is claimed: Sona Studio has no swing setting.
+    key          "in F", "in B flat minor"
+    volume       levels: "medium", "a little over medium loud"
+                 (JAZZ_LEVELS), "up a step", "down a step"
+    too loud     "the band is too loud at bar 9 and will distort"
+    notes        "C sharp 4, quarter note, bar 3, the and of two"; "on
+                 the one"; a note from the and of four over the bar line
+                 is "pushed into bar 4"
+    chords       chord symbols as a jazz player reads them: "D minor 7",
+                 "G 7", "C major 7 over E", "F 7 sharp 9" (jazz_chord)
+    sections     the examples offered are the jazz form: head, A section,
+                 bridge, solos, out chorus
+    the loop     going round the whole song is going round the form, and
+                 each time round is a chorus: "Chorus 2"
+
 Loops keep their name (that is what the files are), and the windows of
 plugins (their settings, looking for plugins, Windows plugins) stay as
-they are: their words are the plugins' own.
+they are in every mode: their words are the plugins' own.
 
 Everything is a plain function, so the tests can try it without a window
 (checks/studio-words-test.py).
@@ -36,19 +68,40 @@ import re
 
 BEATS_PER_BAR = 4
 
-_on = False
+PRODUCER, CLASSICAL, JAZZ = "producer", "classical", "jazz"
+MODES = (PRODUCER, CLASSICAL, JAZZ)
+
+_mode = PRODUCER
 
 
 # ----- the choice -----
 
+def mode():
+    """Which words are used: PRODUCER, CLASSICAL or JAZZ."""
+    return _mode
+
+
+def set_mode(value):
+    global _mode
+    _mode = value if value in MODES else PRODUCER
+
+
 def on():
-    """Whether musicians' words are used."""
-    return _on
+    """Whether the words differ from the producer's (classical or jazz)."""
+    return _mode != PRODUCER
+
+
+def classical():
+    return _mode == CLASSICAL
+
+
+def jazz():
+    return _mode == JAZZ
 
 
 def set_on(value):
-    global _on
-    _on = bool(value)
+    """The first version's switch: on is classical, off is producer."""
+    set_mode(CLASSICAL if value else PRODUCER)
 
 
 def choice_path():
@@ -57,13 +110,18 @@ def choice_path():
 
 
 def load(path=None):
-    """Reads the kept choice (off when there is none) and uses it."""
+    """Reads the kept choice (producer when there is none) and uses it.
+    Returns whether the words differ from the producer's. The first
+    version's {"musicians_words": true} is classical."""
     try:
         with open(path or choice_path(), encoding="utf-8") as f:
-            got = json.load(f).get("musicians_words")
+            got = json.load(f)
+        chosen = got.get("words")
+        if chosen not in MODES:
+            chosen = CLASSICAL if got.get("musicians_words") is True else PRODUCER
     except (OSError, ValueError, AttributeError):
-        got = False
-    set_on(got is True)
+        chosen = PRODUCER
+    set_mode(chosen)
     return on()
 
 
@@ -72,18 +130,27 @@ def save(path=None):
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"musicians_words": on()}, f)
+            json.dump({"words": _mode}, f)
     except OSError:
         pass
 
 
+# The lines of F10, Words. Their words are never changed by a mode.
+MENU_LABELS = {PRODUCER: "Producer words (bars, decibels, tracks)",
+               CLASSICAL: "Classical words (measures, forte, Allegro)",
+               JAZZ: "Jazz words (bars, choruses, D minor 7)"}
+
+
 def switched_words():
-    """What is said when the choice changes."""
-    if on():
-        return ("Musicians' words on: measures instead of bars, parts instead of tracks, dynamics like mezzo "
-                "forte instead of decibels, and tempo markings like Allegro. F10, Use musicians' words, "
-                "turns it off.")
-    return "Musicians' words off: bars, tracks and decibels again."
+    """What is said when the choice changes: which words are used now."""
+    if _mode == CLASSICAL:
+        return ("Classical words: measures instead of bars, parts instead of tracks, dynamics like mezzo "
+                "forte instead of decibels, and tempo markings like Allegro. F10, Words, changes it.")
+    if _mode == JAZZ:
+        return ("Jazz words: bars and beats as counted, like the and of three; parts and takes; levels like "
+                "medium loud instead of decibels; tempos like medium or up-tempo; keys like in F; chords "
+                "like D minor 7; and choruses when the loop goes round the whole song. F10, Words, changes it.")
+    return "Producer words: bars, tracks and decibels. F10, Words, changes it."
 
 
 # ----- words in any text -----
@@ -108,22 +175,42 @@ def _same_case(new, old):
     return new
 
 
+# Jazz words, in one pass too: a track that became a part is not made a
+# take. "muted" stays after "not" (a microphone that is "not muted").
+_JAZZ_WORDS = {"track": "part", "tracks": "parts", "part": "take", "parts": "takes", "timing": "time",
+               "tidy": "tighten", "tidied": "tightened", "muted": "laying out"}
+_JAZZ_RE = re.compile(r"\b(" + "|".join(sorted(_JAZZ_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+_JAZZ_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M lays it out"),
+                 ("plays again", "comes back in"), ("is muted", "is laying out"), (", muted", ", laying out"),
+                 (" muted.", " is laying out.")]
+
+
 def text(words, names=()):
-    """Any text Sona Studio shows or says, in musicians' words when they
-    are on. names: names of songs, tracks, loops and sections, which stay
-    as they are ("Bar band" is not "Measure band")."""
-    if not _on or not words:
+    """Any text Sona Studio shows or says, in the words chosen (classical
+    or jazz; as it is with producer words). names: names of songs, tracks,
+    loops and sections, which stay as they are ("Bar band" is not
+    "Measure band")."""
+    if _mode == PRODUCER or not words:
         return words
-    keep = sorted({n for n in names if n and _WORD_RE.search(n) and not _MADE_NAME.match(n)},
+    table, regex, phrases = ((_JAZZ_WORDS, _JAZZ_RE, _JAZZ_PHRASES) if _mode == JAZZ
+                             else (_WORDS, _WORD_RE, _PHRASES))
+    keep = sorted({n for n in names if n and regex.search(n) and not _MADE_NAME.match(n)},
                   key=len, reverse=True)
     held = []
     for n in keep:
         if n in words:
             held.append(n)
             words = words.replace(n, f"\x00{len(held) - 1}\x00")
-    for old, new in _PHRASES:
+    for old, new in phrases:
         words = words.replace(old, new)
-    words = _WORD_RE.sub(lambda m: _same_case(_WORDS[m.group(0).lower()], m.group(0)), words)
+
+    def swap(m):
+        found = m.group(0)
+        if found.lower() == "muted" and m.string[max(0, m.start() - 4):m.start()].lower() == "not ":
+            return found
+        return _same_case(table[found.lower()], found)
+
+    words = regex.sub(swap, words)
     for i, n in enumerate(held):
         words = words.replace(f"\x00{i}\x00", n)
     return words
@@ -135,39 +222,71 @@ def bar_of(beat):
     return int(beat // BEATS_PER_BAR) + 1
 
 
+def _bar_word():
+    return "bar" if _mode == JAZZ else "measure"
+
+
 def place(beat, capital=True):
-    """'Measure 9', or 'Measure 9, beat 3' when not on the first beat."""
+    """'Measure 9', or 'Measure 9, beat 3' when not on the first beat
+    (jazz: 'Bar 9, beat 3')."""
     bar = bar_of(beat)
     within = beat - (bar - 1) * BEATS_PER_BAR
-    words = f"measure {bar}" if within < 0.001 else f"measure {bar}, beat {int(within) + 1}"
+    words = f"{_bar_word()} {bar}" if within < 0.001 else f"{_bar_word()} {bar}, beat {int(within) + 1}"
     return words[0].upper() + words[1:] if capital else words
 
 
 def span(start, end):
-    """'measure 9' or 'measures 9 to 12'."""
+    """'measure 9' or 'measures 9 to 12' (jazz: 'bar 9', 'bars 9 to 12')."""
     first, last = bar_of(start), bar_of(end - 0.001)
-    return f"measure {first}" if first == last else f"measures {first} to {last}"
+    word = _bar_word()
+    return f"{word} {first}" if first == last else f"{word}s {first} to {last}"
 
 
 # The sixteenths of a beat, as they are counted: "1 e and a".
 _COUNTED = {0: "beat {b}", 1: "the e of beat {b}", 2: "the and of beat {b}", 3: "the a of beat {b}"}
 
+# A jazz player counts the same, with the beat as a word: "on the one",
+# "beat two", "the and of three", "the e of four".
+_BEAT_WORDS = {1: "one", 2: "two", 3: "three", 4: "four"}
+_JAZZ_COUNTED = {0: "beat {b}", 1: "the e of {b}", 2: "the and of {b}", 3: "the a of {b}"}
+
 
 def note_place(beat, capital=False):
     """A place to the nearest sixteenth note, as counted: 'measure 2,
     beat 3', 'measure 2, the and of beat 3', 'a little after measure 2,
-    the e of beat 1'."""
+    the e of beat 1'. Jazz: 'bar 2, on the one', 'bar 2, beat three',
+    'bar 2, the and of three'."""
     sixteenth = 0.25
     nearest = round(beat / sixteenth)
     off = beat - nearest * sixteenth
     nearest = max(0, nearest)
     bar, within = divmod(nearest, 16)
-    words = f"measure {bar + 1}, " + _COUNTED[within % 4].format(b=within // 4 + 1)
+    if _mode == JAZZ:
+        beat_word = _BEAT_WORDS.get(within // 4 + 1, str(within // 4 + 1))
+        counted = "on the one" if within == 0 else _JAZZ_COUNTED[within % 4].format(b=beat_word)
+        words = f"bar {bar + 1}, {counted}"
+    else:
+        words = f"measure {bar + 1}, " + _COUNTED[within % 4].format(b=within // 4 + 1)
     if off > 0.04:
         words = "a little after " + words
     elif off < -0.04:
         words = "a little before " + words
     return words[0].upper() + words[1:] if capital else words
+
+
+def pushed(beat, length):
+    """Jazz: a note that starts on the and of four and goes on over the
+    bar line is pushed (an anticipation of the next bar's one): 'pushed
+    into bar 5'. '' for any other note, and with other words."""
+    if _mode != JAZZ or length <= 0:
+        return ""
+    nearest = round(beat / 0.25)
+    if abs(beat - nearest * 0.25) > 0.04 or nearest % 16 != 14:
+        return ""
+    next_bar = nearest // 16 + 1          # counted from 0: the bar it is pushed into
+    if beat + length <= next_bar * BEATS_PER_BAR + 0.04:
+        return ""
+    return f"pushed into bar {next_bar + 1}"
 
 
 def time_signature(beats=BEATS_PER_BAR, unit=4):
@@ -207,12 +326,47 @@ def tempo_marking(bpm):
     return found
 
 
+# Jazz tempo words, by beats per minute (the lowest of each). Players
+# differ; these are the usual ones, made to meet end to end:
+#     ballad        below 80
+#     medium slow   80 to 99
+#     medium        100 to 149
+#     medium up     150 to 179
+#     up-tempo      180 to 239
+#     burning       240 and faster (Sona Studio's fastest is 240)
+# Only the tempo: Sona Studio has no swing or shuffle setting, so no feel
+# ("medium swing", "straight eighths") is claimed.
+JAZZ_TEMPOS = [(0, "ballad tempo"), (80, "medium-slow tempo"), (100, "medium tempo"),
+               (150, "medium-up tempo"), (180, "up-tempo"), (240, "burning tempo")]
+
+
+def jazz_tempo(bpm):
+    found = JAZZ_TEMPOS[0][1]
+    for lowest, name in JAZZ_TEMPOS:
+        if bpm >= lowest:
+            found = name
+    return found
+
+
 def tempo(bpm):
-    """'120 beats a minute', or with musicians' words '120 beats per
-    minute, Allegro'."""
-    if not _on:
-        return f"{bpm} beats a minute"
-    return f"{bpm} beats per minute, {tempo_marking(bpm)}"
+    """'120 beats a minute'; with classical words '120 beats per minute,
+    Allegro'; with jazz words '120 beats a minute, medium tempo'."""
+    if _mode == CLASSICAL:
+        return f"{bpm} beats per minute, {tempo_marking(bpm)}"
+    if _mode == JAZZ:
+        return f"{bpm} beats a minute, {jazz_tempo(bpm)}"
+    return f"{bpm} beats a minute"
+
+
+def key(name):
+    """A key as it is said with the words chosen: 'F major' is 'in F' and
+    'B flat minor' is 'in B flat minor' with jazz words; as it is with
+    the others."""
+    if _mode != JAZZ:
+        return name
+    if name.endswith(" major"):
+        name = name[:-len(" major")]
+    return f"in {name}"
 
 
 # ----- dynamics -----
@@ -244,15 +398,24 @@ def nearest_marking(db):
     return min(DYNAMICS, key=lambda d: (abs(d[0] - db), d[0]))[1]
 
 
+# Jazz levels: plain words, at the same places as the dynamics, normal
+# being medium (as mezzo forte is). Four presses go from one to the next.
+JAZZ_LEVELS = [(-16, "a whisper"), (-12, "very soft"), (-8, "soft"), (-4, "medium soft"), (0, "medium"),
+               (4, "medium loud"), (8, "loud"), (12, "shouting")]
+
+
 def dynamics(db):
     """A volume as dynamics: 'mezzo forte', 'a little over piano',
-    'between piano and mezzo piano', 'a little under forte'."""
+    'between piano and mezzo piano', 'a little under forte'. With jazz
+    words as levels: 'medium', 'a little over soft', 'between medium and
+    medium loud'."""
+    table = [(d, "", n) for d, n in JAZZ_LEVELS] if _mode == JAZZ else DYNAMICS
     db = int(db)
-    if db > DYNAMICS[-1][0]:
-        return f"louder than {DYNAMICS[-1][2]}"
-    if db < DYNAMICS[0][0]:
-        return "nearly silent" if db <= NEARLY_SILENT else f"softer than {DYNAMICS[0][2]}"
-    for (low, _s, low_name), (high, _t, high_name) in zip(DYNAMICS, DYNAMICS[1:] + [DYNAMICS[-1]]):
+    if db > table[-1][0]:
+        return f"louder than {table[-1][2]}"
+    if db < table[0][0]:
+        return "nearly silent" if db <= NEARLY_SILENT else f"softer than {table[0][2]}"
+    for (low, _s, low_name), (high, _t, high_name) in zip(table, table[1:] + [table[-1]]):
         if db == low:
             return low_name
         if low < db < high:
@@ -262,7 +425,7 @@ def dynamics(db):
             if off * 4 > DYNAMICS_STEP * 2:
                 return f"a little under {high_name}"
             return f"between {low_name} and {high_name}"
-    return DYNAMICS[-1][2]
+    return table[-1][2]
 
 
 def on_marking(db):
@@ -272,13 +435,76 @@ def on_marking(db):
 def change(name, old, new):
     """What is said when a volume changed: 'Drum kit: louder, now forte.'
     'The whole song: softer, a little under mezzo forte.'"""
-    way = "louder" if new > old else "softer"
+    if _mode == JAZZ:
+        # 'Bass: up a step, now medium loud.' A step is one press.
+        way = "up a step" if new > old else "down a step"
+        if abs(new - old) != 1:
+            way = "up" if new > old else "down"
+    else:
+        way = "louder" if new > old else "softer"
     level = dynamics(new)
     return f"{name}: {way}, {'now ' if on_marking(new) else ''}{level}."
 
 
 # How hard a note is struck (notes.LEVELS, softest first), as dynamics.
 STRUCK = ["pianissimo", "piano", "mezzo forte", "forte", "fortissimo"]
+
+
+def struck(level):
+    """How hard a note is struck, with the words chosen: classical words
+    say it as dynamics; None means as Sona Studio always says it (jazz
+    keeps the plain 'soft', 'medium', 'loud')."""
+    return STRUCK[level] if _mode == CLASSICAL else None
+
+
+def too_loud(bar, over, told, once):
+    """The warning while playing, in the words chosen (classical or
+    jazz): how far to turn down in presses (each is a decibel), not in
+    decibels. told: said already for this; once: said before in this
+    window, so the keys are not said again."""
+    steps = f"about {over} step{'s' if over != 1 else ''}"
+    if _mode == JAZZ:
+        if told:
+            return f"Still too loud at bar {bar}: bring it down {steps} more."
+        if once:
+            return f"The band is too loud at bar {bar} and will distort. Bring it down {steps}."
+        return (f"The band is too loud at bar {bar} and will distort. Bring it down {steps}: "
+                f"Control+Shift+Down brings the whole song down; Control+Down in Song, one part.")
+    if told:
+        return f"Still too loud at measure {bar}: turn it down {steps} more."
+    if once:
+        return f"The music is too loud at measure {bar} and will distort. Turn it down {steps}."
+    return (f"The music is too loud at measure {bar} and will distort. Turn it "
+            f"down {steps}: Control+Shift+Down softens the whole song; Control+Down in "
+            f"Song, one part.")
+
+
+def export_too_loud():
+    """Added when an exported sound file distorts, in the words chosen."""
+    if _mode == JAZZ:
+        return (" Careful: the band is too loud in places, and the sound file distorts there. "
+                "Bring the whole song down with Control+Shift+Down, then export it again.")
+    return (" Careful: the music is too loud in places, and the sound file distorts there. "
+            "Turn the whole song down with Control+Shift+Down, then export it again.")
+
+
+# ----- form (jazz) -----
+
+def section_examples():
+    """The examples given when a section is named."""
+    if _mode == JAZZ:
+        return "Intro, Head, A section, Bridge, Solos, Out chorus or Tag"
+    return "Verse or Chorus"
+
+
+def whole_song_loop():
+    """How the loop round the whole song is called."""
+    return "the whole form" if _mode == JAZZ else "the whole song"
+
+
+def chorus(number):
+    """Said when the loop round the whole form starts again (jazz)."""
+    return f"Chorus {number}."
 
 
 # ----- notes -----
@@ -323,3 +549,65 @@ def note(pitch, beats, flats=False):
     """'C sharp 4, quarter note'."""
     value = note_value(beats)
     return f"{note_name(pitch, flats)}, {value}" if value else note_name(pitch, flats)
+
+
+# ----- chord symbols (jazz) -----
+
+# Chord symbols as a jazz player reads them aloud. Each is (the notes it
+# must have, the notes it may have, its name), in semitones above the
+# root. The fifth (7) may be left out of seventh chords and beyond, as it
+# is in most jazz voicings; the ninth (2) of an eleventh or thirteenth
+# chord too. A three-note shell (root, third, seventh) is a seventh
+# chord. Chords that need their fifth to be told apart from a triad
+# (sixths, sus) must have it.
+_JAZZ_CHORDS = [
+    # triads
+    ({0, 4, 7}, set(), "major"), ({0, 3, 7}, set(), "minor"), ({0, 3, 6}, set(), "diminished"),
+    ({0, 4, 8}, set(), "augmented"), ({0, 5, 7}, set(), "sus 4"), ({0, 2, 7}, set(), "sus 2"),
+    # sevenths and sixths
+    ({0, 4, 11}, {7}, "major 7"), ({0, 4, 10}, {7}, "7"), ({0, 3, 10}, {7}, "minor 7"),
+    ({0, 3, 6, 10}, set(), "half-diminished"), ({0, 3, 6, 9}, set(), "diminished 7"),
+    ({0, 3, 11}, {7}, "minor major 7"), ({0, 4, 7, 9}, set(), "6"), ({0, 3, 7, 9}, set(), "minor 6"),
+    ({0, 5, 7, 10}, set(), "7 sus 4"), ({0, 4, 8, 10}, {2}, "7 sharp 5"), ({0, 4, 8, 11}, set(), "major 7 sharp 5"),
+    ({0, 4, 6, 10}, set(), "7 flat 5"),
+    # added notes and extensions
+    ({0, 4, 7, 2}, set(), "add 9"), ({0, 3, 7, 2}, set(), "minor add 9"),
+    ({0, 4, 9, 2}, {7}, "6 9"), ({0, 3, 9, 2}, {7}, "minor 6 9"),
+    ({0, 4, 11, 2}, {7}, "major 9"), ({0, 4, 10, 2}, {7}, "9"), ({0, 3, 10, 2}, {7}, "minor 9"),
+    ({0, 5, 10, 2}, {7}, "9 sus 4"),
+    ({0, 4, 10, 1}, {7}, "7 flat 9"), ({0, 4, 10, 3}, {7}, "7 sharp 9"),
+    ({0, 4, 7, 10, 6}, {2}, "7 sharp 11"), ({0, 4, 11, 6}, {7, 2}, "major 7 sharp 11"),
+    ({0, 4, 10, 9}, {7, 2}, "13"), ({0, 4, 10, 9, 1}, {7}, "13 flat 9"), ({0, 4, 7, 10, 8}, {2}, "7 flat 13"),
+    ({0, 3, 10, 5}, {7, 2}, "minor 11"), ({0, 4, 11, 9}, {7, 2}, "major 13"),
+    ({0, 4, 10, 1, 3}, {7}, "7 flat 9 sharp 9"),
+]
+
+
+def _pitch_class_name(pc, flats):
+    return (FLAT_NAMES if flats else SHARP_NAMES)[pc % 12]
+
+
+def jazz_chord(pitches, flats=False):
+    """The chord symbol of three or more different notes sounding
+    together, as a jazz player says it: 'D minor 7', 'G 7', 'C major 7',
+    'C 6', 'F 7 sharp 9', 'B half-diminished', 'C major 7 over E'. None
+    when it is not sure (then say the notes by name).
+
+    The lowest note is the root when it can be; when the notes only make
+    a chord on another root, the lowest note is said as the bass: 'over
+    E'."""
+    pitches = [int(p) for p in pitches]
+    classes = {p % 12 for p in pitches}
+    if len(classes) < 3 or len(classes) > 6:
+        return None
+    bass = min(pitches) % 12
+    roots = [bass] + sorted(classes - {bass})
+    for root in roots:
+        rel = {(c - root) % 12 for c in classes}
+        for must, may, name in _JAZZ_CHORDS:
+            if must <= rel <= must | may:
+                said = f"{_pitch_class_name(root, flats)} {name}"
+                if root != bass:
+                    said += f" over {_pitch_class_name(bass, flats)}"
+                return said
+    return None
