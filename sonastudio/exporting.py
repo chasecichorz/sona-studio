@@ -1,6 +1,6 @@
 """How a song is exported: the kind of sound file, its quality, how loud,
 and what part of the song. No window here, so the tests can try it all;
-ui_mix.py asks (Control+Shift+F, or the Song menu) and exports.
+ui_mix.py asks (Control+Shift+F, or File, Export choices) and exports.
 
 The choices are kept with the song ("export" in its file), so the next
 Control+E exports the same way. A song that never chose exports as Sona

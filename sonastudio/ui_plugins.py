@@ -1450,10 +1450,20 @@ def track_menu(win, widget):
     menu = Gtk.Menu()
 
     def item(label, action, sensitive=True):
+        # Never greyed out: a screen reader passes over a line that can't
+        # be chosen, and nobody would know it is there. One that can't act
+        # here says why (the actions themselves say it for most).
         mi = Gtk.MenuItem(label=label)
-        mi.connect("activate", lambda _m: action())
-        mi.set_sensitive(sensitive)
+        mi.connect("activate", lambda _m: action() if sensitive else why(action))
         menu.append(mi)
+
+    def why(action):
+        if win.current_track() is None:
+            win.say("The song is empty. Copy a loop and paste it first.")
+        elif win.mix.on_bus():
+            win.mix.say_bus()
+        else:
+            action()
 
     has = track is not None
     notes = has and sounds.family(track["sound"]) not in ("audio", "bus")
@@ -1493,7 +1503,7 @@ def track_menu(win, widget):
     if has:
         win.edit.add_to_track_menu(menu)            # the clip at the playhead (ui_edit.py)
     # The microphone (ui_mic.py): a group of its own, near the end, just
-    # before the whole song's menu (F10), the last line.
+    # before the whole song's menu, the last line.
     menu.append(Gtk.SeparatorMenuItem())
     item("Record from the microphone (Control+R)", win.mic.start_recording)
     item("Check the microphone... (Control+Shift+R)", win.mic.open_check)

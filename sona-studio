@@ -5,16 +5,21 @@ Copy a loop, move to a bar of the song, paste it. Loops follow the song's
 tempo and key by themselves.
 
 Keys:
-    Tab, Shift+Tab      move between Loop kinds, the search and filters,
+    F10, or Alt alone   the menu bar: File, Edit, Song, Track, Mix, Tools,
+                        View, Help. Every command is in it, with its key
+    Alt+F, Alt+E, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V, Alt+H  open File, Edit,
+                        Song, Track, Mix, Tools, View, Help
+    F3                  find a command: type part of its name, Enter does it
+    Tab, Shift+Tab      move between Library, the search and filters,
                         Loops, Song, Tempo, Key, Time signature, Messages
-    Alt+K, Alt+L, Alt+S go straight to Loop kinds, Loops, Song; Alt+R the
-                        search, Alt+E Tempo, Alt+Y Key; Alt+M Time
-                        signature and Messages (it is on both: press it
-                        again to reach the other). With
-                        Instruments or Grooves chosen, Loops is Alt+I or
-                        Alt+G
+    Alt+B, Alt+R, Alt+L, Alt+S  go straight to Library, the search, the list
+                        of loops (or instruments, or grooves) and Song;
+                        Alt+P Tempo, Alt+Y Key, Alt+M Time signature,
+                        Alt+A Messages. (Alt+K, Alt+I and Alt+G work too,
+                        as before.) View hides a part of the window you
+                        don't use, and shows it again
 
-  In Loop kinds
+  In Library
     Up, Down            Sona Studio's own loops, then the loop library's
                         recorded loops by instrument, My loops,
                         Instruments (every sound a track can have),
@@ -44,7 +49,7 @@ Keys:
     I                   about this loop: who made it, its licence, its style
     More loops          the last line of a long list: Enter shows the next ones
 
-  In Loops, when Instruments is chosen in Loop kinds
+  In Loops, when Instruments is chosen in Library
     Up, Down            the kinds of instrument; Enter goes into one, and
                         Backspace goes back. In a kind, Up and Down play each
                         instrument's demo, in the song's key and tempo
@@ -53,7 +58,7 @@ Keys:
                         track you are on its sound, and Control+T makes a new
                         track with it (drum kits go on drum tracks)
 
-  In Loops, when Grooves is chosen in Loop kinds
+  In Loops, when Grooves is chosen in Library
     Up, Down            the genres; Enter goes into one: its players, and
                         "New song from this genre"; Enter on a player shows
                         its patterns. Up and Down play each, in the song's
@@ -109,10 +114,11 @@ Keys:
     Shift+K             the song's scale, snapping played notes to it, scale
                         degrees in the Notes list
     Control+C           copy the loop or part at the playhead on this track
+    Control+X           cut it: copy it, and take it away
     Control+Up, Control+Down  this track louder, quieter (a decibel a press)
-    Alt+Left, Alt+Right this track a step to the left, to the right: a little
-                        left, left, hard left (with Shift: a finer step,
-                        said as a number)
+    Alt+Left, Alt+Right  this track a step to the left, to the right: a
+                        little left, left, hard left (with Shift: a finer
+                        step, said as a number)
     Alt+Down            this track back in the centre
     Shift+Up, Shift+Down  this track an octave higher, lower: its loops, its
                         parts and what you play on it (not a drum track)
@@ -129,7 +135,7 @@ Keys:
     Page Down, Page Up  the next clip on this track, the one before: a loop,
                         a part or a recording, with its bar
     Shift+Left, Shift+Right  the clip at the playhead a beat earlier, later
-                        (with Control: a bar)
+    Control+Shift+Left, Control+Shift+Right  a bar earlier, later
     Comma, Period       the clip at the playhead earlier, later by the
                         nudge amount (a beat down to a tick; 960 ticks to
                         a quarter note)
@@ -188,15 +194,13 @@ Keys:
     Control+Shift+J     the markers, as a list: Enter goes to one, F2
                         renames it, Delete takes it away
     Control+1 to 9      go to marker 1 to 9
-    F10                 the Song menu: bars and sections, how loud, export
-                        the marked bars or each track, templates, and
-                        Words: automatic (each song in the words of its
-                        style, from its genre or its first loops; the
-                        default), or always producer words (bars,
-                        decibels), classical words (measure, forte,
-                        Allegro), jazz words (bars, choruses, D minor 7)
-                        or band words (bars, verse, chorus, E minor);
-                        and This song's words, to change the song's
+    View, Words         automatic (each song in the words of its style,
+                        from its genre or its first loops; the default),
+                        or always producer words (bars, decibels),
+                        classical words (measure, forte, Allegro), jazz
+                        words (bars, choruses, D minor 7) or band words
+                        (bars, verse, chorus, E minor). Song, This song's
+                        words changes the song's own
     Space               play from the playhead, or stop
     Shift+Space         while the song plays: stop, and the playhead stays
                         where it stopped
@@ -237,13 +241,15 @@ Keys:
     Control+Shift+A     record automation on or off: while the song plays,
                         what you move (volume, pan, mute, a setting, a MIDI
                         knob) is written as points; how (touch, latch,
-                        write) is chosen in the Song menu or Automation
+                        write) is chosen in Mix, How recording writes, or
+                        in Automation
     Control+Shift+O     import a MIDI file (.mid) into this song, from the
                         bar of the playhead: a track for each of its tracks
     Control+Shift+E     export the song's notes as a MIDI file
     F1                  the guide, in the web browser: every part of Sona
                         Studio explained, in sections with headings
-    Shift+F1            these keys
+    Shift+F1            these keys, and every command by menu
+    F3                  find a command
     Control+Q           quit
 
 Songs and sound files go in Music, Sona Studio. Your own loops go in
@@ -254,8 +260,8 @@ Exporting a song that uses recorded loops also writes NAME credits.txt:
 loops under CC BY must be credited when the song is shared.
 
 Sounds, settings and effects, each in a window of its own, opened from a
-track in Song. F1 in each of them says its keys. (The Notes list and the
-microphone check have no F1: their keys are below.)
+track in Song. F1 in each of them says its keys, in the Notes list and
+the microphone check too.
     O   Sounds. Tab moves between Kinds of sound, Search and Sounds. Up and
         Down hear each sound with the track's own notes, Enter takes it,
         Escape leaves the track as it was. F5 looks for new plugins.
@@ -346,7 +352,8 @@ of its settings: a kick can duck a bass.
 Sona Studio autosaves a song with unsaved changes every 2 minutes, to a
 file of its own (never over your song), and offers it back if it closed
 without saving. Saving over a song keeps the last 5 saves in Music, Sona
-Studio, Backups. Both are changed in the Song menu (F10).
+Studio, Backups. Both are changed in the File menu: Autosave, Backups
+kept; File, Open a backup of this song, opens one.
 
 If a plugin crashes, Sona Studio starts its sound engine again by itself,
 switches that plugin off in the song, and says so. Your song is never
@@ -367,7 +374,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import a11y, clips, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
+from sonastudio import a11y, clips, commands, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio import instrumentpacks  # noqa: E402
 from sonastudio import tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
@@ -463,13 +470,14 @@ def run_gui():
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
     from sonastudio import ui_midifile     # MIDI files: import, open, export
     from sonastudio import ui_samples      # getting sampled instruments
-    from sonastudio import ui_instruments  # Instruments in Loop kinds
-    from sonastudio import ui_grooves      # Grooves in Loop kinds, New song from a genre
+    from sonastudio import ui_instruments  # Instruments in Library
+    from sonastudio import ui_grooves      # Grooves in Library, New song from a genre
     from sonastudio import ui_edit         # clips, how loud, exporting tracks, templates
     from sonastudio import ui_time         # tempo changes, markers, quantize and humanize
     from sonastudio import ui_nudge        # the nudge amount, slip, trim, positions in ticks
     from sonastudio import ui_mix          # automation, buses and sends, export choices, autosave
     from sonastudio import ui_preview      # loops previewed with the song, in time
+    from sonastudio import ui_menus        # the menu bar, View, Find a command
     from sonastudio import preview as previews
 
     def cycle_focus(win, stops, event):
@@ -557,18 +565,22 @@ def run_gui():
             box.set_border_width(8)
             self.add(box)
 
+            # The status line, and what is being got (View can hide them).
+            self.status_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             self.status = Gtk.Label(label="Starting the sound engine.", xalign=0)
             self.status.set_line_wrap(True)
-            box.pack_start(self.status, False, False, 0)
+            self.status_box.pack_start(self.status, False, False, 0)
             self.job_status = Gtk.Label(label="", xalign=0)
             self.job_status.set_line_wrap(True)
             self.job_status.set_no_show_all(True)
-            box.pack_start(self.job_status, False, False, 0)
+            self.status_box.pack_start(self.job_status, False, False, 0)
+            box.pack_start(self.status_box, False, False, 0)
 
             browser = Gtk.Box(spacing=6)
-            self.kind_list = self.make_list("Loop kinds")
+            self.kind_list = self.make_list("Library")
             self.kind_list.connect("row-selected", self.on_kind_selected)
-            browser.pack_start(self.titled("Loop _kinds", self.kind_list, width=180), False, True, 0)
+            self.kind_frame = self.titled("Li_brary", self.kind_list, width=180)
+            browser.pack_start(self.kind_frame, False, True, 0)
             self.kind_list.connect("row-activated", self.on_kind_activated)
             right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             self.filters = Gtk.Box(spacing=6)
@@ -590,7 +602,11 @@ def run_gui():
                       self.timing_combo):
                 self.filters.pack_start(w, w is self.search, w is self.search, 0)
                 w.show()
-            right.pack_start(self.filters, False, False, 0)
+            # (View can hide the search and filters: search_part. The
+            # filters themselves are there only for the kinds that have them.)
+            self.search_part = Gtk.Box()
+            self.search_part.pack_start(self.filters, True, True, 0)
+            right.pack_start(self.search_part, False, False, 0)
             self.loop_list = self.make_list("Loops")
             self.loop_list.connect("row-selected", self.on_loop_selected)
             self.loop_list.connect("row-activated", self.on_loop_activated)
@@ -606,8 +622,8 @@ def run_gui():
             self.song_frame = self.titled("_Song", self.track_list)
             box.pack_start(self.song_frame, True, True, 0)
 
-            controls = Gtk.Box(spacing=6)
-            self.tempo_label = tlabel = Gtk.Label(label="T_empo, beats a minute:", use_underline=True)
+            controls = self.controls_box = Gtk.Box(spacing=6)
+            self.tempo_label = tlabel = Gtk.Label(label="Tem_po, beats a minute:", use_underline=True)
             self.tempo_spin = ui_time.make_tempo_spin()      # 20 to 400, 92.5 too (tempo.py)
             self.tempo_spin.set_value(self.song.tempo)
             self.tempo_spin.get_accessible().set_name("Tempo, beats a minute")
@@ -640,14 +656,15 @@ def run_gui():
 
             self.log = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
             self.log.get_accessible().set_name("Messages")
-            box.pack_start(self.titled("_Messages", self.log, height=80), False, True, 0)
+            self.log_frame = self.titled("Mess_ages", self.log, height=80)
+            box.pack_start(self.log_frame, False, True, 0)
 
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
                           self.sort_combo, self.timing_combo, self.loop_list, self.track_list, self.tempo_spin,
                           self.key_combo,
                           self.meter_combo, self.log]
-            self.instruments = ui_instruments.Browser(self)     # Instruments in Loop kinds
-            self.grooves = ui_grooves.Grooves(self)             # Grooves in Loop kinds (genres.py)
+            self.instruments = ui_instruments.Browser(self)     # Instruments in Library
+            self.grooves = ui_grooves.Grooves(self)             # Grooves in Library (genres.py)
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
@@ -660,9 +677,16 @@ def run_gui():
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
-            self.connect("focus-out-event", lambda *_a: self.midi.window_left() and False)
+            self.connect("focus-out-event", lambda *_a: self.menus.focus_left() or (self.midi.window_left() and False))
             self.connect("set-focus", self.on_set_focus)
             self.connect("delete-event", self.on_close)
+            # The menu bar, View and Find a command: every command, from
+            # sonastudio/commands.py (ui_menus.py). At the top of the window.
+            # (Made after the window's own keys are connected, so they come
+            # first; F10 they leave to the menu bar.)
+            self.menus = ui_menus.MenusUI(self)
+            box.pack_start(self.menus.menubar, False, False, 0)
+            box.reorder_child(self.menus.menubar, 0)
 
             self.name_tempo()
             self.refresh_kinds()
@@ -696,6 +720,10 @@ def run_gui():
                 sc.set_min_content_height(height)
             if width:
                 sc.set_min_content_width(width)
+                # (With no scrolling sideways that alone is not kept: the
+                # names in the list are cut short to fit, so it was as
+                # narrow as its title.)
+                sc.set_size_request(width, -1)
             sc.add(child)
             frame.add(sc)
             return frame
@@ -793,7 +821,7 @@ def run_gui():
             for mi in menu.get_children():
                 if getattr(mi, "keep_words", False) or (isinstance(mi, Gtk.MenuItem)
                                                         and mi.get_label() in musical.MENU_LABELS.values()):
-                    continue            # F10, Words: its lines keep their own words
+                    continue            # View, Words: its lines keep their own words
                 if isinstance(mi, Gtk.MenuItem) and mi.get_label():
                     mi.set_label(self.words(mi.get_label()))
                 sub = mi.get_submenu() if isinstance(mi, Gtk.MenuItem) else None
@@ -801,7 +829,7 @@ def run_gui():
                     self.words_menu(sub)
 
         def set_words(self, mode):
-            """F10, Words: automatic, or producer, classical, jazz or band
+            """View, Words: automatic, or producer, classical, jazz or band
             words, kept for next time, and everything shown is said anew in
             the words chosen."""
             if mode == musical.choice():
@@ -823,7 +851,7 @@ def run_gui():
                     self._following = False
 
         def set_song_words(self, family):
-            """F10, Words, This song's words: the song's own words, given
+            """View, Words, This song's words: the song's own words, given
             by hand (None: decide again from its loops)."""
             song = self.song
             if family is None:
@@ -840,12 +868,12 @@ def run_gui():
             self.follow_song_words()
             if not musical.automatic():
                 words += (f" You chose {musical.FAMILY_NAMES[musical.choice()].lower()} words for every song, "
-                          "and they are used; Automatic, in F10, Words, uses the song's.")
+                          "and they are used; Automatic, in View, Words, uses the song's.")
             self.update_status()
             self.say(words, raw=True)
 
         def name_tempo(self):
-            self.tempo_label.set_text_with_mnemonic(self.words("T_empo, beats a minute:"))
+            self.tempo_label.set_text_with_mnemonic(self.words("Tem_po, beats a minute:"))
             self.tempo_spin.get_accessible().set_name(self.words("Tempo, beats a minute"))
 
         def apply_words(self):
@@ -989,7 +1017,7 @@ def run_gui():
 
         # ----- the loop browser -----
         def kind_rows(self):
-            """Loop kinds: Sona Studio's own loops, the library's recorded
+            """Library: Sona Studio's own loops, the library's recorded
             loops by instrument, My loops, and getting the library."""
             rows = [(("notes", c), f"{c}, {len(loops.in_category(c))} loops") for c in loops.CATEGORIES]
             if self.library:
@@ -1010,7 +1038,7 @@ def run_gui():
             return rows
 
         def refresh_kinds(self):
-            """Makes Loop kinds match what there is, keeping the place."""
+            """Makes Library match what there is, keeping the place."""
             rows = self.kind_rows()
             had_focus = self.focus_in(self.kind_list)
             self.filling = True
@@ -1588,6 +1616,59 @@ def run_gui():
             self.changed(words)
             self.arrange.after_undo()       # bars that were inserted or deleted: the marked bars follow
 
+        def cut(self):
+            """Control+X in Song: the loop or part at the playhead is copied,
+            then taken away (Control+Z puts it back)."""
+            track = self.current_track()
+            item = self.song.item_at(track, self.playhead) if track else None
+            if item is None:
+                self.say("Nothing here to cut: this track has no loop or part at "
+                         f"{place_words(self.playhead, False)}." if track else "The song is empty.")
+                return
+            loop = item["loop"]
+            if loop.get("kind") == "audio" and self.resolve(loop) is None:
+                self.say(f"The sound file of {loop['name']} is missing, so it can't be cut.")
+                return
+            self.clipboard = copy.deepcopy(loop)
+            self.copied_once = True
+            self.song.delete_at(self.track_index, self.playhead)
+            self.changed(f"Cut {loop['name']} from {track['name']}. Control+V pastes it.")
+
+        def about_loop_here(self):
+            """I in Song: about the loop, part or recording at the playhead."""
+            track = self.current_track()
+            item = self.song.item_at(track, self.playhead) if track else None
+            if item is None:
+                self.say(f"Nothing on this track at {place_words(self.playhead, False)}." if track
+                         else "The song is empty.")
+            elif recordings.is_recording(item["loop"]):
+                self.say(recordings.describe(item["loop"]) + clips.describe(item["loop"]))
+            elif item["loop"].get("kind") == "audio":
+                self.say(library.details(item["loop"]) + clips.describe(item["loop"]))
+            elif parts.is_part(item["loop"]):
+                self.say(parts.describe(item["loop"]))
+            else:
+                self.say(loops.describe(item["loop"]))
+
+        def step_playhead(self, direction, beat=False):
+            """Left and Right in Song: the playhead a bar back or on (with
+            Control a beat: the counted one, a dotted quarter in six-eight)."""
+            m = self.song.meter
+            if beat:
+                target = m.pulse_line(self.playhead, direction)
+            elif direction < 0:
+                target = m.bar_start_of(self.playhead - 0.001)
+            else:
+                target = m.bar_start(m.bar_of(self.playhead) + 1)
+            self.move_playhead(max(0.0, target))
+
+        def go_start(self):
+            self.move_playhead(0.0)
+
+        def go_end(self):
+            end = self.song.end()
+            self.move_playhead(end, f"{place_words(end)}, the end of the song." if end else "The song is empty.")
+
         # ----- volume, the click, and too loud -----
         def volume_changed(self):
             """After a volume, mute or solo changed: Sona Studio listens
@@ -1780,6 +1861,19 @@ def run_gui():
                 self.loud_skip = 0
                 self.play()
 
+        def play_or_stop(self):
+            """Song, Play or stop: the song, wherever the keyboard is."""
+            if self.auditioning or self.audition_timer:
+                self.stop_audition()
+            if self.playing:
+                self.say_too_loud()
+                self.stop()
+            else:
+                self.loud_said = self.loud_told = False
+                self.loud_since = None
+                self.loud_skip = 0
+                self.play()
+
         def play(self):
             if self.engine is None or not self.engine_ok:
                 self.say("The sound engine is not running.")
@@ -1932,14 +2026,16 @@ def run_gui():
             dialog.destroy()
             return buttons[got][1] if 0 <= got < len(buttons) else None
 
-        def open_guide(self):
-            """F1: the guide in the web browser. SONA_STUDIO_OPEN names
-            another program to open it with (the tests use a stand-in)."""
+        def open_guide(self, part=None):
+            """F1: the guide in the web browser (part: a section of it, like
+            "whats-new"). SONA_STUDIO_OPEN names another program to open it
+            with (the tests use a stand-in)."""
             path = guide_path()
             opener = os.environ.get("SONA_STUDIO_OPEN") or "xdg-open"
             if path:
+                target = f"file://{path}#{part}" if part else path
                 try:
-                    subprocess.Popen([opener, path], stdin=subprocess.DEVNULL,
+                    subprocess.Popen([opener, target], stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      start_new_session=True)
                     self.say("Opening Sona Studio's guide in the web browser. Shift+F1 lists the keys here.")
@@ -1954,7 +2050,9 @@ def run_gui():
             dialog.add_buttons("Close", Gtk.ResponseType.CLOSE)
             dialog.set_default_size(560, 480)
             view = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
-            view.get_buffer().set_text(self.words(HELP.strip()))
+            # The keys by where you are, then every command by menu
+            # (sonastudio/commands.py, the same list the menus are made of).
+            view.get_buffer().set_text(self.words(HELP.strip()) + "\n\n" + self.words(commands.key_list()))
             view.get_buffer().place_cursor(view.get_buffer().get_start_iter())
             view.get_accessible().set_name(f"{NAME} keys")
             sc = Gtk.ScrolledWindow()
@@ -2071,6 +2169,15 @@ def run_gui():
             gone = instrumentpacks.missing_sets_words(song)     # sound sets of Real instruments
             if gone:
                 self.say(gone)
+
+        def open_recent(self, path):
+            """File, Open recent: a song, after asking about unsaved changes."""
+            if path == self.song.path and not self.song.changed:
+                self.say(f"{self.song.name} is open already.")
+                return
+            if not self.keep_changes():
+                return
+            self.open_path(path)
 
         def new_song(self):
             if not self.keep_changes():
@@ -2198,23 +2305,13 @@ def run_gui():
             if alt:
                 return False
             if key in ("Left", "Right"):
-                m = self.song.meter
-                if ctrl:
-                    # A beat: the counted one (a dotted quarter in six-eight).
-                    target = m.pulse_line(self.playhead, 1 if key == "Right" else -1)
-                elif key == "Left":
-                    target = m.bar_start_of(self.playhead - 0.001)
-                else:
-                    target = m.bar_start(m.bar_of(self.playhead) + 1)
-                self.move_playhead(max(0.0, target))
+                self.step_playhead(1 if key == "Right" else -1, beat=ctrl)
                 return True
             if key in ("Home", "End") and not ctrl:
                 if key == "Home":
-                    self.move_playhead(0.0)
+                    self.go_start()
                 else:
-                    end = self.song.end()
-                    self.move_playhead(end, f"{place_words(end)}, the end of the song." if end
-                                       else "The song is empty.")
+                    self.go_end()
                 return True
             if key in ("Delete", "KP_Delete"):
                 if ctrl:
@@ -2280,10 +2377,15 @@ def run_gui():
                 lag = (int(time.monotonic() * 1000) - event.time) & 0xFFFFFFFF
                 print(f"key {key} ctrl={ctrl} shift={shift} playing={self.playing} "
                       f"auditioning={self.auditioning} lag={lag} at={time.time():.3f}", flush=True)
+            if self.menus.opening:
+                return False            # the F10 that opens the menu bar (Alt alone): the menu bar's own
             lower = key.lower() if len(key) == 1 else key
+            self.menus.note_key(key, ctrl, shift)       # Alt pressed alone opens the menu bar (ui_menus.py)
             if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
                 return True             # (first: while the microphone records, every key is its own)
             if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F
+                return True
+            if self.menus.key_press(key, ctrl, shift, alt, typing):     # F3, Alt and a letter, Control+X
                 return True
             if not alt and self.controls.key_press(key, lower, ctrl, shift, typing):
                 return True             # Control+Shift+M, O and E (ui_controls.py, ui_midifile.py)
@@ -2294,7 +2396,7 @@ def run_gui():
             # D roll, G generate, X transform, V variation, Shift+K scale (ui_miditools.py).
             if self.miditools.window_key(key, lower, ctrl, shift, alt, typing):
                 return True
-            # Bars, sections, paste on a new track, the Song menu: ui_arrange.py.
+            # Bars, sections, paste on a new track: ui_arrange.py.
             if self.arrange.window_key(key, lower, ctrl, shift, alt, typing):
                 return True
             # Tempo changes, markers, quantize and humanize: ui_time.py.
@@ -2365,18 +2467,7 @@ def run_gui():
                 self.toggle_click()
                 return True
             if lower == "i" and self.focus_in(self.track_list):
-                track = self.current_track()
-                item = self.song.item_at(track, self.playhead) if track else None
-                if item is None:
-                    self.say(f"Nothing on this track at {place_words(self.playhead, False)}.")
-                elif recordings.is_recording(item["loop"]):
-                    self.say(recordings.describe(item["loop"]) + clips.describe(item["loop"]))
-                elif item["loop"].get("kind") == "audio":
-                    self.say(library.details(item["loop"]) + clips.describe(item["loop"]))
-                elif parts.is_part(item["loop"]):
-                    self.say(parts.describe(item["loop"]))
-                else:
-                    self.say(loops.describe(item["loop"]))
+                self.about_loop_here()
                 return True
             if key in ("minus", "KP_Subtract"):
                 self.time.step(-5)
@@ -2387,7 +2478,10 @@ def run_gui():
             return False
 
         def on_window_key_release(self, _w, event):
-            return self.midi.key_release(Gdk.keyval_name(event.keyval))
+            key = Gdk.keyval_name(event.keyval)
+            if self.menus.key_release(key, event.time):     # Alt alone: the menu bar
+                return True
+            return self.midi.key_release(key)
 
         def on_close(self, *_args):
             if self.midi.recording:
@@ -2413,6 +2507,7 @@ def run_gui():
 
     win = Window()
     win.show_all()
+    win.menus.apply_view()          # the parts of the window hidden last time (View)
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[-1]):
         win.open_path(sys.argv[-1])
     win.kind_list.get_row_at_index(0).grab_focus()

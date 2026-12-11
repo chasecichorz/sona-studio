@@ -7,7 +7,7 @@
 
 The window (sona-studio) makes one EditUI and calls it from its keys
 (track_key in Song, window_key anywhere); the track's menu has a "Clip"
-submenu from here, and the Song menu (F10) lines from here. What is done
+submenu from here, and the menus lines from here. What is done
 and said is worked out in clips.py, levels.py and templates.py, which have
 no window, so the tests can try them.
 
@@ -302,7 +302,7 @@ class EditUI:
         names = templates.names(self.studio_folder())
         if not names:
             item("New song from a template: none saved yet",
-                 lambda: win.say("No templates yet. Save as a template, in this menu, keeps this song's "
+                 lambda: win.say("No templates yet. File, Save as a template, keeps this song's "
                                  "tracks and their sounds to start new songs from."))
         else:
             top = Gtk.MenuItem(label=f"New song from a template ({len(names)})")

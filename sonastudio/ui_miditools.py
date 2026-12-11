@@ -26,8 +26,9 @@ Keys in Song (not while Play notes is on: its letters play notes):
     Shift+K         the song's scale, snapping played notes to it, and
                     scale degrees in the Notes list
 
-TODO(menu bar): when the menu bar's command registry (studio-menu-bar) is
-in main, register these commands there too: COMMANDS below lists them.
+Each is also a command of the menu bar (commands.py: Edit has Transform
+and the variation, Tools the roll and Generate, Song the scale; their
+actions are in ui_menus.py), so F3, Find a command, finds them too.
 """
 
 import gi
@@ -39,18 +40,6 @@ from . import mixing, notes as note_words, scales  # noqa: E402
 from .ui_time import labelled_combo, value_of  # noqa: E402
 
 HEAR = 1
-
-# (id, words, key) of each command, for the menu bar's registry.
-COMMANDS = [
-    ("midi-roll", "Hi-hat roll...", "D"),
-    ("midi-roll-again", "The last roll again", "Shift+D"),
-    ("midi-generate", "Generate notes...", "G"),
-    ("midi-generate-again", "Another take of the generated notes", "Shift+G"),
-    ("midi-transform", "Transform notes...", "X"),
-    ("midi-variation", "A variation of the part", "V"),
-    ("midi-scale", "Scale of the song...", "Shift+K"),
-]
-
 
 def _check(box, label, active):
     b = Gtk.CheckButton.new_with_mnemonic(label)
