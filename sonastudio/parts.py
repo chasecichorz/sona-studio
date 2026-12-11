@@ -276,6 +276,50 @@ class Notes:
         self._resort(note)
         return words.place_words(self.start + note["beat"], capital=True) + "."
 
+    # ----- by the nudge amount (ticks.py) -----
+    def nudge(self, beats):
+        """Earlier or later by so many beats (the nudge amount, down to a
+        tick); the place is kept to the nearest tick."""
+        from . import ticks
+        note = self.current()
+        if note is None:
+            return "There are no notes."
+        return self.put_at(note["beat"] + beats, how=ticks.amount_words(abs(beats)) +
+                           (" later" if beats > 0 else " earlier"))
+
+    def put_at(self, beat, how=None):
+        """The note at this place in the part (beats from its start)."""
+        from . import ticks
+        note = self.current()
+        if note is None:
+            return "There are no notes."
+        beat = ticks.snap(beat)
+        if beat < -1e-9:
+            return "That is before the start of the part."
+        if beat > self.beats - 1.0 / ticks.PPQ + 1e-9:
+            return "That is after the end of the part."
+        note["beat"] = beat
+        note["length"] = ticks.snap(max(1.0 / ticks.PPQ, min(note["length"], self.beats - beat)))
+        self._resort(note)
+        words = ticks.fine_words(self.start + beat, capital=True, m=self.song.meter)
+        return f"{how[0].upper() + how[1:]}, {words}." if how else words + "."
+
+    def stretch(self, beats):
+        """Longer or shorter by so many beats (the nudge amount)."""
+        from . import ticks
+        note = self.current()
+        if note is None:
+            return "There are no notes."
+        new = ticks.snap(note["length"] + beats)
+        if new < 1.0 / ticks.PPQ - 1e-9:
+            return "It is as short as it goes: a tick."
+        if note["beat"] + new > self.beats + 1e-9:
+            return "It ends with the part."
+        note["length"] = new
+        self.changed = True
+        t = ticks.to_ticks(new)
+        return f"{words.length_words(new).capitalize()}, {t} tick{'s' if t != 1 else ''}."
+
     def pitch(self, steps):
         """Higher or lower by semitones (12: an octave). On a drum track,
         the next or the one before of the kit's drums."""

@@ -14,7 +14,7 @@ import json
 import os
 
 from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
-from . import grid, tempo as tempos
+from . import grid, tempo as tempos, ticks
 from . import words as musical
 
 BEATS_PER_BAR = 4       # in a loop of Sona Studio's own, and in four-four
@@ -96,6 +96,8 @@ def place_words(beat, capital=True, m=None):
     """'Bar 9', or 'Bar 9 beat 3' when not on the first beat. The beat is
     the one counted in the bar's time signature (in six-eight, a dotted
     quarter)."""
+    if ticks.bbt_on():
+        return ticks.bbt_words(beat, m or meter.current())     # '9, 3, 0' (ticks.py)
     if musical.on():
         return musical.place(beat, capital, m)   # 'Measure 9, beat 3'
     m = m or meter.current()

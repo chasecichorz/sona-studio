@@ -181,6 +181,9 @@ def place_words(beat, capital=False, m=None):
     when it is not on it. With musicians' words, as counted: 'measure 2,
     the and of beat 3'. In six-eight a beat is a dotted quarter: 'bar 2
     beat 1, second eighth'."""
+    from . import ticks
+    if ticks.bbt_on():
+        return ticks.bbt_words(beat, m)       # '2, 3, 240' (ticks.py)
     if musical.on():
         return musical.note_place(beat, capital, m)
     bar, pulse, part, subs, off = musical.counted_place(beat, m)

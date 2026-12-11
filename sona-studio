@@ -380,6 +380,7 @@ def run_gui():
     from sonastudio import ui_grooves      # Grooves in Loop kinds, New song from a genre
     from sonastudio import ui_edit         # clips, how loud, exporting tracks, templates
     from sonastudio import ui_time         # tempo changes, markers, quantize and humanize
+    from sonastudio import ui_nudge        # the nudge amount, slip, trim, positions in ticks
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -560,6 +561,7 @@ def run_gui():
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
             self.time = ui_time.TimeUI(self)            # tempo changes, markers, quantize, humanize
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
+            self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
@@ -2035,6 +2037,9 @@ def run_gui():
                 return True
             # Clips: next and previous, moving, splitting, their menu (ui_edit.py).
             if self.edit.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
+                return True
+            # Comma, Period, Slash: by the nudge amount, slip, trim (ui_nudge.py).
+            if self.nudge.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
                 return True
             if alt:
                 return False

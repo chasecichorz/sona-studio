@@ -427,6 +427,7 @@ class EditUI:
         item("A beat later (Shift+Right)", lambda: self.nudge(1, "beat"))
         item("A bar earlier (Control+Shift+Left)", lambda: self.nudge(-1, "bar"))
         item("A bar later (Control+Shift+Right)", lambda: self.nudge(1, "bar"))
+        win.nudge.fill_clip_menu(menu, item)      # by the nudge amount, slip, trim (ui_nudge.py)
         item("Split it in two here (Control+K)", self.split)
         menu.append(Gtk.SeparatorMenuItem())
         why = (lambda: win.say(clips._sound_clip(win.song, win.track_index, win.playhead)[1]))
