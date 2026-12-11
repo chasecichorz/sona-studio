@@ -19,7 +19,7 @@
 
     Commands (see the README for the full list and answers):
         hello, scan, instruments, plugins, song, audition, audition_stop,
-        play, stop, click, click_beats, state, render, measure, programs, params,
+        preview, preview_stop, play, stop, click, click_beats, state, render, measure, programs, params,
         param, plugin_state, quit,
         midi, live, note, notes_off, midi_echo, record, record_stop,
         controls, learn,
@@ -509,6 +509,8 @@ public:
         if (cmd == "song")           return song (msg);
         if (cmd == "audition")       return audition (msg);
         if (cmd == "audition_stop")  return auditionStop (msg);
+        if (cmd == "preview")        return preview (msg);
+        if (cmd == "preview_stop")   return previewStop();
         if (cmd == "play")           return play (msg);
         if (cmd == "stop")           return stop();
         if (cmd == "click")          return click (msg);
@@ -543,6 +545,7 @@ public:
         plugins->tick();      // plugins.h: a scan in the background that has ended
         audioIn->tick();      // audioin.h: a check of the microphone that has ended
         controls->tick();     // controls.h: a knob that has stopped moving
+        tickPreview();        // a preview round marked bars: the bars before it
     }
 
 private:
@@ -1133,6 +1136,19 @@ private:
                       << (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0 << " s" << std::endl;
     }
 
+    /* What the song, a loop heard on its own and a preview with the song
+       play; the rest is deleted. */
+    void recountStretches()
+    {
+        stretchedInUse = songStretches;
+        stretchedInUse.insert (auditionStretches.begin(), auditionStretches.end());
+
+        for (auto& [gen, keys] : previewStretches)
+            stretchedInUse.insert (keys.begin(), keys.end());
+
+        dropUnusedStretches();
+    }
+
     /* Forgets (and deletes) stretched loops nothing uses any more. */
     void dropUnusedStretches()
     {
@@ -1441,13 +1457,15 @@ private:
 
     /* Who is heard: while a loop is being heard on its own, only its
        audition track; otherwise the song's tracks that are not muted
-       (the window works out mute and solo, and sends "audible"). */
+       (the window works out mute and solo, and sends "audible"), and the
+       tracks a loop is previewed on with the song ("preview"). */
     void applyMutes()
     {
         for (auto& [id, slot] : slots)
         {
             const bool on = auditioning.isNotEmpty() ? id == auditioning
-                                                     : (! slot.audition && slot.audible);
+                          : slot.audition            ? previewSlots.count (id) != 0
+                                                     : slot.audible;
             slot.track->setMute (! on);
         }
     }
@@ -1464,6 +1482,7 @@ private:
        placed anew after this anyway. Nothing is touched when nothing
        changed. */
     juce::String tempoKey { "110" };
+    std::vector<std::pair<double, double>> tempoSteps { { 0.0, 110.0 } };     // [beat, bpm], as set last
 
     void setTempos (const juce::var& msg)
     {
@@ -1497,6 +1516,7 @@ private:
             return;
 
         tempoKey = key;
+        tempoSteps = steps;
         auto& ts = edit->tempoSequence;
 
         for (int i = ts.getNumTempos(); --i > 0;)
@@ -1533,7 +1553,14 @@ private:
     juce::var song (const juce::var& msg)
     {
         if (msg.hasProperty ("bpm") || msg.hasProperty ("tempos"))
+        {
+            const auto before = tempoKey;
             setTempos (msg);
+
+            // A loop previewed with the song was placed for the old tempo.
+            if (tempoKey != before && ! previewClips.empty())
+                forgetPreview();
+        }
 
         pan::songBpm = edit->tempoSequence.getTempo (0)->getBpm();     // pan.h: Auto pan keeps time with it
 
@@ -1606,9 +1633,7 @@ private:
         }
 
         songStretches = inUse;
-        stretchedInUse = songStretches;
-        stretchedInUse.insert (auditionStretches.begin(), auditionStretches.end());
-        dropUnusedStretches();
+        recountStretches();
 
         if (msg.hasProperty ("effects"))
             plugins->setEffects (edit->getMasterPluginList(), nullptr, songEffects, msg["effects"], problems);
@@ -1868,6 +1893,7 @@ private:
         auto& transport = edit->getTransport();
         transport.stop (false, false);
         giveUpRecording();
+        forgetPreview();
 
         // One track for each instrument, kept so moving through loops and
         // sounds is quick; the patch or program is given to the one there.
@@ -1901,9 +1927,7 @@ private:
         std::set<juce::String> inUse;
         const bool ok = setClips (slot, clips, problems, inUse) > 0 || ! msg["audio"].isObject();
         auditionStretches = inUse;
-        stretchedInUse = songStretches;
-        stretchedInUse.insert (auditionStretches.begin(), auditionStretches.end());
-        dropUnusedStretches();
+        recountStretches();
 
         if (! ok)
             return fail (problems.joinIntoString (" "));
@@ -1930,6 +1954,8 @@ private:
 
         if (auditioning.isNotEmpty())
             transport.stop (false, false);
+
+        forgetPreview();
 
         for (auto& [id, slot] : slots)
             if (slot.audition)
@@ -1962,6 +1988,476 @@ private:
     }
 
     //==============================================================================
+    /* A loop previewed WITH the song, in time (the Loops list while the
+       song plays): {"sound", "length" (beats one time round), "notes", or
+       for a recorded loop "audio" as it is pasted (it follows the song's
+       tempo, its timing corrections and, if asked, its key), "name",
+       "gain_db" (the preview's level), "step" ("bar": it begins on the
+       next bar line; "beat": on the next counted beat), "until" (the beat
+       it plays to when the song is not going round marked bars)}.
+
+       It is placed in the song's own time, as clips on a track of its
+       own, so it keeps time with the song through every tempo change,
+       the same way a pasted loop does: from the next bar line or beat
+       that is far enough ahead to be ready (previewLead), round and
+       round, to the end of the song or, while the song goes round marked
+       bars, all round them. The loop previewed before goes on until that
+       moment and stops there (a recorded loop fades out over the last few
+       thousandths of a second before it, so the change does not click and
+       the two are never heard together). The song goes on as it is. The answer is the
+       state, with "at": the beat the preview begins on.
+
+       Fails, with "not_playing", when the song is not playing (the window
+       then lets the loop be heard on its own, with "audition"). */
+    static constexpr double previewLead = 0.25;     // seconds: placing clips makes Tracktion build its playing anew
+    static constexpr double previewFade = 0.008;    // seconds: a recorded loop fades out (or in, begun inside it)
+
+    struct PreviewClip
+    {
+        te::Clip::Ptr clip;
+        bool audio = false;
+        int gen = 0;
+    };
+
+    struct PreviewFill
+    {
+        bool pending = false;
+        double from = 0, to = 0, anchor = 0;
+        juce::var msg;
+        juce::String slot;
+        int gen = 0;
+    };
+
+    std::vector<PreviewClip> previewClips;
+    std::map<int, std::set<juce::String>> previewStretches;     // the stretched loops of each preview
+    std::set<juce::String> previewSlots;                        // the tracks previews are heard on
+    PreviewFill previewFill;
+    int previewGen = 0;
+    double previewAt = -1;
+
+    /* The next line of the grid at or after a beat: the first beat of a
+       bar, or any counted beat (meter.h). */
+    double nextGridLine (double beat, bool bar)
+    {
+        int level = 1;
+        const auto* p = meter->now;
+        double b = p->clickAtOrBefore (beat, level);
+
+        if (b < beat - 1.0e-6)
+            b = p->clickAfter (b, level);
+
+        for (int n = 0; n < 4096 && level < (bar ? 2 : 1); ++n)
+            b = p->clickAfter (b, level);
+
+        return b;
+    }
+
+    /* The song's tempo between two beats, in its steps: [from, to, bpm]. */
+    std::vector<std::array<double, 3>> tempoPieces (double from, double to)
+    {
+        std::vector<std::array<double, 3>> out;
+
+        for (size_t i = 0; i < tempoSteps.size(); ++i)
+        {
+            const double a = std::max (from, i == 0 ? -1.0e9 : tempoSteps[i].first);
+            const double b = std::min (to, i + 1 < tempoSteps.size() ? tempoSteps[i + 1].first : 1.0e9);
+
+            if (b > a + 1.0e-9)
+                out.push_back ({ a, b, tempoSteps[i].second });
+        }
+
+        return out;
+    }
+
+    static double positiveMod (double x, double m)
+    {
+        if (m <= 0)
+            return 0;
+
+        const double r = std::fmod (x, m);
+        return r < 0 ? r + m : r;
+    }
+
+    /* Each piece of a recorded loop that follows the tempo, from "from" to
+       "to": one for each of the song's tempos there, round and round from
+       "anchor" (where it begins once round). Not placed, only described:
+       {"start", "length", "name", "audio" (with "song_bpm", "offset")}. */
+    juce::Array<juce::var> previewPieces (const juce::var& msg, double from, double to, double anchor, bool fadeIn)
+    {
+        juce::Array<juce::var> out;
+        const auto& a = msg["audio"];
+        const double cycle = static_cast<double> (a.getProperty ("beats", 0.0));
+        bool first = true;
+
+        for (auto& piece : tempoPieces (from, to))
+        {
+            juce::DynamicObject::Ptr au (a.getDynamicObject()->clone().release());
+            au->setProperty ("song_bpm", piece[2]);
+            au->removeProperty ("offset");
+            au->removeProperty ("fade_in");
+            au->removeProperty ("fade_out");
+            const double into = positiveMod (piece[0] - anchor, cycle);
+
+            if (into > 1.0e-9 && cycle - into > 1.0e-9)
+                au->setProperty ("offset", into * 60.0 / piece[2]);
+
+            // Begun inside the loop (not at its start, which is a beat):
+            // it comes in over a few thousandths of a second.
+            if (first && fadeIn && into > 1.0e-9 && cycle - into > 1.0e-9)
+                au->setProperty ("fade_in", previewFade);
+
+            juce::DynamicObject::Ptr c (new juce::DynamicObject());
+            c->setProperty ("start", piece[0]);
+            c->setProperty ("length", piece[1] - piece[0]);
+            c->setProperty ("name", msg.getProperty ("name", "Loop"));
+            c->setProperty ("audio", juce::var (au.get()));
+            out.add (juce::var (c.get()));
+            first = false;
+        }
+
+        return out;
+    }
+
+    static bool followsTempo (const juce::var& a)
+    {
+        return static_cast<bool> (a.getProperty ("stretch", true)) && static_cast<double> (a.getProperty ("bpm", 0.0)) >= 20.0
+                && static_cast<double> (a.getProperty ("beats", 0.0)) > 0;
+    }
+
+    /* Places the loop of a "preview" from beat "from" to "to", round and
+       round from "anchor". */
+    void placePreview (Slot& slot, const juce::var& msg, double from, double to, double anchor, bool fadeIn, int gen,
+                       juce::StringArray& problems)
+    {
+        if (to <= from + 1.0e-6)
+            return;
+
+        auto& track = *slot.track;
+        const double length = juce::jlimit (0.25, 256.0, static_cast<double> (msg.getProperty ("length", 4.0)));
+
+        if (msg["audio"].isObject())
+        {
+            const auto& a = msg["audio"];
+            juce::Array<juce::var> pieces;
+
+            if (followsTempo (a))
+            {
+                pieces = previewPieces (msg, from, to, anchor, fadeIn);
+            }
+            else
+            {
+                // A sound that keeps its own speed: played from its start
+                // every "length" beats.
+                const double k0 = std::floor ((from - anchor) / length);
+
+                for (double k = k0; anchor + k * length < to - 1.0e-9 && pieces.size() < 4096; k += 1.0)
+                {
+                    const double s = anchor + k * length;
+                    const double cs = std::max (s, from), ce = std::min (s + length, to);
+
+                    if (ce <= cs + 1.0e-9)
+                        continue;
+
+                    juce::DynamicObject::Ptr au (a.getDynamicObject()->clone().release());
+                    au->removeProperty ("fade_out");
+                    au->removeProperty ("fade_in");
+                    au->setProperty ("offset", static_cast<double> (a.getProperty ("offset", 0.0))
+                                                 + (beatToTime (cs) - beatToTime (s)).inSeconds());
+
+                    if (cs > s + 1.0e-9)
+                        au->setProperty ("fade_in", previewFade);
+
+                    juce::DynamicObject::Ptr c (new juce::DynamicObject());
+                    c->setProperty ("start", cs);
+                    c->setProperty ("length", ce - cs);
+                    c->setProperty ("name", msg.getProperty ("name", "Loop"));
+                    c->setProperty ("audio", juce::var (au.get()));
+                    pieces.add (juce::var (c.get()));
+                }
+            }
+
+            for (auto& c : pieces)
+            {
+                juce::String used;
+                auto clip = addAudioClip (track, c, static_cast<double> (c["start"]), static_cast<double> (c["length"]),
+                                          problems, used);
+
+                if (clip == nullptr)
+                    continue;
+
+                previewClips.push_back ({ clip, true, gen });
+
+                if (used.isNotEmpty())
+                    previewStretches[gen].insert (used);
+            }
+
+            return;
+        }
+
+        // Notes: written out, time round after time round, in one clip.
+        auto clip = track.insertMIDIClip (msg.getProperty ("name", "Loop").toString(),
+                                          { beatToTime (from), beatToTime (to) }, nullptr);
+
+        if (clip == nullptr)
+            return;
+
+        auto& seq = clip->getSequence();
+        int count = 0;
+
+        if (auto* notes = msg["notes"].getArray())
+        {
+            for (double k = std::floor ((from - anchor) / length); anchor + k * length < to && count < 20000; k += 1.0)
+            {
+                for (auto& n : *notes)
+                {
+                    const double beat = static_cast<double> (n["beat"]);
+                    const double pos = anchor + k * length + beat;
+
+                    if (beat < 0 || beat >= length || pos < from - 1.0e-9 || pos >= to)
+                        continue;
+
+                    const double len = std::min ({ static_cast<double> (n.getProperty ("length", 0.5)), length - beat, to - pos });
+
+                    if (len <= 0)
+                        continue;
+
+                    seq.addNote (juce::jlimit (0, 127, static_cast<int> (n["pitch"])),
+                                 te::BeatPosition::fromBeats (std::max (0.0, pos - from)),
+                                 te::BeatDuration::fromBeats (len),
+                                 juce::jlimit (1, 127, static_cast<int> (n.getProperty ("velocity", 100))), 0, nullptr);
+                    ++count;
+                }
+            }
+        }
+
+        previewClips.push_back ({ clip, false, gen });
+    }
+
+    /* The previews placed before end at "cut" (a time): what is not heard
+       before then goes, what is heard then stops there, a recorded loop
+       fading out over the last previewFade before it, so that the next,
+       which begins there on a beat, is never heard over it. Only what is
+       heard from "now" on counts. */
+    void endPreviewsAt (te::TimePosition now, te::TimePosition cut)
+    {
+        std::vector<PreviewClip> kept;
+
+        for (auto& p : previewClips)
+        {
+            if (p.clip == nullptr)
+                continue;
+
+            const auto range = p.clip->getPosition().time;
+            const auto end = cut;
+
+            if (range.getStart() >= end || range.getEnd() <= now)
+            {
+                p.clip->removeFromParent();
+                continue;
+            }
+
+            if (range.getEnd() > end)
+            {
+                p.clip->setEnd (end, true);
+
+                if (auto* wave = dynamic_cast<te::AudioClipBase*> (p.clip.get()))
+                    wave->setFadeOut (te::TimeDuration::fromSeconds (
+                        std::min (previewFade, (end - range.getStart()).inSeconds() * 0.5)));
+            }
+
+            kept.push_back (p);
+        }
+
+        previewClips = std::move (kept);
+        previewFill = {};
+
+        // The stretched loops of previews that are over.
+        std::set<int> live;
+
+        for (auto& p : previewClips)
+            live.insert (p.gen);
+
+        for (auto it = previewStretches.begin(); it != previewStretches.end();)
+            it = live.count (it->first) != 0 ? std::next (it) : previewStretches.erase (it);
+    }
+
+    /* Every preview goes at once (the song stopped, or plays anew). */
+    void forgetPreview()
+    {
+        for (auto& p : previewClips)
+            if (p.clip != nullptr)
+                p.clip->removeFromParent();
+
+        const bool had = ! previewClips.empty() || ! previewSlots.empty();
+        previewClips.clear();
+        previewStretches.clear();
+        previewFill = {};
+        previewAt = -1;
+
+        if (had)
+        {
+            previewSlots.clear();
+            applyMutes();
+            recountStretches();
+        }
+    }
+
+    juce::var preview (const juce::var& msg)
+    {
+        auto& transport = edit->getTransport();
+
+        if (! transport.isPlaying() || auditioning.isNotEmpty() || (midi != nullptr && midi->isRecording())
+             || (audioIn != nullptr && audioIn->isRecording()))
+            return Reply().set ("ok", false).set ("not_playing", true).set ("error", "The song is not playing.").toVar();
+
+        const bool isAudio = msg["audio"].isObject();
+        const double length = juce::jlimit (0.25, 256.0, static_cast<double> (msg.getProperty ("length", 4.0)));
+        const bool byBar = msg.getProperty ("step", "bar").toString() != "beat";
+
+        // Recorded loops are heard on two tracks in turn, so that one can
+        // fade out while the next fades in; notes on their instrument's.
+        auto id = "audition:" + Plugins::identityOf (msg["sound"]);
+
+        if (isAudio && (previewGen % 2) == 1)
+            id += "|2";
+
+        auto& slot = slotFor (id, true);
+        auto error = makeInstrument (slot, msg["sound"]);
+
+        if (error.isNotEmpty())
+            return fail (error);
+
+        const bool looping = transport.looping;
+        const auto loopRange = transport.getLoopRange();
+        const double loopA = looping ? timeToBeat (loopRange.getStart()) : 0.0;
+        const double loopB = looping ? timeToBeat (loopRange.getEnd()) : 0.0;
+        const double until = looping ? loopB : static_cast<double> (msg.getProperty ("until", 1.0e6));
+
+        // A recorded loop is stretched for every tempo it meets first (it
+        // takes a moment), and only then is the time to begin chosen.
+        if (isAudio && followsTempo (msg["audio"]))
+        {
+            const double from = looping ? loopA : timeToBeat (transport.getPosition());
+            juce::Array<juce::var> audios;
+            collectAudio (juce::var (previewPieces (msg, from, until, from, false)), audios);
+            prepareStretches (audios, edit->tempoSequence.getTempo (0)->getBpm());
+        }
+
+        // The next bar line (or beat) far enough ahead; while the song goes
+        // round marked bars, the start of them once it would be past their end.
+        const auto now = transport.getPosition();
+        auto ahead = now + te::TimeDuration::fromSeconds (previewLead);
+        bool wraps = false;
+
+        if (looping && ahead >= loopRange.getEnd())
+            wraps = true;
+
+        double at = wraps ? loopA : nextGridLine (timeToBeat (ahead), byBar);
+
+        if (looping && at >= loopB - 1.0e-6)
+        {
+            at = loopA;
+            wraps = true;
+        }
+
+        if (! looping && at >= until - 1.0e-6)
+            return Reply().set ("ok", false).set ("too_late", true).set ("error", "The song is about to end.").toVar();
+
+        // What was previewed before stops there.
+        endPreviewsAt (now, wraps ? loopRange.getEnd() : beatToTime (at));
+
+        ++previewGen;
+        setGain (slot, static_cast<double> (msg.getProperty ("gain_db", 0.0)));
+        juce::StringArray problems;
+
+        if (wraps)
+        {
+            // It begins when the song comes round: what is still to be
+            // heard before then is filled once it has.
+            const double here = timeToBeat (now);
+            placePreview (slot, msg, loopA, here, loopA, true, previewGen, problems);
+            previewFill = { true, here, loopB, loopA, msg, id, previewGen };
+        }
+        else
+        {
+            placePreview (slot, msg, at, until, at, true, previewGen, problems);
+
+            // Round marked bars: the bars before it are filled once it has begun.
+            if (looping && at > loopA + 1.0e-6)
+                previewFill = { true, loopA, at, at, msg, id, previewGen };
+        }
+
+        previewAt = at;
+        previewSlots.insert (id);
+        applyMutes();
+        recountStretches();
+
+        if (previewClips.empty() || (! problems.isEmpty() && isAudio
+                                     && std::none_of (previewClips.begin(), previewClips.end(),
+                                                      [&] (auto& p) { return p.gen == previewGen; })))
+            return fail (problems.isEmpty() ? juce::String ("The loop could not be previewed.") : problems.joinIntoString (" "));
+
+        auto reply = state();
+        reply.getDynamicObject()->setProperty ("at", at);
+        return reply;
+    }
+
+    /* The loop previewed with the song stops, at once (fading out); the
+       song goes on. */
+    juce::var previewStop()
+    {
+        auto& transport = edit->getTransport();
+
+        if (transport.isPlaying())
+        {
+            const auto now = transport.getPosition();
+            endPreviewsAt (now, now + te::TimeDuration::fromSeconds (0.03));
+            previewAt = -1;
+            recountStretches();
+        }
+        else
+        {
+            forgetPreview();
+        }
+
+        return state();
+    }
+
+    /* Called often: once a preview round marked bars has begun, the bars
+       before it (or, when it began as the song came round, the end of
+       them) are filled, for when the song comes round again: once the
+       song is no longer in them. */
+    void tickPreview()
+    {
+        if (! previewFill.pending)
+            return;
+
+        auto& transport = edit->getTransport();
+
+        if (! transport.isPlaying())
+        {
+            previewFill = {};
+            return;
+        }
+
+        const double beat = timeToBeat (transport.getPosition());
+
+        if (beat >= previewFill.from - 1.0e-6 && beat < previewFill.to - 1.0e-6)
+            return;
+
+        auto fill = previewFill;
+        previewFill = {};
+        auto found = slots.find (fill.slot);
+
+        if (found == slots.end())
+            return;
+
+        juce::StringArray problems;
+        placePreview (found->second, fill.msg, fill.from, fill.to, fill.anchor, false, fill.gen, problems);
+        recountStretches();
+    }
+
+    //==============================================================================
     /* Plays the song from "from" (a beat; 0 is the start of bar 1). With
        "loop": [start, end] in beats, it goes round that part. */
     juce::var play (const juce::var& msg)
@@ -1969,6 +2465,7 @@ private:
         auto& transport = edit->getTransport();
         transport.stop (false, false);
         giveUpRecording();
+        forgetPreview();
         auditioning = {};
 
         for (auto& [id, slot] : slots)
@@ -2006,6 +2503,7 @@ private:
     {
         edit->getTransport().stop (false, false);
         giveUpRecording();
+        forgetPreview();
         return state();
     }
 
@@ -2021,6 +2519,7 @@ private:
         auto& transport = edit->getTransport();
         transport.stop (false, false);
         giveUpRecording();
+        forgetPreview();
         auditioning = {};
 
         for (auto& [id, slot] : slots)
@@ -2101,6 +2600,7 @@ private:
     {
         edit->getTransport().stop (false, false);
         giveUpRecording();
+        forgetPreview();
         return audioIn->check (msg);
     }
 
@@ -2115,6 +2615,7 @@ private:
         auto& transport = edit->getTransport();
         transport.stop (false, false);
         giveUpRecording();
+        forgetPreview();
         auditioning = {};
 
         for (auto& [id, slot] : slots)
@@ -2215,6 +2716,7 @@ private:
         auto reply = Reply().set ("ok", true)
                             .set ("playing", transport.isPlaying())
                             .set ("auditioning", auditioning.isNotEmpty() && transport.isPlaying())
+                            .set ("previewing", previewAt >= 0 && transport.isPlaying())
                             .set ("bpm", edit->tempoSequence.getInternalSequence().getBpmAt (pos))
                             .set ("beat", beats)
                             .set ("bar", meter->barOf (beats))
@@ -2256,6 +2758,7 @@ private:
     {
         auto& transport = edit->getTransport();
         transport.stop (false, false);
+        forgetPreview();
 
         const auto id = "audition:" + Plugins::identityOf (msg["sound"]);
         auto& slot = slotFor (id, true);
@@ -2410,6 +2913,7 @@ private:
         auto& transport = edit->getTransport();
         transport.stop (false, false);
         giveUpRecording();
+        forgetPreview();
         auditioning = {};
         applyMutes();
 
