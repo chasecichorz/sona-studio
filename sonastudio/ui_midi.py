@@ -46,6 +46,7 @@ class MidiUI:
         self.record_from = 0.0
         self.record_index = 0
         self.notes_window = None        # the Notes window, while it is open
+        self.on_stop = None             # called once when a recording stops (the Touch pads: ui_touch.py)
 
     # ----- small helpers -----
     def engine(self):
@@ -428,6 +429,8 @@ class MidiUI:
             return
         win.play_beat = float(msg.get("beat", 0))
         win.update_status()
+        if self.on_stop is not None:
+            win.mix.polled(win.play_beat)       # the XY pad's moves are written as automation too
         plan = getattr(self, "plan", None)
         if (not msg.get("playing") or win.song.meter.bar_of(win.play_beat) >= MAX_BARS
                 or (plan and plan.get("stop_at") is not None and win.play_beat >= plan["stop_at"])):
@@ -444,6 +447,9 @@ class MidiUI:
         win = self.win
         if not self.recording:
             return
+        if self.on_stop is not None:
+            then, self.on_stop = self.on_stop, None
+            then()
         self.recording = False
         win.playing = False
         win.stop_polling()

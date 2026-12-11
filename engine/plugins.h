@@ -1035,7 +1035,8 @@ public:
         for (auto* type : { te::ReverbPlugin::xmlTypeName, te::DelayPlugin::xmlTypeName, te::EqualiserPlugin::xmlTypeName,
                             te::CompressorPlugin::xmlTypeName, te::ChorusPlugin::xmlTypeName, te::PhaserPlugin::xmlTypeName,
                             te::LowPassPlugin::xmlTypeName,
-                            pan::AutoPan::xmlTypeName })        // pan.h: Sona Studio's own
+                            pan::AutoPan::xmlTypeName,          // pan.h: Sona Studio's own
+                            touchfx::TouchEffects::xmlTypeName })     // touchfx.h: Sona Studio's own
             list.add (juce::String (type));
 
         return list;

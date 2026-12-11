@@ -1208,12 +1208,12 @@ def ask_text(parent, title, question):
     return text if answer == Gtk.ResponseType.OK and text else None
 
 
-def choose(win, parent, title, list_name, choices):
+def choose(win, parent, title, list_name, choices, ok="Add"):
     """A list to pick one thing from: [(what, words)]. Enter takes it,
     Escape gives None."""
     dialog = Gtk.Dialog(title=title, transient_for=parent, modal=True)
     dialog.set_default_size(520, 420)
-    dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
+    dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, ok, Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.OK)
     lb = a11y.own_letter_keys(Gtk.ListBox())
     lb.set_selection_mode(Gtk.SelectionMode.BROWSE)

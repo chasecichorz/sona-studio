@@ -425,6 +425,8 @@ def engine_clips(song, item, resolve):
                  "gain_db": library.gain_for(loop) + own["db"]}
         if offset > 1e-6:
             audio["offset"] = round(offset, 6)
+        from . import audioedit
+        audioedit.engine_sound(audio, loop)     # pitch, phase, mono (audioedit.py)
         if n > 0:
             audio["fade_in"] = xf if xf > 0 else True
         elif own["fade_in"]:

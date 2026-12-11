@@ -17,7 +17,7 @@ A command:
     group    lines of a menu with another group number have a line between
 
 The access keys of the window (Alt and a letter):
-    The menus           Alt+F File, Alt+E Edit, Alt+N Song, Alt+T Track,
+    The menus           Alt+F File, Alt+E Edit, Alt+C Clip, Alt+N Song, Alt+T Track,
                         Alt+X Mix, Alt+O Tools, Alt+V View, Alt+H Help
     The parts           Alt+B Library (Alt+K too, as before), Alt+R Search,
                         Alt+L the list of loops, instruments or grooves
@@ -35,7 +35,7 @@ from collections import namedtuple
 
 Command = namedtuple("Command", "id menu label keys where kind group")
 
-MENUS = [("File", "_File"), ("Edit", "_Edit"), ("Song", "So_ng"), ("Track", "_Track"), ("Mix", "Mi_x"),
+MENUS = [("File", "_File"), ("Edit", "_Edit"), ("Clip", "_Clip"), ("Song", "So_ng"), ("Track", "_Track"), ("Mix", "Mi_x"),
          ("Tools", "T_ools"), ("View", "_View"), ("Help", "_Help")]
 
 # The parts of the window, and their access keys: (id, name, keys).
@@ -132,6 +132,30 @@ COMMANDS = [
     _c("copy-bars", "Edit", "Copy bars...", "Control+B", group=6),
     _c("paste-bars", "Edit", "Paste bars", "Control+Shift+B", group=6),
 
+    # ----- Clip: audio editing (audioedit.py, ui_audioedit.py) -----
+    _c("ae-trim-start", "Clip", "Trim the clip's start to the playhead", "Alt+[", where="Song"),
+    _c("ae-trim-end", "Clip", "Trim the clip's end to the playhead", "Alt+]", where="Song"),
+    _c("ae-fade-in-shape", "Clip", "Shape of the fade in..."),
+    _c("ae-fade-out-shape", "Clip", "Shape of the fade out..."),
+    _c("ae-xfade", "Clip", "Crossfade with the clip before..."),
+    _c("ae-gain", "Clip", "The clip's own volume in decibels..."),
+    _c("ae-reverse", "Clip", "Reverse", kind="check", group=1),
+    _c("ae-pitch", "Clip", "Pitch, in semitones and cents...", group=1),
+    _c("ae-pitch-up", "Clip", "A semitone higher", group=1),
+    _c("ae-pitch-down", "Clip", "A semitone lower", group=1),
+    _c("ae-invert", "Clip", "Phase invert", kind="check", group=1),
+    _c("ae-mono", "Clip", "Mono", kind="check", group=1),
+    _c("ae-stretch-tempo", "Clip", "Stretch to the song's tempo", group=2),
+    _c("ae-stretch-bars", "Clip", "Stretch to a length in bars...", group=2),
+    _c("ae-strip", "Clip", "Strip silence...", group=2),
+    _c("ae-peak-next", "Clip", "Next peak in the clip", "Alt+Page Down", where="Song", group=3),
+    _c("ae-peak-previous", "Clip", "Previous peak in the clip", "Alt+Page Up", where="Song", group=3),
+    _c("ae-peak-loudest", "Clip", "The clip's loudest moment", "Alt+Home", where="Song", group=3),
+    _c("ae-import", "Clip", "Bring in sound files at the playhead...", group=4),
+    _c("ae-bounce", "Clip", "Bounce this track in place", group=4),
+    _c("ae-freeze", "Clip", "Freeze this track", "F", where="Song", kind="check", group=4),
+    _c("ae-hear", "Clip", "Hear each edit", kind="check", group=5),
+
     # ----- Song -----
     _c("play", "Song", "Play or stop", "Space"),
     _c("stop-here", "Song", "Stop, and the playhead stays there", "Shift+Space"),
@@ -220,6 +244,7 @@ COMMANDS = [
     _c("midi-generate", "Tools", "Generate notes...", "G", where="Song"),
     _c("midi-generate-again", "Tools", "Another take of the generated notes", "Shift+G", where="Song"),
     _c("say-notes", "Tools", "Say each note as it is played", "F4", kind="check"),
+    _c("touch-pads", "Tools", "Touch pads: drum pads, XY pad, notes pad...", "Control+Shift+D"),
     _c("keyboards", "Tools", "MIDI keyboards", "Control+M"),
     _c("midi-controls", "Tools", "MIDI controls...", "Control+Shift+M"),
     _c("mic-check", "Tools", "Check the microphone...", "Control+Shift+R", group=1),

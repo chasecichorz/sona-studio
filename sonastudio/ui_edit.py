@@ -114,6 +114,8 @@ class EditUI:
         if new is not None:
             win.playhead = float(new)
         win.changed(words) if new is not None else win.say(words)
+        if new is not None:
+            win.audioedit.hear_clip()
 
     def split(self):
         win = self.win
@@ -130,6 +132,7 @@ class EditUI:
     def clip_change(self, words):
         self.win.volume_changed()       # "too loud" is listened for anew
         self.win.changed(words)
+        self.win.audioedit.hear_clip()      # the change heard (ui_audioedit.py)
 
     def normalize(self):
         win = self.win
@@ -375,6 +378,7 @@ class EditUI:
         item("A bar earlier (Control+Shift+Left)", lambda: self.nudge(-1, "bar"))
         item("A bar later (Control+Shift+Right)", lambda: self.nudge(1, "bar"))
         win.nudge.fill_clip_menu(menu, item)      # by the nudge amount, slip, trim (ui_nudge.py)
+        win.audioedit.trim_lines(item)            # trim to the playhead (ui_audioedit.py)
         item("Split it in two here (Control+K)", self.split)
         if loop is not None and takes.kind(loop) is not None:
             n = len(takes.takes_of(loop))
@@ -401,6 +405,8 @@ class EditUI:
                     clips.set_fade(win.song, win.track_index, win.playhead, w, b)), inner)
             top.set_submenu(inner)
             menu.append(top)
+        win.audioedit.fill_clip_menu(menu, item)      # shapes, crossfade, reverse, pitch... (ui_audioedit.py)
+        menu.append(Gtk.SeparatorMenuItem())
         item("As it came: no volume of its own, no fades",
              lambda: self.clip_change(clips.as_it_came(win.song, win.track_index, win.playhead)))
 

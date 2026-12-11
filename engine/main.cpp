@@ -349,6 +349,8 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 #include "guard.h"
 // A track's place between left and right, and the Auto pan effect.
 #include "pan.h"
+// Touch effects: the filter, echo, beat repeat and gate of the XY pad.
+#include "touchfx.h"
 
 //==============================================================================
 // Instruments, effects and their settings.
@@ -400,6 +402,7 @@ public:
         edit->clickTrackGain = clickGain;
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
         pan::registerTypes (engine);                              // pan.h
+        touchfx::registerTypes (engine);                          // touchfx.h
         mix::registerTypes (engine);                              // mix.h
         engine.getPluginManager().createBuiltInType<InputMonitor>();     // audioin.h: input monitoring
 
@@ -549,6 +552,7 @@ public:
         if (cmd == "state")          return state();
         if (cmd == "render")         return render (msg);
         if (cmd == "file_peak")      return filePeak (msg);
+        if (cmd == "file_scan")      return fileScan (msg);
         if (cmd == "note")           return midi->note (msg, arrived);
         if (cmd == "notes_off")      return midi->notesOff();
         if (cmd == "live")           return midi->live (msg);
@@ -1054,6 +1058,11 @@ private:
         juce::File source, result;
         double bpm = 0, beats = 0, songBpm = 0, semitones = 0;
         double start = 0;       // seconds into the file where one time round begins (library.py, the timing check)
+        // clips.py and audioedit.py, the clip's own changes of its sound:
+        // played backwards, upside down (phase), both sides as one, and
+        // for a sound played once, stretched to so many times its length.
+        bool reverse = false, invert = false, mono = false;
+        double ratio = 1.0;
         juce::String error;
     };
 
@@ -1076,7 +1085,38 @@ private:
         return a["file"].toString() + "|" + juce::String (static_cast<double> (a["bpm"]), 4) + "|"
              + juce::String (static_cast<double> (a["beats"]), 3) + "|" + juce::String (songBpm, 4) + "|"
              + juce::String (static_cast<double> (a.getProperty ("semitones", 0.0)), 2)
-             + (startOf (a) != 0.0 ? "|" + juce::String (startOf (a), 5) : juce::String());
+             + (startOf (a) != 0.0 ? "|" + juce::String (startOf (a), 5) : juce::String())
+             + (static_cast<bool> (a.getProperty ("reverse", false)) ? "|reverse" : "")
+             + (static_cast<bool> (a.getProperty ("invert", false)) ? "|invert" : "")
+             + (static_cast<bool> (a.getProperty ("mono", false)) ? "|mono" : "")
+             + (ratioOf (a) != 1.0 ? "|x" + juce::String (ratioOf (a), 6) : juce::String());
+    }
+
+    /* audioedit.py: a sound played once, stretched to so many times its
+       length ("ratio"; 1 for as it is). A loop that follows the tempo is
+       stretched by the tempo instead. */
+    static double ratioOf (const juce::var& a)
+    {
+        if (isLoopStretch (a))
+            return 1.0;
+
+        const double r = static_cast<double> (a.getProperty ("ratio", 1.0));
+        return r >= 0.25 && r <= 4.0 && std::abs (r - 1.0) > 1.0e-6 ? r : 1.0;
+    }
+
+    static bool isLoopStretch (const juce::var& a)
+    {
+        const double bpm = static_cast<double> (a.getProperty ("bpm", 0.0));
+        return static_cast<bool> (a.getProperty ("stretch", true)) && bpm >= 20.0 && bpm <= 400.0
+               && static_cast<double> (a.getProperty ("beats", 0.0)) > 0;
+    }
+
+    /* Changes of the sound itself, made into a file of its own like a
+       stretch (see runStretch). */
+    static bool soundChanged (const juce::var& a)
+    {
+        return static_cast<bool> (a.getProperty ("reverse", false)) || static_cast<bool> (a.getProperty ("invert", false))
+            || static_cast<bool> (a.getProperty ("mono", false)) || ratioOf (a) != 1.0;
     }
 
     /* Where one time round of a loop that follows the tempo begins in its
@@ -1099,9 +1139,9 @@ private:
         const double semitones = static_cast<double> (a.getProperty ("semitones", 0.0));
 
         if (! stretch || bpm < 20.0 || bpm > 400.0 || static_cast<double> (a.getProperty ("beats", 0.0)) <= 0)
-            return semitones != 0.0;
+            return semitones != 0.0 || soundChanged (a);
 
-        return std::abs (bpm - songBpm) > 1.0e-6 || semitones != 0.0 || startOf (a) != 0.0;
+        return std::abs (bpm - songBpm) > 1.0e-6 || semitones != 0.0 || startOf (a) != 0.0 || soundChanged (a);
     }
 
     juce::File folderForStretches()
@@ -1148,10 +1188,10 @@ private:
         // sound that is only moved in pitch.
         const int cycleIn = stretch ? (int) std::llround (job.beats * 60.0 / job.bpm * rate)
                                     : (int) reader->lengthInSamples;
-        const double factor = stretch ? job.bpm / job.songBpm : 1.0;     // output length / input length
+        const double factor = stretch ? job.bpm / job.songBpm : job.ratio;     // output length / input length
         const int cycleOut = (int) std::llround (cycleIn * factor);
 
-        if (cycleIn < 64 || cycleOut < 64 || cycleIn > (int) (rate * 600))
+        if (cycleIn < 64 || cycleOut < 64 || cycleIn > (int) (rate * 600) || cycleOut > (int) (rate * 1200))
         {
             job.error = "is too short or too long";
             return;
@@ -1191,6 +1231,8 @@ private:
                     cycle.setSample (ch, i, whole.getSample (ch, pos));
             }
         }
+
+        changeSound (job, cycle);
 
         // A loop goes round: a piece of its end before it and of its start
         // after it. A sound played once gets silence there instead.
@@ -1241,6 +1283,30 @@ private:
             result.copyFrom (ch, 0, out, ch, startOut, std::min (cycleOut, totalOut - startOut));
 
         writeStretch (job, result, rate, channels);
+    }
+
+    /* The clip's own changes of its sound (audioedit.py), on one time round
+       a loop (or the whole of a sound played once), before it is
+       stretched: backwards, upside down, both sides as one. */
+    static void changeSound (const Stretch& job, juce::AudioBuffer<float>& buf)
+    {
+        const int n = buf.getNumSamples();
+
+        if (job.reverse)
+            for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+                buf.reverse (ch, 0, n);
+
+        if (job.invert)
+            buf.applyGain (-1.0f);
+
+        if (job.mono && buf.getNumChannels() == 2)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+
+            for (int i = 0; i < n; ++i)
+                l[i] = r[i] = 0.5f * (l[i] + r[i]);
+        }
     }
 
     /* Keeps a stretched loop in its file. */
@@ -1294,8 +1360,12 @@ private:
             job.bpm = static_cast<bool> (a.getProperty ("stretch", true)) ? static_cast<double> (a["bpm"]) : 0.0;
             job.beats = static_cast<double> (a.getProperty ("beats", 0.0));
             job.songBpm = bpmFor (a, songBpm);
-            job.semitones = juce::jlimit (-12.0, 12.0, static_cast<double> (a.getProperty ("semitones", 0.0)));
+            job.semitones = juce::jlimit (-36.0, 36.0, static_cast<double> (a.getProperty ("semitones", 0.0)));
             job.start = startOf (a);
+            job.reverse = static_cast<bool> (a.getProperty ("reverse", false));
+            job.invert = static_cast<bool> (a.getProperty ("invert", false));
+            job.mono = static_cast<bool> (a.getProperty ("mono", false));
+            job.ratio = ratioOf (a);
             job.result = folderForStretches().getChildFile (juce::String::toHexString (key.hashCode64()) + ".wav");
             jobs.push_back (job);
             keys.push_back (key);
@@ -1486,7 +1556,19 @@ private:
         if (const auto out = fadeSeconds (a.getProperty ("fade_out", false)); out > 0)
             clip->setFadeOut (te::TimeDuration::fromSeconds (out));
 
+        // audioedit.py: the shape of a fade or a crossfade.
+        clip->setFadeInType (fadeShape (a.getProperty ("fade_in_shape", "")));
+        clip->setFadeOutType (fadeShape (a.getProperty ("fade_out_shape", "")));
         return clip;
+    }
+
+    static te::AudioFadeCurve::Type fadeShape (const juce::var& v)
+    {
+        const auto name = v.toString();
+        return name == "convex"  ? te::AudioFadeCurve::convex
+             : name == "concave" ? te::AudioFadeCurve::concave
+             : name == "s"       ? te::AudioFadeCurve::sCurve
+                                 : te::AudioFadeCurve::linear;
     }
 
     /* A clip's fade: true is a cut's quick one (4 ms), a number is
@@ -3610,6 +3692,146 @@ private:
                       .set ("peak_db", juce::Decibels::gainToDecibels (r.peak, -100.0))
                       .set ("peak_seconds", r.peakSeconds)
                       .set ("lufs", r.lufs)
+                      .toVar();
+    }
+
+    /* audioedit.py: where a sound file has sound and where it is quiet, and
+       its peaks (the hits), for Strip silence and for going from peak to
+       peak. {"file", "threshold_db" (quieter than this is silence, -45 if
+       left out), "min_silence" (seconds: a quiet stretch shorter than this
+       is not a gap, 0.3), "spacing" (seconds: two peaks are at least this
+       far apart, 0.1), "below_db" (a peak this far below the loudest is
+       left out, 30)}. The answer: "seconds" (the file's length), "peak_db"
+       and "peak_seconds" (its loudest moment), "sounds" ([[from, to]] in
+       seconds, each a stretch of sound between gaps), "peaks" ([[seconds,
+       decibels]], in order, at most 4,000). */
+    juce::var fileScan (const juce::var& msg)
+    {
+        const juce::File file (msg["file"].toString());
+
+        if (! juce::File::isAbsolutePath (msg["file"].toString()) || ! file.existsAsFile())
+            return fail ("The sound file is missing.");
+
+        auto reader = std::unique_ptr<juce::AudioFormatReader> (
+            engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file));
+
+        if (reader == nullptr || reader->sampleRate <= 0 || reader->lengthInSamples <= 0)
+            return fail ("The sound file could not be read.");
+
+        const double rate = reader->sampleRate;
+        const auto total = std::min<juce::int64> (reader->lengthInSamples, (juce::int64) (rate * 3600));
+        const int block = juce::jmax (1, (int) std::llround (rate * 0.005));     // 5 ms
+        const int channels = juce::jlimit (1, 8, (int) reader->numChannels);
+        std::vector<float> env;
+        std::vector<juce::int64> where;
+        env.reserve ((size_t) (total / block + 1));
+        juce::AudioBuffer<float> buf (channels, block * 200);
+
+        for (juce::int64 pos = 0; pos < total; pos += buf.getNumSamples())
+        {
+            const int n = (int) std::min<juce::int64> (buf.getNumSamples(), total - pos);
+            buf.clear();
+
+            if (! reader->read (&buf, 0, n, pos, true, true))
+                return fail ("The sound file could not be read.");
+
+            for (int b = 0; b < n; b += block)
+            {
+                const int m = std::min (block, n - b);
+                float top = 0.0f;
+                int at = b;
+
+                for (int ch = 0; ch < channels; ++ch)
+                {
+                    const auto* d = buf.getReadPointer (ch);
+
+                    for (int i = b; i < b + m; ++i)
+                        if (std::abs (d[i]) > top)
+                        {
+                            top = std::abs (d[i]);
+                            at = i;
+                        }
+                }
+
+                env.push_back (top);
+                where.push_back (pos + at);
+            }
+        }
+
+        const auto dbOf = [] (float g) { return juce::Decibels::gainToDecibels (g, -100.0f); };
+        const float threshold = juce::Decibels::decibelsToGain ((float) juce::jlimit (-90.0, 0.0,
+                                    static_cast<double> (msg.getProperty ("threshold_db", -45.0))));
+        const double minSilence = juce::jlimit (0.01, 60.0, static_cast<double> (msg.getProperty ("min_silence", 0.3)));
+        const int gapBlocks = juce::jmax (1, (int) std::llround (minSilence / 0.005));
+        const double blockSeconds = block / rate;
+
+        // Stretches of sound, split where it is quiet for long enough.
+        juce::Array<juce::var> sounds;
+        int first = -1, last = -1;
+
+        for (int i = 0; i < (int) env.size(); ++i)
+        {
+            if (env[(size_t) i] < threshold)
+                continue;
+
+            if (first >= 0 && i - last - 1 >= gapBlocks)
+            {
+                sounds.add (juce::Array<juce::var> { first * blockSeconds, (last + 1) * blockSeconds });
+                first = -1;
+            }
+
+            if (first < 0)
+                first = i;
+
+            last = i;
+        }
+
+        if (first >= 0)
+            sounds.add (juce::Array<juce::var> { first * blockSeconds, std::min ((last + 1) * blockSeconds, total / rate) });
+
+        // Peaks: the loudest block within "spacing" either side, not too far
+        // below the loudest of all.
+        float loudest = 0.0f;
+        size_t loudestAt = 0;
+
+        for (size_t i = 0; i < env.size(); ++i)
+            if (env[i] > loudest)
+            {
+                loudest = env[i];
+                loudestAt = i;
+            }
+
+        const int spread = juce::jmax (1, (int) std::llround (juce::jlimit (0.01, 5.0,
+                               static_cast<double> (msg.getProperty ("spacing", 0.1))) / 0.005));
+        const float floor = std::max (juce::Decibels::decibelsToGain (-60.0f),
+                                      loudest * juce::Decibels::decibelsToGain ((float) -juce::jlimit (1.0, 90.0,
+                                          static_cast<double> (msg.getProperty ("below_db", 30.0)))));
+        juce::Array<juce::var> peaks;
+
+        for (int i = 0; i < (int) env.size() && peaks.size() < 4000; ++i)
+        {
+            const float v = env[(size_t) i];
+
+            if (v < floor)
+                continue;
+
+            bool top = true;
+
+            for (int j = std::max (0, i - spread); j <= std::min ((int) env.size() - 1, i + spread) && top; ++j)
+                if (j != i && (env[(size_t) j] > v || (j < i && env[(size_t) j] == v)))
+                    top = false;
+
+            if (top)
+                peaks.add (juce::Array<juce::var> { where[(size_t) i] / rate, (double) dbOf (v) });
+        }
+
+        return Reply().set ("ok", true)
+                      .set ("seconds", total / rate)
+                      .set ("rate", rate)
+                      .set ("peak_db", (double) dbOf (loudest))
+                      .set ("peak_seconds", env.empty() ? 0.0 : where[loudestAt] / rate)
+                      .set ("sounds", sounds)
+                      .set ("peaks", peaks)
                       .toVar();
     }
 

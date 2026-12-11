@@ -422,6 +422,7 @@ def actions(win, menus):
     from . import ui_guard
     a, m, e, t, n, x = win.arrange, win.mix, win.edit, win.time, win.nudge, win.midi
     p = win.power
+    ae = win.audioedit.actions()
 
     def nudge(key, ctrl=False, shift=False, alt=False):
         return lambda: n.track_key(key, ctrl, shift, alt)
@@ -592,7 +593,7 @@ def actions(win, menus):
         "new-bus": m.new_bus,
         # Tools
         "play-notes": notes_track(x.toggle_mode), "notes": notes_track(x.open_notes),
-        "say-notes": x.toggle_say_notes, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
+        "say-notes": x.toggle_say_notes, "touch-pads": win.touch.open, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
         "mic-check": win.mic.open_check, "get-library": win.get_library,
         "get-everything": lambda: ui_samples.get_everything(win),
         "get-instruments": lambda: ui_instrumentpacks.open_packs(win),
@@ -600,6 +601,16 @@ def actions(win, menus):
         "install-all-instruments": install_all_instruments,
         "get-effects": lambda: ui_effectpacks.open_packs(win), "windows-plugins": lambda: ui_windows.open_windows(win),
         "look-plugins": look_for_plugins,
+        # Clip (ui_audioedit.py)
+        "ae-trim-start": ae["ae-trim-start"], "ae-trim-end": ae["ae-trim-end"],
+        "ae-fade-in-shape": ae["ae-fade-in-shape"], "ae-fade-out-shape": ae["ae-fade-out-shape"],
+        "ae-xfade": ae["ae-xfade"], "ae-gain": ae["ae-gain"], "ae-reverse": ae["ae-reverse"],
+        "ae-pitch": ae["ae-pitch"], "ae-pitch-up": ae["ae-pitch-up"], "ae-pitch-down": ae["ae-pitch-down"],
+        "ae-invert": ae["ae-invert"], "ae-mono": ae["ae-mono"], "ae-stretch-tempo": ae["ae-stretch-tempo"],
+        "ae-stretch-bars": ae["ae-stretch-bars"], "ae-strip": ae["ae-strip"], "ae-peak-next": ae["ae-peak-next"],
+        "ae-peak-previous": ae["ae-peak-previous"], "ae-peak-loudest": ae["ae-peak-loudest"],
+        "ae-import": ae["ae-import"], "ae-bounce": ae["ae-bounce"], "ae-freeze": ae["ae-freeze"],
+        "ae-hear": ae["ae-hear"],
         # View
         "bbt": lambda: win.say(n.toggle_bbt()),
         "preview": lambda: ui_preview.toggle(win), "preview-key": lambda: win.say(preview.toggle_follow_key()),
@@ -632,6 +643,8 @@ def checks(win, menus, cid):
         return cid[5:] not in menus.hidden
     if cid in ("macro-record", "mpe"):
         return win.power.checks(cid)
+    if cid.startswith("ae-"):
+        return win.audioedit.checks().get(cid, False)
     return {
         "loop": win.loop_on, "click": win.click, "follow-key": win.song.follow_key,
         "mute": bool(track and track.get("mute")), "solo": bool(track and track.get("solo")),
