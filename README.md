@@ -96,8 +96,17 @@ Build and try it with:
     level, where takes go, a take as an item of the song.
   - `ui_mic.py`: the window's side of it: Control+R, Control+Shift+R and
     the "Check the microphone" window.
+  - `ticks.py`: 960 ticks to a quarter note, the nudge amount (one
+    setting for every nudge key, a beat to a tick) and positions as bars,
+    beats and ticks, both kept in `XDG_CONFIG_HOME/sona-studio/positions.json`
+    as `{"bbt": false, "nudge": "quarter"}`; `fine_words` says a place
+    exactly, `parse` reads bar.beat.tick. No window.
+  - `ui_nudge.py`: the keys of micro edits (Comma, Period, Slash, with
+    Shift, Control, Alt), the Song menu's lines and the clip menu's, and G
+    in the Notes window.
   - `clips.py`: the clip at the playhead: the next and previous one,
-    moving it, splitting it, and a clip of sound's own volume, normalizing
+    moving it, splitting it, moving, slipping and trimming it by the nudge
+    amount, and a clip of sound's own volume, normalizing
     and fades (kept in its loop as "clip": {"db", "fade_in", "fade_out"},
     fades in beats). No window.
   - `levels.py`: how loud the song or a track is, in words. No window.
@@ -1221,6 +1230,97 @@ song.
 annotations.zip` makes the library from a downloaded copy and counts what
 is in it.
 
+## The timing check of the loop library
+
+`tools/loop-timing.py LIBRARY OUT.json` listens to every loop of a made
+library (only reading it) and writes `sonastudio/loop-timing.json`, which
+ships with Sona Studio. Needs numpy and ffmpeg (the command is in its
+docstring); the same library gives the same file. On the real library it
+takes under a minute on 12 threads.
+
+How: each loop is decoded to mono at 22,050 Hz; the rise of loudness in
+five bands, in frames of 256 samples every 64 (2.9 ms), is its onset
+envelope (taken as going round, so a sound at its very start counts);
+the peaks of that are its onsets, each placed to a fraction of a frame,
+less 2.2 ms (measured on made-up loops of clicks and drum hits). The beat
+is first found near the tempo it was given (up to 12 % either way) as the
+period at which the envelope folds most sharply, then fitted to the
+onsets near the grid by least squares. If a whole number of beats fills
+the file at that tempo, the file's length gives the tempo exactly. The
+tempo as Sona Studio plays it is kept unless the found one explains
+clearly more (the onsets on its grid weigh more than 1/0.85 times as
+much) and is either a whole number of bars filling the file or within 3 %
+of it (a loop with a tail). Where the first beat falls (the grid's
+phase, the one nearer the start when the grid between the beats fits as
+well) is compared with the start of the file.
+
+Each loop is then:
+
+- `ok`: as Sona Studio plays it, every beat within 15 ms of the click over
+  one time round;
+- `late` / `early`: its first beat more than 15 ms after (before) the
+  start of the file; corrected by `"start"`;
+- `tempo`: its beats drift more than 15 ms within one time round;
+  corrected by `"file_bpm"` and `"beats"`;
+- `length`: on the beat, but not cut on one (a tail after its last bar),
+  so it went round after an odd number of beats; it now goes round after
+  its last whole bar;
+- `uncertain`, and left as it is: no clear beat (the folded envelope's
+  peak less than 2.2 times its mean, or fewer than 4 onsets on the grid),
+  beats too loose (weighted spread over 25 ms, or the beat's place known
+  to worse than 4 ms; and when it is off, any spread over 15 ms: rendered
+  against the click, such loops were no better "corrected"), the two
+  halves of the loop putting the beat more than 8 ms apart, a tempo that
+  does not fit with no sure other, or a first beat more than 120 ms (or a
+  fifth of a beat) from the start, which is a pickup or an off-beat
+  start, not a moment of silence. Half or double time is counted, never
+  changed.
+
+On the library as it is made from FSL10K (8,049 loops): 3,420 ok, 243
+late, 69 early, 204 tempo, 107 length, 4,006 uncertain (1,409 loose, 780
+no clear beat, 746 unclear tempo, 623 first beat far from the start, 446
+halves disagree, 2 too short). Starts moved: median 23 ms, 90 % under
+84 ms. Tempos corrected: before, the median drift over one time round was
+412 ms. 1,742 loops have off-beats as strong as their beats (the tempo
+may be half or double; not changed).
+
+`library.apply_timing` (in `_ready`, for library loops) gives a loop
+`"timing"`: `"checked"`, `"fixed"` or `"uncertain"`; a fixed one gets
+`"file_bpm"`, `"beats"`, `"clean_cut": true` and `"start"`, and when its
+tempo was off, `"bpm"` becomes the found one and `"bpm_given"` keeps the
+old. A song saved before (library loops without `"timing"`, not pieces)
+gets the same on opening when its length in beats stays
+(`song.checked_timing`). Hearing a loop in Loops starts at its first beat
+(`"offset"`). `library.find(timing="checked")` is the Timing filter.
+
+Measured with the engine (December 11, 2026), 60 corrected loops chosen
+at random, each rendered at 90, 120 and 140 beats a minute before and
+after, the strongest onset near each click compared with it: the median
+error went from 40 ms to 5.5 ms, and the beats within 15 ms of the click
+from 30 % to 68 %. By kind: tempo 55 to 3 ms, late 26 to 8 ms, early 37
+to 16 ms. 135 of 179 renders were better, 33 more than 2 ms worse (loops
+whose strongest sound near a beat is not on it: the measure, too, is
+fooled by them). `checks/studio-timing-test.py --engine` keeps three
+made-up ones (late, early, tempo off) within 4 ms of every click at three
+tempos.
+
+## Micro edits
+
+`ticks.py` and the micro edits in `clips.py` (no window) and
+`ui_nudge.py`. Places stay beats (quarter notes) and are kept to the
+nearest tick. Moving a clip by the nudge amount changes its `"start"`.
+Slipping changes what is inside it: a recorded loop that goes round gets
+`"cut": {"round", "from"}` (as `bars.piece` makes it; `from` may be any
+number of ticks); a sound played once gets `"cut": {"from_seconds"}` and
+its `"seconds"` change; a loop of notes has its notes moved round. Trimming
+a start or an end shorter is `bars.piece`; longer, a loop that goes round
+gets `"cut"` with its `round` first, then a longer `"beats"`; notes move
+with a start made earlier; a sound played once can begin earlier only back
+to where its sound begins, and can't go past a cut end. Every one is a
+`song.change`, so undone like the rest, and written in the song file as
+before (an older Sona Studio plays a slipped or trimmed recorded loop as a
+piece of it, which it already knew).
+
 ## Sampled instruments
 
 `sonastudio/samples.py` (no window) and `ui_samples.py`. Real recorded
@@ -1439,7 +1539,12 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   path), "bpm" (its own tempo), "beats" (one time round, at that tempo),
   "stretch" (follow the song's tempo and go round; false: play once, as
   it is), "semitones", "gain_db", "song_bpm" (the tempo this piece is
-  stretched to, when the song's tempo changes)}}`. For a piece of a loop that was cut
+  stretched to, when the song's tempo changes), "start" (the timing check,
+  only when it is not 0: seconds into the file where one time round
+  begins, because the loop's first beat is there; less than 0, that far
+  before the end of one time round. The cycle is read round from there
+  before it is stretched, and a loop at the song's own tempo that only
+  needs moving is copied, not stretched)}}`. For a piece of a loop that was cut
   (`bars.py`), `audio` also has `"offset"` (seconds into the sound where
   the clip begins: into one time round the loop, at the song's tempo, for
   a loop that goes round; into the file for a sound played once) and
@@ -1627,6 +1732,12 @@ note from the computer's keys waits there. Each line is given the moment
 it arrived, which is when a `note` is taken to have been played.
 
 ## Tests
+
+`checks/studio-timing-test.py`: the timing check and micro edits; no
+argument but the Sona folder is the model (programs check), `--analysis`
+(numpy) sorts made-up loops of known tempo and start, `--engine` renders
+loops corrected late, early and for tempo at 90, 120 and 140 and a slipped
+clip (both in the `studio` check).
 
 `checks/studio-test.py`: `--model` (the loops and songs, part of the
 programs check) and the full test with the engine (the `studio` flake

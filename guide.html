@@ -47,6 +47,12 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#timing-check">the loop library's timing
+  checked</a>: loops that came in late, early or at the wrong tempo now land
+  on the click; and <a href="#micro-edits">micro edits</a>, moving a clip,
+  slipping what is inside it and trimming its ends by as little as a tick
+  (<kbd>Comma</kbd>, <kbd>Period</kbd>), and <a href="#micro-edits">positions
+  as bars, beats and ticks</a>.</li>
   <li>December 11, 2026: <a href="#tempo-changes">tempo changes</a>, at
   once or gradually, with decimals, 20 to 400 (<kbd>Shift+T</kbd>);
   <a href="#markers">markers</a> at any beat (<kbd>Control+J</kbd>); and
@@ -329,15 +335,42 @@ guitar riff, Guitar, 96 beats a minute, A minor, 2 bars".</p>
   <a href="#credits">Credits</a>.</li>
 </ul>
 
+<h3 id="timing-check">The timing check: loops that land on the click</h3>
+<p>Some loops of the library were not quite on the beat: a moment of
+silence before the first beat, so they came in late; a tempo that was a
+little off, so they drifted away from the click within each time round;
+or a file with a tail after the last bar, so they went round after an odd
+number of beats. Sona checked every loop of the library by listening to
+it, and Sona Studio puts right the ones it is sure of. Nothing has to be
+done: a loop that was put right simply lands on the click.</p>
+<ul>
+  <li><kbd>I</kbd> on a loop says what the check found: "Timing checked:
+  it is on the beat", "Timing checked and put right: it came in 40
+  milliseconds late", or "Timing uncertain": it has no clear beat (pads,
+  sounds that swell, speech) or its beats are too loose to say, so it
+  plays as it came.</li>
+  <li>Of about 8,000 loops, about 3,400 were on the beat already, about
+  620 were put right, and about 4,000 are uncertain. A loop is only
+  changed when the check is sure; a loop that seems to be in half or
+  double time is never changed.</li>
+  <li>The Timing filter (after Sort) can show only the loops whose timing
+  was checked. It is "Any timing" at first. Your own loops are always
+  shown.</li>
+  <li>Songs saved before get the corrections too when they are opened, as
+  long as no loop changes its length in the song.</li>
+</ul>
+
 <h3 id="search">Search and filters</h3>
-<p>For recorded loops and My loops, Search, Style, Tempo, Key and Sort
-come between Loop kinds and Loops.</p>
+<p>For recorded loops and My loops, Search, Style, Tempo, Key, Sort and
+Timing come between Loop kinds and Loops.</p>
 <ul>
   <li>Type words in Search: a name, an instrument, a style, or who made
   it. <kbd>Down</kbd> or <kbd>Enter</kbd> goes to the loops found.</li>
   <li>Style, Tempo and Key narrow the list. Tempo can be "Near the song's
   tempo", which is often what you want.</li>
   <li>Sort puts the list in order.</li>
+  <li>Timing: "Timing checked only" hides the loops whose
+  <a href="#timing-check">timing is uncertain</a>.</li>
 </ul>
 
 <h3 id="my-loops">Your own loops</h3>
@@ -656,6 +689,44 @@ of them; the track's menu has it too, as its line "The clip here".</p>
   half at the playhead: that is how you trim the start or the end of a
   recording, or take a part out of a loop.</li>
 </ul>
+
+<h3 id="micro-edits">Micro edits: by a beat, a sixteenth, or a tick</h3>
+<p>For the finest timing there is one setting, the nudge amount, and
+every nudge key uses it: a beat, half a beat, a quarter of a beat (a
+sixteenth note; this is how it starts), an eighth or a sixteenth of a
+beat, 10 ticks, or 1 tick. A tick is a 960th of a quarter note, as in Pro
+Tools, Logic and Cakewalk. The nudge amount is yours: chosen once, it is
+kept for every song.</p>
+<ul>
+  <li><kbd>Alt+Comma</kbd> and <kbd>Alt+Period</kbd> make the nudge amount
+  coarser and finer, and say it. It is in the Song menu (<kbd>F10</kbd>)
+  too, as "Nudge amount".</li>
+  <li><kbd>Comma</kbd> and <kbd>Period</kbd> move the clip at the playhead
+  earlier and later by the nudge amount, and say exactly where it is now:
+  "Pop bass 1 tick later, now at bar 3, beat 2, plus 12 ticks".</li>
+  <li><kbd>Shift+Comma</kbd> and <kbd>Shift+Period</kbd> slip: what is
+  inside the clip moves earlier or later, and the clip stays where it is.
+  A recorded loop goes round, so the end of it comes in at the start; the
+  notes of a part or loop come round the same way; a recording can be
+  slipped earlier, and back to where its sound begins.</li>
+  <li><kbd>Control+Comma</kbd> and <kbd>Control+Period</kbd> trim the
+  clip's start earlier or later; <kbd>Control+Shift+Comma</kbd> and
+  <kbd>Control+Shift+Period</kbd> its end. What you hear stays where it is
+  in the song: only where the clip begins or ends changes.</li>
+  <li><kbd>Slash</kbd> says where exactly the playhead is, the clip there,
+  where it begins and ends, and the nudge amount.</li>
+  <li>Each of these is undone with <kbd>Control+Z</kbd>. They are in the
+  clip's menu (<kbd>Shift+Enter</kbd>) too.</li>
+</ul>
+<p><strong>Positions as bars, beats and ticks.</strong> <kbd>Alt+Slash</kbd>
+(or the Song menu) turns it on and off; it is off at first and kept for
+every song. With it on, every place is said as three numbers, the way
+Pro Tools, Logic and Cakewalk show them: "5, 2, 480" is bar 5, beat 2,
+480 ticks into the beat. The beat is the time signature's bottom note: a
+quarter in four-four, an eighth in six-eight. It is used by
+<kbd>T</kbd>, the playhead, the nudges, the Notes list and markers. With
+it off, places are said in your words as before, and a place between the
+beats adds its ticks: "bar 3, beat 2, plus 12 ticks".</p>
 
 <!-- ================================================================ -->
 <h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
@@ -1287,11 +1358,16 @@ bar 1 beat 2, a quarter note, loud".</p>
   played as you come to it. <kbd>Space</kbd> or <kbd>Enter</kbd> plays it
   again.</li>
   <li><kbd>Left</kbd> and <kbd>Right</kbd> move the note earlier and
-  later by a sixteenth note.</li>
+  later by a sixteenth note. With <kbd>Shift</kbd>, by the
+  <a href="#micro-edits">nudge amount</a>, down to a tick.</li>
+  <li><kbd>G</kbd> puts the note at a place you type as bar.beat.tick,
+  like 5.2.480 (bar 5, beat 2, 480 ticks). <kbd>Slash</kbd> says exactly
+  where it is.</li>
   <li><kbd>U</kbd> and <kbd>D</kbd> move it up and down a semitone; with
   <kbd>Shift</kbd>, an octave. On the drum track they change the
   drum.</li>
-  <li><kbd>L</kbd> and <kbd>S</kbd> make it longer and shorter.</li>
+  <li><kbd>L</kbd> and <kbd>S</kbd> make it longer and shorter; with
+  <kbd>Shift</kbd>, by the nudge amount.</li>
   <li><kbd>Plus</kbd> and <kbd>Minus</kbd> make it louder and
   softer.</li>
   <li><kbd>A</kbd> or <kbd>Insert</kbd> adds a note after the one you
@@ -1710,6 +1786,18 @@ field such as Search.</p>
   later</li>
   <li><kbd>Control+Shift+Left</kbd>, <kbd>Control+Shift+Right</kbd>: a
   bar earlier, later</li>
+  <li><kbd>Comma</kbd>, <kbd>Period</kbd>: earlier, later by the nudge
+  amount</li>
+  <li><kbd>Shift+Comma</kbd>, <kbd>Shift+Period</kbd>: slip what is inside
+  it earlier, later</li>
+  <li><kbd>Control+Comma</kbd>, <kbd>Control+Period</kbd>: its start
+  earlier, later</li>
+  <li><kbd>Control+Shift+Comma</kbd>, <kbd>Control+Shift+Period</kbd>: its
+  end earlier, later</li>
+  <li><kbd>Alt+Comma</kbd>, <kbd>Alt+Period</kbd>: the nudge amount
+  coarser, finer</li>
+  <li><kbd>Slash</kbd>: where exactly; <kbd>Alt+Slash</kbd>: positions as
+  bars, beats and ticks, on or off</li>
   <li><kbd>Control+K</kbd>: split it in two here</li>
   <li><kbd>Control+C</kbd>: copy it</li>
   <li><kbd>Delete</kbd>: remove it</li>
@@ -1859,6 +1947,11 @@ field such as Search.</p>
   the drum track)</li>
   <li><kbd>Shift+U</kbd>, <kbd>Shift+D</kbd>: an octave up, down</li>
   <li><kbd>L</kbd>, <kbd>S</kbd>: longer, shorter</li>
+  <li><kbd>Shift+Left</kbd>, <kbd>Shift+Right</kbd>, <kbd>Shift+L</kbd>,
+  <kbd>Shift+S</kbd>: the same by the nudge amount</li>
+  <li><kbd>G</kbd>: put the note at a place typed as bar.beat.tick</li>
+  <li><kbd>Slash</kbd>: its exact place; <kbd>Alt+Comma</kbd>,
+  <kbd>Alt+Period</kbd>, <kbd>Alt+Slash</kbd>: as in Song</li>
   <li><kbd>Plus</kbd>, <kbd>Minus</kbd>: louder, softer</li>
   <li><kbd>A</kbd>, <kbd>Insert</kbd>: add a note</li>
   <li><kbd>Delete</kbd>: remove the note</li>

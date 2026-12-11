@@ -26,6 +26,8 @@ Keys:
     Search              type words: a name, an instrument, a style, a maker;
                         Down or Enter goes to the loops found
     Style, Tempo, Key, Sort  narrow the list and put it in order
+    Timing              "Timing checked only" hides the loops whose timing
+                        is uncertain (I says what the timing check found)
 
   In Loops
     Up, Down            hear each loop: a recorded loop as it was recorded,
@@ -105,6 +107,19 @@ Keys:
                         a part or a recording, with its bar
     Shift+Left, Shift+Right  the clip at the playhead a beat earlier, later
                         (with Control: a bar)
+    Comma, Period       the clip at the playhead earlier, later by the
+                        nudge amount (a beat down to a tick; 960 ticks to
+                        a quarter note)
+    Shift+Comma, Shift+Period  slip: what is inside the clip earlier,
+                        later; the clip stays where it is
+    Control+Comma, Control+Period  the clip's start earlier, later
+    Control+Shift+Comma, Control+Shift+Period  the clip's end earlier, later
+    Alt+Comma, Alt+Period  the nudge amount coarser, finer (one setting for
+                        every nudge, kept for every song)
+    Slash               where exactly: the playhead and the clip there, and
+                        the nudge amount
+    Alt+Slash           positions as bars, beats and ticks ("5, 2, 480"),
+                        on or off
     Control+K           split the clip at the playhead in two there; Delete
                         then takes away the half at the playhead
     Shift+Enter         the clip's menu: for a recording or a recorded loop
@@ -237,7 +252,11 @@ move the note a sixteenth earlier or later; U and D a semitone up or down
 (with Shift an octave; on the drum track another drum); L and S longer
 and shorter; Plus and Minus louder and softer; A or Insert adds a note
 (or play one on a MIDI keyboard); Delete removes it; Escape closes, and
-one Control+Z then takes back everything changed there.
+one Control+Z then takes back everything changed there. With Shift, Left
+and Right move the note, and L and S make it longer and shorter, by the
+nudge amount; G puts it at a place typed as bar.beat.tick (like 5.2.480);
+Slash says its exact place; Alt+Comma, Alt+Period and Alt+Slash as in
+Song.
 
 New song from a genre (Control+Shift+N): Alt+G Genre, Alt+T Tempo, Alt+K
 Key, Alt+L Length, Alt+M makes the song, Escape makes nothing.
