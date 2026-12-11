@@ -100,7 +100,9 @@ Keys:
     Control+Shift+H     the sections of the song, as a list
     F10                 the Song menu: bars and sections, how loud, export
                         the marked bars or each track, templates, and
-                        "Use musicians' words" (measure, forte, Allegro)
+                        Words: producer words (bars, decibels), classical
+                        words (measure, forte, Allegro) or jazz words
+                        (bars, choruses, D minor 7)
     Space               play from the playhead, or stop
     Shift+Space         while the song plays: stop, and the playhead stays
                         where it stopped
@@ -335,7 +337,7 @@ def run_gui():
             super().__init__(title=NAME)
             self.set_default_size(820, 640)
             self.announce_ok = self.can_announce()
-            musical.load()               # musicians' words, if the person chose them (words.py)
+            musical.load()               # producer, classical or jazz words, as the person chose (words.py)
             self.song = Song()
             self.playhead = 0.0
             self.track_index = 0
@@ -600,16 +602,21 @@ def run_gui():
             if not musical.on():
                 return
             for mi in menu.get_children():
+                if getattr(mi, "keep_words", False) or (isinstance(mi, Gtk.MenuItem)
+                                                        and mi.get_label() in musical.MENU_LABELS.values()):
+                    continue            # F10, Words: its lines keep their own words
                 if isinstance(mi, Gtk.MenuItem) and mi.get_label():
                     mi.set_label(self.words(mi.get_label()))
                 sub = mi.get_submenu() if isinstance(mi, Gtk.MenuItem) else None
                 if sub is not None:
                     self.words_menu(sub)
 
-        def toggle_words(self):
-            """F10, Use musicians' words: on or off, kept for next time,
-            and everything shown is said anew in the words chosen."""
-            musical.set_on(not musical.on())
+        def set_words(self, mode):
+            """F10, Words: producer, classical or jazz words, kept for next
+            time, and everything shown is said anew in the words chosen."""
+            if mode == musical.mode():
+                return
+            musical.set_mode(mode)
             musical.save()
             self.apply_words()
             self.say(musical.switched_words(), raw=True)
@@ -678,8 +685,8 @@ def run_gui():
                 words += f"Playhead at {place_words(self.playhead, False)}. "
             if not self.midi.recording:
                 words += self.arrange.where_words(self.play_beat if self.playing else self.playhead)   # the section
-            words += f"{musical.tempo(song.tempo)}, {song.key_words()}"
-            words += f", {musical.time_signature()}." if musical.on() else "."
+            words += f"{musical.tempo(song.tempo)}, {musical.key(song.key_words())}"
+            words += f", {musical.time_signature()}." if musical.classical() else "."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
             if song.volume:
@@ -1354,18 +1361,10 @@ def run_gui():
             self.loud_since = None
             over = max(1, math.ceil(self.loud_max - 0.05))
             if musical.on():
-                # Said as a musician would hear it; how far to turn down
-                # in presses (each is a decibel), not in decibels.
-                steps = f"about {over} step{'s' if over != 1 else ''}"
-                if self.loud_told:
-                    self.say(f"Still too loud at measure {self.loud_bar}: turn it down {steps} more.", raw=True)
-                elif self.loud_once:
-                    self.say(f"The music is too loud at measure {self.loud_bar} and will distort. "
-                             f"Turn it down {steps}.", raw=True)
-                else:
-                    self.say(f"The music is too loud at measure {self.loud_bar} and will distort. Turn it "
-                             f"down {steps}: Control+Shift+Down softens the whole song; Control+Down in "
-                             f"Song, one part.", raw=True)
+                # Said as a musician would hear it (classical or jazz words);
+                # how far to turn down in presses (each is a decibel), not
+                # in decibels.
+                self.say(musical.too_loud(self.loud_bar, over, self.loud_told, self.loud_once), raw=True)
                 self.loud_told = self.loud_once = True
                 return
             where = f"bar {self.loud_bar}"
@@ -1410,7 +1409,7 @@ def run_gui():
 
         def loop_words(self):
             words = bars_words(*self.loop_bars())
-            return words if self.loop_range else f"the whole song, {words}"
+            return words if self.loop_range else f"{musical.whole_song_loop()}, {words}"
 
         def forget_loop_marks(self):
             """Shift+L: the bars marked with [ and ] are forgotten; the loop
@@ -1423,6 +1422,17 @@ def run_gui():
             self.say("The marked bars are forgotten: the loop goes round the whole song.")
             if self.playing and self.loop_on:
                 self.play()
+
+        def count_choruses(self):
+            """Jazz words: while the loop goes round the whole song (the
+            form), each time it starts again is said: 'Chorus 2.'"""
+            if not (musical.jazz() and self.loop_on and self.loop_range is None):
+                return
+            last = getattr(self, "chorus_beat", self.play_beat)
+            if self.play_beat < last - BEATS_PER_BAR / 2:
+                self.chorus = getattr(self, "chorus", 1) + 1
+                self.say(musical.chorus(self.chorus), log=False)
+            self.chorus_beat = self.play_beat
 
         def toggle_loop(self):
             if self.loop_on:
@@ -1476,6 +1486,7 @@ def run_gui():
                 start = 0.0
                 self.say("The playhead is after the end, so the song plays from the start.")
             self.play_from = start
+            self.chorus, self.chorus_beat = 1, start     # jazz words: each time round the form is a chorus
             self.engine.send("play", self.on_play_state, loop=loop, **{"from": start})
             self.playing = True
             self.play_beat = start
@@ -1524,6 +1535,7 @@ def run_gui():
             if not self.playing or not msg.get("ok"):
                 return
             self.play_beat = float(msg.get("beat", 0))
+            self.count_choruses()
             if not msg.get("playing"):
                 # Stopped by the engine itself (the sound device changed).
                 self.playing = False
@@ -1703,8 +1715,9 @@ def run_gui():
             self.arrange.song_changed()
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
-                         f"{song.end() // BEATS_PER_BAR:.0f} bars, {musical.tempo(song.tempo)}, {song.key_words()}"
-                         + (f", {musical.time_signature()}." if musical.on() else "."))
+                         f"{song.end() // BEATS_PER_BAR:.0f} bars, {musical.tempo(song.tempo)}, "
+                         f"{musical.key(song.key_words())}"
+                         + (f", {musical.time_signature()}." if musical.classical() else "."))
             missing = song.missing(self.resolve)
             gone = recordings.missing_words(missing)    # recordings from the microphone
             if gone:
@@ -1768,8 +1781,7 @@ def run_gui():
                     except OSError as e:
                         words += f" The credits file could not be written: {e.strerror}."
                 if msg.get("too_loud") and musical.on():
-                    words += (" Careful: the music is too loud in places, and the sound file distorts there. "
-                              "Turn the whole song down with Control+Shift+Down, then export it again.")
+                    words += musical.export_too_loud()      # classical or jazz words
                 elif msg.get("too_loud"):
                     words += (" Careful: the song is too loud in places, and the sound file distorts there. "
                               "Turn the whole song down with Control+Shift+Down, then export it again.")

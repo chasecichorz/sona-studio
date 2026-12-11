@@ -38,14 +38,19 @@ Build and try it with:
   - `notes.py`: notes in words, the way musicians say them ("C 4", "C
     major", "a quarter note", "bar 2 beat 3 and a half", "loud"), and
     which note each key of the computer plays.
-  - `words.py`: musicians' words, off unless chosen (F10, the last line
-    of the Song menu; kept in `XDG_CONFIG_HOME/sona-studio/words.json`):
-    measure for bar, part for track, passage for part and clip, dynamics
-    for decibels, tempo markings, notes as written. `text()` changes any
-    text shown or said, keeping the names in the song; the window's
-    `say`, `fill`, `set_row_text`, menus and questions go through it
-    (`raw=True` for words a plugin owns, or already in musicians' words).
-    Off, everything says exactly what it always said
+  - `words.py`: the three word modes, producer (the default: exactly
+    what Sona Studio always said), classical and jazz (F10, Words, the
+    last line of the Song menu; kept in
+    `XDG_CONFIG_HOME/sona-studio/words.json` as `{"words": MODE}`; the
+    first version's `{"musicians_words": true}` is read as classical).
+    Classical: measure for bar, part for track, passage for part and clip,
+    dynamics, tempo markings, notes as written. Jazz: bars and beats as
+    counted, part for track, take for part, levels, jazz tempo words,
+    "in F", chord symbols (`jazz_chord`), pushes, choruses. `text()`
+    changes any text shown or said, keeping the names in the song; the
+    window's `say`, `fill`, `set_row_text`, menus and questions go through
+    it (`raw=True` for words a plugin owns, or already in the mode's
+    words). Producer words say exactly what they always said
     (`checks/studio-words-test.py`, part of the programs check).
   - `parts.py`: parts (what someone recorded, or notes changed by hand):
     making one from a recording, tidying its timing, changing its notes.

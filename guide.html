@@ -56,7 +56,7 @@ In Sona Studio itself, <kbd>F1</kbd> opens this guide and
   <li><a href="#trouble">When something goes wrong</a></li>
   <li><a href="#keys">Every key, by where you are</a></li>
   <li><a href="#words">Words musicians use</a></li>
-  <li><a href="#musicians-words">Musicians' words: Sona Studio in the words of a band</a></li>
+  <li><a href="#musicians-words">Words: producer, classical or jazz</a></li>
 </ol>
 </nav>
 
@@ -1198,7 +1198,7 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><kbd>Control+Shift+Up</kbd>, <kbd>Control+Shift+Down</kbd>: the
   whole song louder or quieter</li>
   <li><kbd>F4</kbd>: say notes as they are played, on or off</li>
-  <li><kbd>F10</kbd>: the Song menu (its last line turns <a href="#musicians-words">musicians' words</a> on and off)</li>
+  <li><kbd>F10</kbd>: the Song menu (its last line, Words, chooses <a href="#musicians-words">producer, classical or jazz words</a>)</li>
   <li><kbd>Control+L</kbd>: how loud the whole song is</li>
   <li><kbd>Control+Shift+L</kbd>: how loud the track you are on is,
   alone</li>
@@ -1372,15 +1372,24 @@ In each of those windows, <kbd>F1</kbd> says its keys aloud.</p>
 <p><a href="#contents">Back to the contents</a></p>
 
 <!-- ================================================================ -->
-<h2 id="musicians-words">19. Musicians' words: Sona Studio in the words of a band</h2>
-<p>If you learned music in a school band, an orchestra or lessons,
-Sona Studio can speak your language instead of a recording studio's.
-Press F10 for the Song menu and choose <strong>Use musicians' words:
-measure, forte, Allegro</strong>, the last line. It is a check box: choose
-it again to go back. Sona Studio says which is on, the lists change at
-once, and the choice is kept for next time. It changes only what is said
-and shown, never your songs.</p>
-<p>With musicians' words on:</p>
+<h2 id="musicians-words">19. Words: producer, classical or jazz</h2>
+<p>Sona Studio can speak three ways. Press F10 for the Song menu, choose
+<strong>Words</strong>, its last line, and then one of:</p>
+<ul>
+  <li><strong>Producer words (bars, decibels, tracks)</strong>: a
+  recording studio's words. This is how Sona Studio speaks unless you
+  choose otherwise.</li>
+  <li><strong>Classical words (measures, forte, Allegro)</strong>: for
+  those who learned music in a school band, an orchestra or lessons.</li>
+  <li><strong>Jazz words (bars, choruses, D minor 7)</strong>: for those
+  who learned music on the bandstand.</li>
+</ul>
+<p>The line you chose is checked. Sona Studio says which words it uses
+now, the lists change at once, and the choice is kept for next time. It
+changes only what is said and shown, never your songs. If you turned on
+"Use musicians' words" in the first version, you have classical words.</p>
+<h3>Classical words</h3>
+<p>With classical words:</p>
 <ul>
   <li>A bar is a <strong>measure</strong>: "Measure 9, beat 3",
   "measures 9 to 16".</li>
@@ -1413,8 +1422,51 @@ and shown, never your songs.</p>
   or fortissimo.</li>
   <li>Tidy timing (Q) is <strong>tidy the rhythm</strong>.</li>
 </ul>
-<p>Some things keep their studio words, because they have no band
-equivalent: loops, the playhead (the place you are at), pan (left and
+<h3>Jazz words</h3>
+<p>With jazz words:</p>
+<ul>
+  <li>A bar stays a <strong>bar</strong>: "Bar 9, beat 3", "bars 9 to 16"
+  for an 8-bar phrase.</li>
+  <li>A track is a <strong>part</strong>: "Deleted the part Bass". Notes
+  you recorded or wrote are a <strong>take</strong>: "Take 2".</li>
+  <li>Tempo gets a jazz tempo word: "120 beats a minute, medium tempo".
+  The words: ballad below 80, medium slow 80 to 99, medium 100 to 149,
+  medium up 150 to 179, up-tempo 180 to 239, burning 240. Sona Studio
+  has no swing setting, so it never claims a feel.</li>
+  <li>The key is said "in F" or "in B flat minor".</li>
+  <li>Volume is in plain <strong>levels</strong>, not decibels: a whisper,
+  very soft, soft, medium soft, medium, medium loud, loud, shouting. A
+  part as it comes is medium. Four presses of Control+Up or Control+Down
+  go from one level to the next, and each says the way and the level:
+  "Bass: up a step, now medium loud." In between: "a little over medium",
+  "between medium and medium loud".</li>
+  <li>A muted part is <strong>laying out</strong>; M again and it
+  <strong>comes back in</strong>.</li>
+  <li>When the song is too loud: "The band is too loud at bar 9 and will
+  distort. Bring it down about 3 steps."</li>
+  <li>In the Notes list (F2), a note reads "C sharp 4, quarter note, bar 3,
+  the and of two", with beats counted as you count them: "on the one",
+  "beat two", "the and of three", "the e of four". A note on the and of
+  four that rings over the bar line is <strong>pushed</strong>: "pushed
+  into bar 5".</li>
+  <li><strong>Chord symbols</strong>: when three or more notes start
+  together, each of their lines in the Notes list ends with the chord:
+  "chord: D minor 7". A chord you play with Say notes on (F4) is said the
+  same way. Sona Studio knows triads, sixths, sevenths (also as shells
+  without the fifth), half-diminished and diminished 7, sus chords, 9,
+  11 and 13 chords, 6 9, and altered chords like "G 7 flat 9" and "F 7
+  sharp 9". When the lowest note is not the root, it says the bass:
+  "C major 7 over E". When it is not sure, it says the notes by name.</li>
+  <li>Tidy timing (Q) is <strong>tighten the time</strong>.</li>
+  <li>Naming a section (Control+H) suggests the jazz form: Intro, Head,
+  A section, Bridge, Solos, Out chorus or Tag.</li>
+  <li>The loop round the whole song (L with no bars marked) goes round
+  <strong>the whole form</strong>, and each time it starts again Sona
+  Studio says the <strong>chorus</strong>: "Chorus 2."</li>
+</ul>
+<h3>What stays as it is</h3>
+<p>Some things keep their studio words in every mode, because they have
+no band equivalent: loops, the playhead (the place you are at), pan (left and
 right), mute and solo, effects, plugins and their settings, MIDI, and how
 loud the whole song is measured (LUFS, in Control+L). A recording's own
 volume (Shift+Enter on it) stays in decibels too.</p>

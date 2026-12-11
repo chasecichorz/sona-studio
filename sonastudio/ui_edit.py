@@ -363,13 +363,23 @@ class EditUI:
                 item(n, lambda n=n: self.new_from_template(n), inner)
             top.set_submenu(inner)
             menu.append(top)
-        # Musicians' words (words.py): a choice of the person's, not of the
-        # song. Its label has no word that musicians' words would change.
+        # Words (words.py): producer, classical or jazz, a choice of the
+        # person's, not of the song. These lines keep their own words in
+        # every mode (keep_words: win.words_menu leaves them).
         menu.append(Gtk.SeparatorMenuItem())
-        check = Gtk.CheckMenuItem(label="Use musicians' words: measure, forte, Allegro")
-        check.set_active(musical.on())
-        check.connect("activate", lambda _m: win.toggle_words())
-        menu.append(check)
+        top = Gtk.MenuItem(label="Words")
+        top.keep_words = True
+        inner = Gtk.Menu()
+        group = None
+        for mode in musical.MODES:
+            radio = Gtk.RadioMenuItem.new_with_label_from_widget(group, musical.MENU_LABELS[mode])
+            group = radio
+            radio.keep_words = True
+            radio.set_active(musical.mode() == mode)
+            radio.connect("toggled", lambda m, mode=mode: m.get_active() and win.set_words(mode))
+            inner.append(radio)
+        top.set_submenu(inner)
+        menu.append(top)
 
     def fill_clip_menu(self, menu):
         """The lines for the clip at the playhead (its own menu, Shift+Enter,
