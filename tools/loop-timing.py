@@ -18,6 +18,8 @@ with how Sona Studio plays the loop, and sorts each loop:
     late       it comes in late (or early) by more than 15 ms
     tempo      its beats drift by more than 15 ms over one time round: the
                tempo it was given (or its length) is off
+    length     on the beat, but not cut on one (a tail after the last bar),
+               so it went round after an odd number of beats
     uncertain  no clear beat (pads, ambience, speech, a sound that swells)
                or the analysis does not agree with itself
 
@@ -57,6 +59,7 @@ MAX_SHIFT_PART = 0.2        # nor is one of more than a fifth of a beat
 MIN_CLARITY = 2.2           # the beat profile's peak over its mean, below which there is no clear beat
 MAX_HALVES_MS = 8.0         # the two halves of a loop must put the beat within this of each other
 MAX_SPREAD_MS = 25.0        # the beats' onsets may be this loose around the grid (weighted); looser is no beat
+FIX_SPREAD_MS = 15.0        # a loop is only put right when its beats are this tight
 MAX_ERROR_MS = 4.0          # and where the beat is must be known this well (the spread over the root of the onsets used)
 TEMPO_EVIDENCE = 0.85      # the tempo as played is kept if its beats explain this much of what the found one does
 TEMPO_SEARCH = 0.12         # a tempo up to 12 % away from the one given is looked for
@@ -234,8 +237,8 @@ def analyse(x, rate, stated_bpm, beats, file_bpm):
         fine_tune = not clean and abs(p_found / p0 - 1) <= 0.03
         if used_k.sum() >= 3 and w[used_k].sum() >= TEMPO_EVIDENCE * w[used].sum():
             p_true, at, used, spread = p_k, at_k, used_k, spread_k
-            exact, clean = seconds / p0, True
-            n_found = beats
+            exact, n_found = seconds / p0, beats
+            clean = abs(exact - beats) <= max(0.06, 0.004 * beats)
         elif not (whole_bars or fine_tune):
             # The tempo it was given does not fit, and no other tempo
             # fits well enough to be sure of: left as it is.
@@ -285,8 +288,21 @@ def analyse(x, rate, stated_bpm, beats, file_bpm):
                       else "its beats are loose" if spread * 1000 > MAX_SPREAD_MS or known * 1000 > MAX_ERROR_MS
                       else "its halves do not agree")
         return out
+    room = (seconds - max(0.0, start)) / p_true
     if worst * 1000 <= OK_MS:
+        if not clean and beats % 4 and room >= 4 and int(room // 4) * 4 != beats:
+            # On the beat, but not cut on one: a tail of reverb after the
+            # last bar made it go round after an odd number of beats.
+            out["class"] = "length"
+            out["fix"] = {"file_bpm": round(60.0 / p_true, 4), "beats": int(room // 4) * 4, "start": 0.0}
+            return out
         out["class"] = "ok"
+        return out
+    if spread * 1000 > FIX_SPREAD_MS:
+        # Off, but its beats are too loose to say by how much: rendered
+        # against the click, such loops were no better put "right".
+        out["class"] = "uncertain"
+        out["why"] = "its beats are loose"
         return out
     out["class"] = "tempo" if abs(drift) * 1000 > OK_MS else ("late" if start > 0 else "early")
     if abs(start) * 1000 > MAX_SHIFT_MS or abs(start) > MAX_SHIFT_PART * p_true:
@@ -300,7 +316,6 @@ def analyse(x, rate, stated_bpm, beats, file_bpm):
     else:
         # Not cut on a beat (a tail of reverb after the last bar, say):
         # it goes round after its last whole bar.
-        room = (seconds - max(0.0, start)) / p_true
         new_beats = int(room // 4) * 4 if room >= 4 else max(1, int(room))
     out["fix"] = {"file_bpm": round(60.0 / p_true, 4), "beats": int(new_beats),
                   "start": round(float(start), 4) if abs(start) * 1000 > OK_MS / 3 else 0.0}
@@ -339,7 +354,7 @@ def table(results, loops):
                      "before the file ends) found by listening. uncertain: no clear beat; left as they are.",
             "thresholds": {"ok_ms": OK_MS, "max_shift_ms": MAX_SHIFT_MS, "max_shift_part": MAX_SHIFT_PART,
                            "min_clarity": MIN_CLARITY, "max_halves_ms": MAX_HALVES_MS,
-                           "max_spread_ms": MAX_SPREAD_MS, "max_error_ms": MAX_ERROR_MS, "tempo_evidence": TEMPO_EVIDENCE,
+                           "max_spread_ms": MAX_SPREAD_MS, "fix_spread_ms": FIX_SPREAD_MS, "max_error_ms": MAX_ERROR_MS, "tempo_evidence": TEMPO_EVIDENCE,
                            "tempo_search": TEMPO_SEARCH},
             "ok": sorted(ok), "uncertain": sorted(uncertain),
             "fixed": dict(sorted(fixed.items(), key=lambda kv: int(kv[0])))}
@@ -355,7 +370,7 @@ def report(results, loops):
     drift = [abs(r["drift_ms"]) for r in fixed if r["class"] == "tempo"]
     hd = sum(1 for r in results.values() if r.get("half_or_double") and r["class"] != "uncertain")
     lines = [f"Loops checked: {len(results)}"]
-    for k in ("ok", "late", "early", "tempo", "uncertain"):
+    for k in ("ok", "late", "early", "tempo", "length", "uncertain"):
         lines.append(f"  {k}: {classes.get(k, 0)}")
     lines.append(f"Corrected: {len(fixed)}")
     if late:
