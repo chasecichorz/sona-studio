@@ -324,6 +324,10 @@ class FindWindow:
 
     def on_entry_key(self, _e, event):
         key = Gdk.keyval_name(event.keyval)
+        if key == "Escape":
+            # (A search box takes Escape to empty itself: here it closes.)
+            self.dialog.response(Gtk.ResponseType.CANCEL)
+            return True
         if key in ("Down", "KP_Down"):
             row = self.list.get_selected_row() or self.list.get_row_at_index(0)
             if row is not None:

@@ -697,6 +697,10 @@ def run_gui():
                 sc.set_min_content_height(height)
             if width:
                 sc.set_min_content_width(width)
+                # (With no scrolling sideways that alone is not kept: the
+                # names in the list are cut short to fit, so it was as
+                # narrow as its title.)
+                sc.set_size_request(width, -1)
             sc.add(child)
             frame.add(sc)
             return frame
