@@ -23,7 +23,10 @@ NOTES_HELP = ("Up and Down: the notes, each played as you come to it. Left and R
               "shorter. With Shift, Left, Right, L and S go by the nudge amount (Alt+Comma and Alt+Period change it); "
               "G puts the note at a place typed as bar.beat.tick; Slash says its exact place. "
               "Plus and Minus: louder and softer. A: add a note after this one; a key played on a "
-              "MIDI keyboard adds that note. Delete: remove the note. Space: hear it again. Escape: done.")
+              "MIDI keyboard adds that note. Delete: remove the note. Space: hear it again. "
+              "E or Shift+Insert: add a controller, pitch bend or program change; on one of those, Left and Right "
+              "move it, U and D change its value (Shift: by ten), Enter types it. K: scale degrees said or not. "
+              "Escape: done.")
 
 
 class MidiUI:
@@ -249,6 +252,8 @@ class MidiUI:
         pitch = words.key_pitch(name, self.octave, drums)
         if pitch is None:
             return False
+        from . import scales
+        pitch = scales.snap_for(win.song, pitch, drums)      # onto the song's scale, when chosen (Shift+K)
         if name in self.down:
             return True                 # the key is held: the computer repeats it
         track = self.track()
@@ -546,13 +551,15 @@ class NotesWindow:
             self.list.remove(child)
 
         def order(a, b):
-            ka = (a.note["beat"], a.note["pitch"]) if a.note else (0, 0)
-            kb = (b.note["beat"], b.note["pitch"]) if b.note else (0, 0)
+            ka = (a.note["beat"], a.note.get("pitch", -1)) if a.note else (0, 0)
+            kb = (b.note["beat"], b.note.get("pitch", -1)) if b.note else (0, 0)
             return (ka > kb) - (ka < kb)
         self.list.set_sort_func(order)
         for note in self.edit.notes:
             self.add_row(note)
-        if not self.edit.notes:
+        for ev in self.edit.events:
+            self.add_row(ev)            # controllers, pitch bend, programs (events.py)
+        if not self.edit.notes and not self.edit.events:
             self.add_row(None)
         self.filling = False
         self.select(self.edit.current())
@@ -576,6 +583,8 @@ class NotesWindow:
     def on_selected(self, _list, row):
         if self.filling or row is None or row.note is None:
             return
+        if "kind" in row.note:
+            return                      # an event: its line says it
         self.edit.select(row.note)
         self.hear()
 
@@ -616,7 +625,8 @@ class NotesWindow:
             self.hear()
 
     def refresh_lines(self):
-        """Every line said anew (positions as bars, beats and ticks)."""
+        """Every line said anew (positions as bars, beats and ticks; scale
+        degrees)."""
         for row in self.list.get_children():
             if row.note is not None:
                 text = self.win.words(self.edit.line(row.note))
@@ -640,6 +650,115 @@ class NotesWindow:
         is played.)"""
         self.added(self.edit.add(pitch, velocity))
 
+    # ----- events: controllers, pitch bend, program changes -----
+    def current_event(self):
+        row = self.list.get_selected_row()
+        return row.note if row is not None and row.note is not None and "kind" in row.note else None
+
+    def event_changed(self, ev, said):
+        row = self.row_of(ev)
+        if row is not None:
+            text = self.win.words(self.edit.line(ev))
+            row.get_child().set_text(text)
+            row.get_accessible().set_name(text)
+            row.changed()
+        self.say(said)
+
+    def event_key(self, ev, key, lower, shift):
+        """A key on an event's line. True if it was one of its keys."""
+        edit = self.edit
+        if key in ("Left", "Right", "KP_Left", "KP_Right"):
+            self.event_changed(ev, edit.event_move(ev, 1 if key.endswith("Right") else -1))
+        elif lower in ("u", "d"):
+            self.event_changed(ev, edit.event_value(ev, (10 if shift else 1) * (1 if lower == "u" else -1)))
+        elif key in ("plus", "equal", "KP_Add", "minus", "KP_Subtract"):
+            self.event_changed(ev, edit.event_value(ev, 10 if key in ("plus", "equal", "KP_Add") else -10))
+        elif key in ("Return", "KP_Enter"):
+            from . import events
+            low, high = events.LIMITS[ev["kind"]]
+            got = self.win.ask_number(events.what_words(ev), f"The value, {low} to {high}:", ev["value"], low, high)
+            if got is not None:
+                self.event_changed(ev, edit.event_value(ev, value=got))
+        elif key in ("Delete", "KP_Delete"):
+            said = edit.event_delete(ev)
+            row = self.row_of(ev)
+            if row is not None:
+                self.list.remove(row)
+            if not edit.notes and not edit.events:
+                self.add_row(None)
+                self.select(None)
+            else:
+                self.select(edit.current() if edit.notes else edit.events[0])
+            self.say(said)
+        elif lower in ("l", "s"):
+            self.say("A controller, a pitch bend or a program change has no length.")
+        elif key == "space":
+            self.say(self.edit.line(ev) + ".")
+        elif lower == "g" or key in ("slash", "comma", "period"):
+            self.say("On an event, Left and Right move it by a sixteenth note.")
+        else:
+            return False
+        return True
+
+    def add_event(self):
+        """E or Shift+Insert: what kind of event, and its value, at the
+        place of the line the person is on."""
+        from . import events
+        Gtk = self.ui.Gtk
+        dialog = Gtk.Dialog(title=self.win.words("Add an event"), transient_for=self.dialog, modal=True)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "_Add", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        box = dialog.get_content_area()
+        box.set_border_width(8)
+        box.set_spacing(6)
+        g = Gtk.Grid(row_spacing=6, column_spacing=6)
+        box.pack_start(g, False, False, 0)
+        from .ui_time import labelled_combo, value_of
+        kinds = [(("cc", n), events.cc_name(n).capitalize()) for n in events.COMMON]
+        kinds += [(("bend", None), "Pitch bend"), (("program", None), "Program change")]
+        kinds += [(("cc", n), f"Controller {n}" + (f", {events.CC_NAMES[n]}" if n in events.CC_NAMES else ""))
+                  for n in range(128) if n not in events.COMMON and n not in (0, 32) and n < 120]
+        kind = labelled_combo(g, 0, "_Kind:", "Kind", kinds, ("cc", 64))
+        lab = Gtk.Label(label="_Value:", use_underline=True, xalign=0)
+        spin = Gtk.SpinButton.new_with_range(-8192, 8191, 1)
+        spin.set_value(127)
+        spin.get_accessible().set_name("Value")
+        lab.set_mnemonic_widget(spin)
+        g.attach(lab, 0, 1, 1, 1)
+        g.attach(spin, 1, 1, 1, 1)
+        note = Gtk.Label(label=self.win.words("A pedal: 127 down, 0 up. Pitch bend: -8192 to 8191, 0 the centre. "
+                                              "Program: 0 to 127 (General MIDI's 1 to 128)."), xalign=0)
+        note.set_line_wrap(True)
+        box.pack_start(note, False, False, 0)
+        dialog.show_all()
+        kind.grab_focus()
+        answer = dialog.run()
+        (k, number), value = value_of(kind), int(spin.get_value())
+        dialog.destroy()
+        if answer != Gtk.ResponseType.OK:
+            self.say("No event was added.")
+            return
+        here = self.list.get_selected_row()
+        beat = here.note["beat"] if here is not None and here.note is not None else None
+        ev, said = self.edit.add_event(k, value, number, beat)
+        if ev is not None:
+            placeholder = self.row_of(None)
+            if placeholder is not None:
+                self.list.remove(placeholder)
+            self.add_row(ev)
+            self.select(ev)
+        self.say(said)
+
+    def toggle_degrees(self):
+        from . import scales
+        song = self.win.song
+        s = scales.settings(song)
+        s["degrees"] = not s["degrees"]
+        song.scale = s if (s["name"] or s["snap"] or s["degrees"]) else None
+        song.changed = True
+        self.refresh_lines()
+        self.say(f"Scale degrees of {scales.song_words(song)} said." if s["degrees"] else "Scale degrees not said.")
+
     def on_key(self, _dialog, event):
         Gdk = self.ui.Gdk
         key = Gdk.keyval_name(event.keyval)
@@ -648,6 +767,17 @@ class NotesWindow:
         if not self.win.inside(self.dialog.get_focus(), self.list):
             return False                    # on the Done button
         shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+        alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+        low = key.lower() if len(key) == 1 else key
+        if not alt and (low == "e" or (shift and key in ("Insert", "KP_Insert"))):
+            self.add_event()
+            return True
+        if not alt and low == "k":
+            self.toggle_degrees()
+            return True
+        ev = self.current_event()
+        if ev is not None and not alt and self.event_key(ev, key, low, shift):
+            return True
         # By the nudge amount, the exact place, ticks (ui_nudge.py).
         if self.win.nudge.notes_key(self, key, shift, bool(event.state & Gdk.ModifierType.MOD1_MASK)):
             return True
@@ -674,11 +804,11 @@ class NotesWindow:
             row = self.row_of(gone)
             if gone is not None and row is not None:
                 self.list.remove(row)
-            if not edit.notes:
+            if not edit.notes and not edit.events:
                 self.add_row(None)
                 self.select(None)
             else:
-                self.select(edit.current())
+                self.select(edit.current() if edit.notes else edit.events[0])
             self.say(said)
         elif lower == "a" or key in ("Insert", "KP_Insert"):
             self.added(edit.add())

@@ -154,6 +154,9 @@ def piece(loop, a, b, tempo, at=0.0):
             m["length"] = min(n["length"], b - n["beat"])     # a note held across the cut ends at it
             notes.append(m)
     new["notes"] = notes
+    if loop.get("events"):
+        from . import events
+        events.put(new, events.sliced(loop["events"], a, b))
     bars = length / BEATS_PER_BAR
     if abs(bars - round(bars)) < EPS and round(bars) >= 1:
         new["bars"] = int(round(bars))

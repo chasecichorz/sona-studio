@@ -449,6 +449,9 @@ def _shift_content(song, item, beats):
             notes.append(m)
         notes.sort(key=lambda n: (n["beat"], n.get("pitch", n.get("step", 0))))
         loop["notes"] = notes
+        if loop.get("events"):
+            from . import events
+            events.put(loop, events.shifted(loop["events"], beats, length, wrap=True))
     _tidy_cut(loop)
     return None
 
@@ -571,6 +574,9 @@ def trim(song, track_index, beat, end, direction):
             else:
                 for n in new.get("notes", []):
                     n["beat"] = _snap(float(n["beat"]) + amount)
+                if new.get("events"):
+                    from . import events
+                    events.put(new, events.shifted(new["events"], amount))
                 _set_length(new, length + amount)
         else:
             if kind == "once" and isinstance(new.get("cut"), dict) and new["cut"].get("end"):

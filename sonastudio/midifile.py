@@ -172,7 +172,38 @@ def _track(data):
             events.append((tick, "program", channel, a))
         elif kind == 0xB0:
             events.append((tick, "control", channel, a, b))
+        elif kind == 0xE0:
+            events.append((tick, "bend", channel, ((b << 7) | a) - 8192))
     return events
+
+
+def _events_of(events, to_beat):
+    """A track's controllers, pitch bends and program changes, by channel,
+    as a part keeps them (events.py). The first program of a channel is
+    its instrument and its first volume the track's volume, so neither is
+    one; the sustain pedal is already in the lengths of the notes
+    (_notes_of); bank changes and channel messages are passed over."""
+    out, programmed, volumed = {}, set(), set()
+    for event in events:
+        tick, kind = event[0], event[1]
+        if kind == "program":
+            channel = event[2]
+            if channel not in programmed:
+                programmed.add(channel)
+                continue
+            out.setdefault(channel, []).append({"kind": "program", "beat": to_beat(tick), "value": event[3]})
+        elif kind == "control":
+            channel, number, value = event[2], event[3], event[4]
+            if number in (0, 32, 64) or number >= 120:
+                continue
+            if number == 7 and channel not in volumed:
+                volumed.add(channel)
+                continue
+            out.setdefault(channel, []).append({"kind": "cc", "beat": to_beat(tick), "number": number,
+                                                "value": value})
+        elif kind == "bend":
+            out.setdefault(event[2], []).append({"kind": "bend", "beat": to_beat(tick), "value": event[3]})
+    return out
 
 
 def read(data):
@@ -324,6 +355,7 @@ def parse(data):
         name = next((e[2] for e in events if e[1] == "name" and e[2]), "")
         by_channel = _notes_of(events, to_beat)
         by_channel = {ch: notes for ch, notes in by_channel.items() if notes}
+        others = _events_of(events, to_beat)
         if not by_channel:
             if index == 0:
                 piece = name                # a track of tempo and names: the piece's name
@@ -345,6 +377,7 @@ def parse(data):
                 "drums": channel == DRUM_CHANNEL,
                 "volume": own_volumes.get(channel, volumes.get(channel)),
                 "notes": by_channel[channel],
+                "events": others.get(channel, []),
             })
     end = max((n["beat"] + n["length"] for p in out_parts for n in p["notes"]), default=0.0)
     return {"format": midi["format"], "name": piece, "tempo": first, "tempo_changes": changes,
@@ -556,8 +589,12 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
         # the bar of its last, so the track says where it plays.
         begin = m.bar_start_of(start + min(n["beat"] for n in notes)) - start
         end = max(n["beat"] + n["length"] for n in notes)
+        end = max([end] + [e["beat"] + 0.001 for e in part.get("events") or [] if start + e["beat"] < limit])
         end = max(m.bars_from(start + begin, 1), m.ceil_bar(start + end - 0.02)) - start
-        loop = parts.make(title, sound, [dict(n, beat=n["beat"] - begin) for n in notes], end - begin)
+        kept = [dict(e, beat=e["beat"] - begin) for e in part.get("events") or []
+                if begin - 1e-9 <= e["beat"] < end - 1e-9]
+        loop = parts.make(title, sound, [dict(n, beat=n["beat"] - begin) for n in notes], end - begin,
+                          event_list=kept)
         track["items"].append({"start": float(start + begin), "loop": loop})
         count += len(loop["notes"])
         first_bar = bar_of(start + begin, m) if first_bar is None else min(first_bar, bar_of(start + begin, m))
@@ -651,6 +688,22 @@ def track_notes(song, track):
     return out
 
 
+def track_events(song, track):
+    """Every controller, pitch bend and program change of a track's parts:
+    [(beat from the start of the song, event)] (events.py)."""
+    out = []
+    for item in track["items"]:
+        loop = item["loop"]
+        if is_audio(loop) or not loop.get("events"):
+            continue
+        total = song.item_length(item)
+        for e in loop["events"]:
+            if 0 <= e["beat"] < total:
+                out.append((item["start"] + e["beat"], e))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
 def _var(value):
     """A number as a MIDI file writes it."""
     out = [value & 0x7F]
@@ -741,6 +794,11 @@ def from_song(song):
             events.append((0, 1, bytes([0xC0 | status, program])))
         volume = max(1, min(127, int(round(100 * 10 ** (int(track.get("volume", 0)) / 40)))))
         events.append((0, 2, bytes([0xB0 | status, 7, volume])))
+        from . import events as more
+        for beat, ev in track_events(song, track):
+            if drums and ev["kind"] == "program":
+                continue
+            events.append((int(round(beat * DIVISION)), 3, more.midi_bytes(ev, status)))
         for beat, length, pitch, velocity in notes:
             on = int(round(beat * DIVISION))
             off = max(on + 1, int(round((beat + length) * DIVISION)))

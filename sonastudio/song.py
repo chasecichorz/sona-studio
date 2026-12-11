@@ -124,6 +124,7 @@ class Song:
         self.grid = None            # quantize and humanize as chosen for this song (grid.py); None: as Q always did
         self.root = 0
         self.mode = "major"
+        self.scale = None           # another scale than the key's, snapping, degrees (scales.py)
         self.follow_key = True      # recorded loops are moved to the song's key
         self.volume = 0             # the whole song, decibels from normal
         self.volume_run = None      # (whose, from): volume steps that undo as one
@@ -230,6 +231,7 @@ class Song:
     def _snapshot(self):
         return {"tempo": self.tempo, "tempo_changes": self.tempos.to_json(),
                 "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
+                "scale": copy.deepcopy(self.scale),
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track,
@@ -239,6 +241,7 @@ class Song:
         self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
         self.markers = copy.deepcopy(snap.get("markers", []))
         self.root, self.mode = snap["root"], snap["mode"]
+        self.scale = copy.deepcopy(snap.get("scale"))
         self.volume = snap.get("volume", 0)
         self.effects = copy.deepcopy(snap.get("effects", []))
         self.next_effect = max(self.next_effect, snap.get("next_effect", 1))
@@ -546,6 +549,8 @@ class Song:
         if (root, mode) != (self.root, self.mode):
             self.change(f"key {self.key_words()} to {loops.key_name(root, mode)}")
             self.root, self.mode = root % 12, mode
+            from . import scales
+            scales.key_changed(self)       # a dorian song made major follows its key again
 
     # ----- volume -----
     def _volume_step(self, whose, name, old, new):
@@ -679,6 +684,9 @@ class Song:
             recordings.engine_clip(clip, lp, self.tempos)     # a microphone recording begins a moment before its bar
         else:
             clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
+            if lp.get("events"):
+                from . import events
+                clip["events"] = events.engine(lp["events"], clip["length"])     # controllers, bends (events.py)
         clip = bars.engine_clip(clip, item, self.tempos)     # a piece of a recorded loop that was cut (bars.py)
         return clips.engine_clip(clip, item, self.tempos)    # its own volume and fades (clips.py)
 
@@ -779,6 +787,9 @@ class Song:
             data["tempo_changes"] = self.tempos.to_json()      # tempo.py: changes after the first tempo
         if self.markers:
             data["markers"] = markers.write(self.markers)       # markers.py
+        from . import scales
+        if scales.write(self):
+            data["scale"] = scales.write(self)                  # scales.py: another scale, snapping
         if self.grid:
             data["grid"] = dict(self.grid)                      # grid.py: quantize and humanize
         return data
@@ -813,6 +824,8 @@ class Song:
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"
             song.follow_key = bool(data.get("follow_key", True))
+            from . import scales
+            song.scale = scales.read(data.get("scale"))
             song.volume = as_volume(data.get("volume", 0), SONG_VOLUME)
             song.effects = sounds.read_effects(data.get("effects"), song)
             song.meter.set(meter.Meter.from_json(data.get("meter")).changes)
