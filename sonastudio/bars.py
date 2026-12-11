@@ -51,7 +51,8 @@ value.
 import copy
 import math
 
-from . import meter as meters
+from . import markers as marks, meter as meters
+from . import tempo as tempos
 
 BEATS_PER_BAR = 4       # a loop's own bars (four-four); the song's follow its time signatures
 EPS = 1e-6
@@ -108,9 +109,12 @@ def _follows_tempo(loop):
     return bool(loop.get("stretch", True) and loop.get("file_bpm") and loop.get("beats"))
 
 
-def piece(loop, a, b, tempo):
+def piece(loop, a, b, tempo, at=0.0):
     """The part of a loop from beat a to beat b, counted from the loop's
-    start, as a loop of its own. None when nothing is left of it."""
+    start, as a loop of its own. None when nothing is left of it. tempo:
+    the song's tempos (tempo.py) or one tempo; at: the beat the loop
+    starts on in the song (with tempo changes, how many seconds a beat
+    lasts depends on where it is)."""
     total = float(loop_beats(loop))
     a, b = max(0.0, float(a)), min(total, float(b))
     if b - a < EPS:
@@ -127,10 +131,9 @@ def piece(loop, a, b, tempo):
         else:
             # Played as it is: its place in the sound is counted in
             # seconds, which a change of tempo does not move.
-            per_beat = 60.0 / tempo
-            seconds = float(new.get("seconds") or total * per_beat)
-            first = min(seconds, a * per_beat)
-            last = seconds if b > total - EPS else min(seconds, b * per_beat)
+            seconds = float(new.get("seconds") or tempos.span(tempo, at, 0, total))
+            first = min(seconds, tempos.span(tempo, at, 0, a))
+            last = seconds if b > total - EPS else min(seconds, tempos.span(tempo, at, 0, b))
             if last - first < 0.001:
                 return None         # the sound was over before this piece
             cut["from_seconds"] = round(float(cut.get("from_seconds", 0.0)) + first, 6)
@@ -190,14 +193,14 @@ def engine_clip(clip, item, tempo):
     if not isinstance(cut, dict):
         return clip
     audio = clip["audio"]
-    per_beat = 60.0 / tempo
     length = float(loop_beats(loop))
     if "round" in cut:
         once_round = float(cut["round"])
         begin = float(cut.get("from", 0))
         audio["beats"] = cut["round"]
         if begin > EPS:
-            audio["offset"] = begin * per_beat
+            audio["offset"] = begin * 60.0 / tempos.bpm_at(tempo, item["start"])
+            audio["into_beats"] = begin         # tempo.split_clip: where each piece begins in the loop
             audio["fade_in"] = True
         if begin + length < once_round - EPS:
             audio["fade_out"] = True
@@ -209,7 +212,7 @@ def engine_clip(clip, item, tempo):
         audio["offset"] = float(loop.get("lead") or 0.0) + begin
         audio["fade_in"] = True
     if cut.get("end"):
-        end = min(end, item["start"] + min(length, float(loop.get("seconds") or 0.0) / per_beat))
+        end = min(end, item["start"] + min(length, tempos.beats_for(tempo, item["start"], float(loop.get("seconds") or 0.0))))
         audio["fade_out"] = True
     clip["length"] = max(EPS, end - float(clip["start"]))
     return clip
@@ -226,7 +229,7 @@ def _cut(track, a, b, tempo):
         start, end = item["start"], item["start"] + loop_beats(item["loop"])
         if end <= a + EPS or start >= b - EPS:
             continue
-        part = piece(item["loop"], a - start, b - start, tempo)
+        part = piece(item["loop"], a - start, b - start, tempo, start)
         if part is None:
             continue
         if start < a - EPS or end > b + EPS:
@@ -251,8 +254,8 @@ def _make_room(song, at, beats):
                 items.append(item)
                 moved = True
             else:
-                first = piece(item["loop"], 0, at - start, song.tempo)
-                second = piece(item["loop"], at - start, end - start, song.tempo)
+                first = piece(item["loop"], 0, at - start, song.tempos, start)
+                second = piece(item["loop"], at - start, end - start, song.tempos, start)
                 if first is not None:
                     items.append(dict(item, loop=first))
                 if second is not None:
@@ -264,6 +267,9 @@ def _make_room(song, at, beats):
         if section["beat"] >= at - EPS:
             section["beat"] += beats
             moved = True
+    # Tempo changes and markers move with what they are at.
+    song.tempos.insert(at, beats)
+    marks.insert(song, at, beats)
     return split, moved
 
 
@@ -408,8 +414,8 @@ def delete(song, beat, bars):
             else:
                 gone += 1
                 hit = True
-                first = piece(item["loop"], 0, a - start, song.tempo) if start < a - EPS else None
-                rest = piece(item["loop"], b - start, end_ - start, song.tempo) if end_ > b + EPS else None
+                first = piece(item["loop"], 0, a - start, song.tempos, start) if start < a - EPS else None
+                rest = piece(item["loop"], b - start, end_ - start, song.tempos, start) if end_ > b + EPS else None
                 if first is not None:
                     items.append(dict(item, loop=first))
                 if rest is not None:
@@ -419,6 +425,8 @@ def delete(song, beat, bars):
         track["items"] = _joined(sorted(items, key=lambda i: i["start"]))
         tracks_hit += 1 if hit else 0
     names = _delete_sections(song, a, b, end)
+    song.tempos.delete(a, b)        # the tempo after the gap stays as it was (tempo.py)
+    marks.delete(song, a, b)
     m.delete(bar, count)            # the bars after keep their own time signatures
     _note_moved(song, "delete", a, shift)
     them = "them" if count != 1 else "it"
@@ -479,7 +487,7 @@ def copy_bars(song, beat, bars):
     which = f"bar {bar}" if bars == 1 else f"bars {bar} to {bar + bars - 1}"
     tracks, loops_n, partly = [], 0, 0
     for track in song.tracks:
-        items, cut_n = _cut(track, a, b, song.tempo)
+        items, cut_n = _cut(track, a, b, song.tempos)
         if items:
             loops_n += len(items)
             partly += cut_n
@@ -493,6 +501,10 @@ def copy_bars(song, beat, bars):
         return None, f"{which[0].upper() + which[1:]} {'is' if bars == 1 else 'are'} empty, so nothing was copied."
     clip = {"beats": b - a, "bars": bars, "from_bar": bar, "tracks": tracks, "sections": sections,
             "meter": [list(sig) for sig in m.sigs(bar, bars)]}      # each bar keeps its time signature
+    # The tempo they were played at, and its changes, and the markers in them.
+    clip["tempo"], clip["tempo_changes"] = song.tempos.cut(a, b)
+    clip["markers"] = [{"beat": mk["beat"] - a, "name": mk["name"]} for mk in song.markers
+                       if a - EPS <= mk["beat"] < b - EPS]
     return clip, f"Copied {which}: {_loops_words(loops_n, partly, len(tracks))}."
 
 
@@ -518,7 +530,11 @@ def paste_bars(song, clip, beat):
                     and not any(abs(s["beat"] - at) < EPS for s in song.sections)
                     and clip["sections"][-1]["name"] != before["name"])
     song.change(f"paste {bars_of(bars)} at bar {bar}")
+    tempo_here = song.tempos.bpm_at(at)
     split, moved = _make_room(song, at, shift)
+    _paste_tempo(song, clip, at, shift, tempo_here, at + shift < last_place(song) - EPS)
+    for mk in clip.get("markers") or []:
+        marks.put(song, at + mk["beat"], mk["name"])
     sigs = [meters.valid(s) for s in clip.get("meter") or []]
     if len(sigs) != bars or None in sigs:
         sigs = [meters.DEFAULT] * bars            # (copied by a Sona Studio before time signatures)
@@ -558,6 +574,25 @@ def paste_bars(song, clip, beat):
         words += (f" {made[0]} is a new track: the one these bars came from is gone." if len(made) == 1
                   else f" {len(made)} new tracks were made: the ones these bars came from are gone.")
     return words
+
+
+def _paste_tempo(song, clip, at, shift, tempo_here, more_after):
+    """Pasted bars keep the tempo they had: a change to it where they
+    begin (when it is not the tempo there), their own changes, and after
+    them a change back to the tempo that was at the playhead, when the
+    song goes on there."""
+    own = clip.get("tempo")
+    changes = clip.get("tempo_changes") or []
+    if own is None or (not changes and abs(float(own) - tempo_here) < 0.005):
+        return
+    ramp = song.tempos.ramp_at(at - EPS) if at > EPS else None
+    if abs(float(own) - song.tempos.bpm_at(at)) > 0.005 or ramp is not None:
+        song.tempos.put(at, own)
+    for c in changes:
+        song.tempos.put(at + c["beat"], c["bpm"], c.get("ramp") or 0)
+    if more_after and abs(song.tempos.bpm_at(at + shift) - tempo_here) > 0.005 \
+            and song.tempos.change_at(at + shift) is None:
+        song.tempos.put(at + shift, tempo_here)
 
 
 # ----- how places moved -----

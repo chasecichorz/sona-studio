@@ -594,7 +594,8 @@ class NotesWindow:
         engine = self.ui.engine()
         if note is None or engine is None:
             return
-        seconds = note["length"] * 60.0 / max(40, self.win.song.tempo)
+        place = self.edit.start + note["beat"]      # (as long as it lasts where it is: tempo.py)
+        seconds = self.win.song.tempos.seconds_between(place, place + note["length"])
         engine.send("note", on=True, pitch=note["pitch"], velocity=note["velocity"],
                     ms=int(max(0.12, min(1.5, seconds)) * 1000))
 

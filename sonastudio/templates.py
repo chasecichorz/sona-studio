@@ -12,6 +12,7 @@ import json
 import os
 
 from . import song as song_mod
+from . import tempo
 
 FOLDER = "Templates"
 
@@ -44,6 +45,8 @@ def save(song, studio_folder, name):
         t["items"] = []
         t["mute"] = t["solo"] = False
     data.pop("sections", None)
+    data.pop("markers", None)           # (places in that song: markers.py, tempo.py)
+    data.pop("tempo_changes", None)
     path = path_of(studio_folder, name)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -55,7 +58,7 @@ def save(song, studio_folder, name):
         return False, f"The template could not be saved: {e.strerror}."
     n = len(data["tracks"])
     return True, (f"Saved the template {name}: {n} track{'s' if n != 1 else ''}, "
-                  f"{song.tempo} beats a minute, {song.key_words()}. "
+                  f"{tempo.number(song.tempo)} beats a minute, {song.key_words()}. "
                   f"New songs can start from it: Song menu, New song from a template.")
 
 
@@ -68,6 +71,8 @@ def new_song(studio_folder, name):
     for t in song.tracks:
         t["items"] = []
     song.sections = []
+    song.markers = []
+    song.tempos.set([])
     song.name = "New song"
     song.path = None
     song.changed = False
@@ -76,4 +81,4 @@ def new_song(studio_folder, name):
     n = len(song.tracks)
     names_ = ", ".join(t["name"] for t in song.tracks[:6]) + (", and more" if n > 6 else "")
     return song, (f"A new song from the template {name}: {n} track{'s' if n != 1 else ''} ({names_}), "
-                  f"{song.tempo} beats a minute, {song.key_words()}.")
+                  f"{tempo.number(song.tempo)} beats a minute, {song.key_words()}.")

@@ -822,7 +822,8 @@ def run_gui():
             if self.engine is None or not self.engine_ok:
                 return
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
-            self.engine.send("song", self.on_synced, bpm=self.song.tempo, master_db=self.song.master_db(),
+            self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
+                             master_db=self.song.master_db(),
                              effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job

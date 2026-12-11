@@ -36,7 +36,8 @@ def words(what, msg, start_beat, tempo):
     if peak <= 0.00001 or not isinstance(lufs, (int, float)) or lufs <= -70:
         return f"{what} makes no sound."
     db = peak_db(peak)
-    where = place_words(start_beat + float(msg.get("peak_seconds") or 0) * tempo / 60.0, False)
+    from . import tempo as tempos
+    where = place_words(start_beat + tempos.beats_for(tempo, start_beat, float(msg.get("peak_seconds") or 0)), False)
     if db >= TOP_DB:
         loudest = f"it reaches the top at {where}, so it distorts there"
     else:

@@ -181,8 +181,8 @@ def split(song, track_index, beat):
     if into < EPS:
         return f"This is where {loop['name']} begins: move the playhead into it to split it."
     length = _song().loop_beats(loop)
-    first = bars.piece(loop, 0, into, song.tempo)
-    second = bars.piece(loop, into, length, song.tempo)
+    first = bars.piece(loop, 0, into, song.tempos, item["start"])
+    second = bars.piece(loop, into, length, song.tempos, item["start"])
     if first is None or second is None:
         return f"{loop['name']} has no sound left here, so there is nothing to split."
     # (bars.piece keeps the fade in with the first half, the fade out
@@ -312,14 +312,17 @@ def engine_clip(clip, item, tempo):
     for it (called last in Song.engine_clip)."""
     if not clip or "audio" not in clip or not item["loop"].get("clip"):
         return clip
+    from . import tempo as tempos
     s = settings(item["loop"])
     audio = clip["audio"]
-    per_beat = 60.0 / tempo
+    start, end = float(item["start"]), float(item["start"]) + float(clip.get("length") or 0)
     if s["db"]:
         audio["gain_db"] = float(audio.get("gain_db", 0.0)) + s["db"]
     for which in ("fade_in", "fade_out"):
         if s[which]:
-            seconds = s[which] * per_beat
+            # Beats, as long as they last where the clip begins or ends.
+            seconds = (tempos.span(tempo, start, 0, s[which]) if which == "fade_in"
+                       else tempos.span(tempo, end, -s[which], 0))
             had = audio.get(which)
             audio[which] = max(seconds, 0.004 if had is True else 0.0)
     return clip
