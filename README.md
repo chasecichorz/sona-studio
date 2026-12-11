@@ -1579,6 +1579,75 @@ muted track sets nothing off); copying and pasting bars (Control+B) does
 not copy automation; automation of tempo is not here (tempo changes are
 their own, tempo.py).
 
+## The mixing console: the Mixer, meters, own effects
+
+The Mixer (December 11, 2026). `mixer.py` has no window, so
+`checks/studio-mixer-test.py` tries it (programs check) and then the real
+engine with no sound card (studio check); `ui_mixer.py` is the window
+(F7, F8), `engine/mixer.h` and `engine/effects.h` the sound's side.
+
+- A track or bus may have `"trim"` (whole decibels, -24 to 24, before its
+  effects), `"invert"` (1 left, 2 right, 3 both sides) and `"width"`
+  (percent, 0 mono to 200; 100 is not written). The song may have
+  `"pan_law"` (0 to 3, `mixer.PAN_LAWS`; 0, Sona Studio's own, is not
+  written). Steps of one setting, one after another, are one thing to
+  undo (`song.volume_run`, as the volume keys).
+- The Mixer's lines are `mixer.line_words`, in the chosen words
+  (`words.text`), so its dialogs say them raw. Volume, pan and mute on a
+  line go through the main window's own actions (`win.step_volume`,
+  `win.arrange.pan_step`, `win.toggle`) with `win.track_index` pointed at
+  the line, so undo and automation recording work as in Song.
+- The engine puts `mixer::ChannelInput` (trim, phase) right after the
+  instrument or a bus's return and before the effects, and
+  `mixer::ChannelWidth` just before pan, mute and volume; each is only
+  made the first time it is not neutral, so older songs sound the same,
+  sample for sample. The pan law is `pan::law` (pan.h); with laws 1 and 2
+  every track gets a TrackPan, since the centre is quieter there.
+- Meters: `mixer::Meter`, the last plugin of every track and bus and of
+  the song's master list (Tracktion's master volume comes after it and is
+  counted in). Peak, true peak (4 times oversampled), momentary, short-
+  term and integrated loudness (BS.1770 K-weighting and gates, the
+  integrated from a histogram of 0.1 LU so the audio thread never
+  allocates), overs (each time over 0 dB, counted once until it was under
+  for 100 ms), the loudest 3 seconds and the highest peak by beat, and
+  the correlation of left and right. Read with `meters` (below), reset at
+  each `play`. Nothing is said unless asked (F8, Shift+F8, Control+F8),
+  apart from the tracks that went over, once, when playing stops.
+- Tracktion's limits of 16 plugins on a track and 4 on the master are
+  raised to 64 and 32 (`Behaviour::getEditLimits`), for channel strips.
+- Sona Studio's own effects (`engine/effects.h`, `fx::Fx`): each setting
+  is a Tracktion parameter tied to the plugin's state, with a range that
+  may be skewed (frequencies, times), words for its value ("120 hertz",
+  "minus 3 decibels", "4 to 1") and typed values read ("2.5k", "minus
+  3"). `plugins.h` now goes through the skewed range when a value is
+  typed, said or reset. Equalizer (`sonaEq`: low cut and high cut with
+  Butterworth slopes, two shelves, three peaks, RBJ biquads), Compressor
+  (`sonaCompressor`: peak detector in decibels, soft knee), Limiter
+  (`sonaLimiter`: a sliding minimum of the gain wanted over 5 ms, averaged
+  over the same 5 ms, the sound delayed by 5 ms, so no sample comes out
+  above the ceiling), Gate (`sonaGate`), De-esser (`sonaDeesser`: the
+  treble taken away from the sound by as much as the S is over, so with
+  nothing to do it is exact), Saturation, Stereo width (`sonaImager`, its
+  side high-passed for the bass in mono), High-pass and Low-pass,
+  Tremolo, Vibrato (a 5 ms delay swung), Flanger.
+- Channel strips (`sounds.STRIPS`) are several of them added at once, each
+  effect with `"settings"` (its settings by id, in their own units), which
+  the engine gives it when it is made and has no state; the settings
+  count as its state until it has one.
+- Plugin delay compensation: the Limiter and the Vibrato tell Tracktion
+  their delay (`getLatencySeconds`), and Tracktion lines every track up.
+  Measured (studio check): two tracks of the same clicks, one through the
+  Limiter, click for click on the same sample, and cancel to silence when
+  one is inverted. How Tracktion does it: what comes before such a plugin
+  is run ahead by its delay, and a render drops that much at its start
+  (`NodeRenderContext::numLatencySamplesToDrop`). So the first 5 ms after
+  where playing or a render begins are not heard on that track; the test
+  starts its clicks after that.
+
+Limits: the meters measure live playing only (a render measures itself,
+levels.h); width and trim are not automated; gain reduction of the
+compressors is not reported; saturation is not oversampled.
+
 ## MIDI tools, the scale, and events besides notes
 
 - `miditools.py`: the hi-hat roll (rates, ratchets whose segments start
@@ -1822,6 +1891,15 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
     `value`, `changed`, `understood` (false: the text was not), `no_default`
     and `others` (settings whose name or text changed with it).
   - `plugin_state`: `state`, for the song.
+- `meters` (`reset`: true starts them again after reading): `tracks`
+  `{ID: {...}}` and `song` `{...}`, each with `peak_now`, `true_peak_now`
+  (since the last time asked), `peak`, `true_peak`, `momentary`, `short`,
+  `integrated`, `overs`, `over_db`, `loudest_short`, `loudest_beat`,
+  `peak_beat`, `correlation`, `correlation_lowest`, `correlation_all` (in
+  decibels and LUFS; -150 for nothing), and `latency_samples` (what
+  Tracktion delays playing by, for plugins that look ahead). The `song`
+  command also takes `pan_law` (0 to 3) and, on each track, `trim_db`,
+  `invert` and `width` (percent).
 - `play` `from` (a beat) `loop` ([start, end] or null); `stop`; `state`
   (playing, beat, bar, seconds, `click`, `peak_db`: the loudest the song
   got since `state` was last asked, -100 for nothing, above 0 too loud;
@@ -1964,6 +2042,20 @@ note from the computer's keys waits there. Each line is given the moment
 it arrived, which is when a `note` is taken to have been played.
 
 ## Tests
+
+`checks/studio-mixer-test.py`: the mixing console. The Sona folder alone
+is the model (programs check): the Mixer's lines in every word mode,
+phase, width and trim with undo and their limits, the pan law, channel
+strips, the song file and damaged values, the meters in words. `--engine
+STUDIO` (studio check) plays and renders with no sound card: a track's
+and the song's peak and loudness within half a decibel of what they are,
+true peak 3 dB over the samples of a tone at a quarter of the rate, three
+overs counted with their height, a phase-inverted copy cancelling, the
+mono check at -1, width 0 exactly mono, trim, the four pan laws, the
+equalizer's band and filters, compressor and limiter as set, the gate,
+every own effect playing, settings said and typed, a channel strip's
+settings given, and plugin delay compensation to the sample with the
+Limiter and the Vibrato.
 
 `checks/studio-miditools-test.py`: the MIDI tools. The Sona folder alone
 is the model (programs check): the roll's hits, velocities and pan points

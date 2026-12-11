@@ -47,6 +47,16 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#mixer">the Mixer</a> (<kbd>F7</kbd>):
+  every track, bus and the whole song on one line each, with
+  <a href="#channel-strip">channel strips</a> (phase, stereo width, input
+  trim); <a href="#meters">meters</a> you ask for (<kbd>F8</kbd>,
+  <kbd>Shift+F8</kbd>, <kbd>Control+F8</kbd>): peak, true peak, loudness,
+  overs, the loudest moment, the mono check; the <a href="#pan-law">pan
+  law</a>; and <a href="#own-effects">Sona Studio's own effects</a>: an
+  equalizer, compressor, limiter, gate, de-esser, saturation, stereo width,
+  filters with slopes, tremolo, vibrato, flanger, and channel strips for
+  vocals, drums, bass and the whole song.</li>
   <li>December 11, 2026: <a href="#midi-tools">MIDI tools</a>: the
   <a href="#hihat-roll">hi-hat roll</a> that pans in from the left
   (<kbd>D</kbd>), <a href="#generate">note generators</a> for rhythms,
@@ -144,7 +154,7 @@ explains it.</p>
   <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
   <li><a href="#listening">Playing and listening</a></li>
   <li><a href="#arranging">Arranging: bars, sections, time signatures and clips</a> (and <a href="#tempo-changes">tempo changes</a> and <a href="#markers">markers</a>)</li>
-  <li><a href="#mixing">Mixing: volume, left and right, octave, buses, sends, sidechain and automation</a></li>
+  <li><a href="#mixing">Mixing: volume, left and right, octave, buses, sends, sidechain and automation</a> (and <a href="#mixer">the Mixer, meters and the pan law</a>)</li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
   <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
@@ -1088,6 +1098,100 @@ in the Automation window:</p>
 <p>When the song stops, the moves become points, as one thing to undo
 ("Recorded automation: Volume of Bass").</p>
 
+<h3 id="mixer">The Mixer: the whole mix in one list</h3>
+<p><kbd>F7</kbd> (or Mix, Mixer) opens the Mixer. It has one line for each
+track and bus, in the order of Song, and a last line for the whole song.
+Each line says what you would see on a mixing desk, for example "Bass: 3
+decibels quieter, a little left, 2 effects, sends to Reverb bus, muted".
+A setting that is as it comes is not said, so a short line means a plain
+track.</p>
+<ul>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd> and <kbd>End</kbd>
+  go through the lines.</li>
+  <li>The keys of Song work here on the line you are on:
+  <kbd>Control+Up</kbd> and <kbd>Control+Down</kbd> louder and quieter (on
+  the song's line, the whole song), <kbd>Alt+Left</kbd> and
+  <kbd>Alt+Right</kbd> pan (with <kbd>Shift</kbd>, by 5 percent),
+  <kbd>Alt+Down</kbd> the centre, <kbd>M</kbd> mute, <kbd>S</kbd> solo.
+  Each change is undone with <kbd>Control+Z</kbd> in Song, and while
+  automation is being recorded, volume, pan and mute are written as
+  automation, as they are in Song.</li>
+  <li>A bus is solo-safe: while a track is solo, its line says "solo-safe"
+  and the bus is still heard.</li>
+  <li><kbd>E</kbd> opens the line's effects, <kbd>B</kbd> its sends and
+  output.</li>
+  <li><kbd>F8</kbd> says the line's levels now; <kbd>Shift+F8</kbd> every
+  line's (see <a href="#meters">Meters</a>).</li>
+  <li><kbd>Enter</kbd> opens the line's channel strip.</li>
+  <li><kbd>Space</kbd> plays or stops; <kbd>Escape</kbd> closes, and Song
+  is then on the track you were on in the Mixer.</li>
+</ul>
+
+<h3 id="channel-strip">A channel strip: phase, width, input trim</h3>
+<p><kbd>Enter</kbd> on a line of the Mixer opens its channel strip, a
+list of its settings: volume, pan, mute, solo, phase, stereo width, input
+trim, effects, sends and output. <kbd>Left</kbd> and <kbd>Right</kbd>
+change the setting you are on (<kbd>Page Up</kbd> and <kbd>Page Down</kbd>
+by more), <kbd>Backspace</kbd> puts it back as it comes, and
+<kbd>Enter</kbd> switches mute and solo or opens the effects, the sends
+and the output. <kbd>Escape</kbd> goes back to the Mixer.</p>
+<ul>
+  <li>Phase: normal, the left side inverted, the right side inverted, or
+  both. Turning a sound upside down changes nothing on its own; it matters
+  when two microphones hear the same thing and cancel each other, or a
+  cable was wired the wrong way. The mono check of <kbd>Control+F8</kbd>
+  tells you when that is happening.</li>
+  <li>Stereo width: 0 percent is mono, 100 percent as it is, 200 percent
+  twice as wide. It works after the track's effects, before its pan.</li>
+  <li>Input trim: 24 decibels up or down, before the track's effects. A
+  compressor or saturation then works harder or softer; the track's
+  volume is the place to make it louder or quieter in the mix.</li>
+</ul>
+<p>The whole song's strip has its volume, its effects and the pan law.</p>
+
+<h3 id="meters">Meters: how loud, on request</h3>
+<p>Sona Studio measures every track, bus and the whole song while it
+plays, and says nothing until you ask, so it never talks over the
+music.</p>
+<ul>
+  <li><kbd>F8</kbd>: the levels now of the track you are on and of the
+  whole song (in the Mixer, of the line you are on). For example "Bass:
+  peak minus 6, loudness minus 14". The peak is the loudest moment of the
+  last few moments, in decibels below the top; the loudness is the last
+  three seconds, in LUFS, the way streaming services measure.</li>
+  <li><kbd>Shift+F8</kbd>: the same for every line.</li>
+  <li><kbd>Control+F8</kbd>: the whole song since playing began: its
+  peak and true peak, its integrated loudness (the whole time, as a
+  streaming service would measure the song), where the loudest three
+  seconds were, where the highest peak was, the mono check, and each
+  track that went over.</li>
+  <li>The true peak is the loudest point between the samples, which an MP3
+  or a streaming service may make into distortion. Keep it under minus 1:
+  the Limiter on the whole song with its ceiling at minus 1 does that.</li>
+  <li>The mono check is the correlation of left and right: 1 is the same
+  on both sides, 0 unrelated (wide), below 0 they work against each other
+  and much is lost when the song is played on one speaker.</li>
+  <li>When the song stops, every track that went over 0 decibels is said
+  once: "Bass went over 3 times, highest plus 1.2".</li>
+</ul>
+
+<h3 id="pan-law">The pan law</h3>
+<p>How loud the two sides are as a track moves from the centre. Choose it
+for each song in Mix, Pan law, or on the whole song's line of the Mixer
+(<kbd>Enter</kbd>, then Pan law).</p>
+<ul>
+  <li>Sona Studio's own (the first choice, and what every older song
+  uses): in the centre a track plays as it is; moved to one side, that
+  side gets louder and the other quieter, so it sounds just as loud.</li>
+  <li>Minus 3 decibels in the centre: the classic rule of mixing desks.
+  Just as loud anywhere, but everything in the centre is a little
+  quieter.</li>
+  <li>Minus 6 decibels in the centre: a straight line. Exactly as loud
+  when played in mono.</li>
+  <li>Balance: like the balance knob of a stereo; moving a track only
+  turns the far side down.</li>
+</ul>
+
 <!-- ================================================================ -->
 <h2 id="sounds">8. Sounds, settings and effects</h2>
 
@@ -1350,9 +1454,10 @@ the effects of the whole song. Effects work one after another, from the
 top of the list down.</p>
 <ul>
   <li><kbd>Up</kbd> and <kbd>Down</kbd> go through the effects.</li>
-  <li><kbd>A</kbd> or <kbd>Insert</kbd> adds one: Reverb (the sound of a room), Echo, Tone
-  (bass, middle, treble), Compressor (evens out loud and quiet), Chorus,
-  Phaser, Low-pass filter, Auto pan, and every effect plugin on the
+  <li><kbd>A</kbd> or <kbd>Insert</kbd> adds one: <a href="#own-effects">Sona
+  Studio's own effects</a>, Reverb (the sound of a room), Echo, Chorus,
+  Phaser, Auto pan, Tone (bass, middle, treble), the simple compressor and
+  low-pass filter, the channel strips, and every effect plugin on the
   computer.</li>
   <li>Some come with Sona Studio: the Dragonfly reverbs (a hall, a room,
   a plate), and Automatic mastering. Automatic mastering belongs on the
@@ -1373,6 +1478,42 @@ top of the list down.</p>
   <a href="#plugins-linux">Plugins</a>).</li>
   <li><kbd>Escape</kbd> closes.</li>
 </ul>
+
+<h3 id="own-effects">Sona Studio's own effects, and channel strips</h3>
+<p>These are always there, with no pack to get. Their settings are said in
+plain words ("120 hertz", "minus 3 decibels", "4 to 1") and you can type a
+value (<kbd>Enter</kbd> in the settings list): "2.5k" is 2.5 kilohertz,
+"minus 3" or "-3" is minus 3 decibels.</p>
+<ul>
+  <li>Equalizer: low cut, low shelf, three bands in the middle (low middle,
+  middle, high middle, each with its frequency, boost or cut and how
+  narrow), high shelf and high cut, and the level that comes out. The low
+  and high cut are off until you give them a slope (12 to 48 decibels an
+  octave).</li>
+  <li>Compressor: threshold, ratio, attack, release, knee (how gently it
+  starts) and makeup gain.</li>
+  <li>Limiter: nothing comes out above its ceiling. It looks 5
+  milliseconds ahead; Sona Studio delays the other tracks by as much, so
+  everything stays in time. Its place is last on the whole song.</li>
+  <li>Gate and expander: silences (at the highest ratio) or softens what
+  is below its threshold, with attack, hold and release.</li>
+  <li>De-esser: turns the treble down while a sharp S is there.</li>
+  <li>Saturation: warm distortion, soft like tape, hard like clipping, or
+  warm like a valve, and how much of it is heard.</li>
+  <li>Stereo width: wider or narrower, and the bass in mono below a
+  frequency you choose.</li>
+  <li>High-pass filter and Low-pass filter: 12, 24, 36 or 48 decibels an
+  octave.</li>
+  <li>Tremolo, Vibrato and Flanger: by a speed in hertz, or in time with
+  the song (once a bar to four times a beat).</li>
+  <li>Channel strips: vocal, drums, bass, and master for the whole song.
+  Each adds several of these effects at once, already set for that kind
+  of track, as one thing to undo. They stay separate effects, so you can
+  change, switch off or take away each one.</li>
+</ul>
+<p>A limitation: right where playing (or an export) starts, the first 5
+milliseconds of a track with the Limiter or the Vibrato are not heard;
+from then on everything is in time.</p>
 
 <p class="note">While Play notes is on, letters play notes, including
 <kbd>O</kbd>, <kbd>P</kbd> and <kbd>E</kbd>. Open Sounds, Settings and
@@ -2234,6 +2375,7 @@ Jump to:</p>
   <li><a href="#keys-effects">In Effects</a></li>
   <li><a href="#keys-automation">In Automation</a></li>
   <li><a href="#keys-sends">In Sends</a></li>
+  <li><a href="#keys-mixer">In the Mixer and a channel strip</a></li>
   <li><a href="#keys-windows">In Windows plugins</a></li>
   <li><a href="#keys-notes">In the Notes list</a></li>
   <li><a href="#keys-sections">In Sections</a></li>
@@ -2279,6 +2421,11 @@ field such as Search.</p>
   <li><kbd>Control+L</kbd>: how loud the whole song is</li>
   <li><kbd>Control+Shift+L</kbd>: how loud the track you are on is,
   alone</li>
+  <li><kbd>F7</kbd>: the <a href="#mixer">Mixer</a></li>
+  <li><kbd>F8</kbd>: the levels now of the track you are on and the whole
+  song; <kbd>Shift+F8</kbd>: of every track and bus;
+  <kbd>Control+F8</kbd>: the whole song since playing began
+  (<a href="#meters">Meters</a>)</li>
   <li><kbd>F4</kbd>: say notes and chords as they are played, on or
   off</li>
   <li><kbd>F10</kbd>, or <kbd>Alt</kbd> alone: the menu bar, at
@@ -2602,6 +2749,31 @@ menus too.</p>
   <li><kbd>Delete</kbd>: take the send away</li>
   <li><kbd>Space</kbd>: play the song, or stop</li>
   <li><kbd>Escape</kbd>: close; <kbd>F1</kbd>: say these keys</li>
+</ul>
+
+<h3 id="keys-mixer">In the Mixer (F7) and a channel strip</h3>
+<ul>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>: the
+  tracks and buses, then the whole song</li>
+  <li><kbd>Control+Up</kbd>, <kbd>Control+Down</kbd>: louder, quieter (on
+  the song's line, the whole song); <kbd>Control+Shift+Up</kbd>,
+  <kbd>Control+Shift+Down</kbd>: the whole song</li>
+  <li><kbd>Alt+Left</kbd>, <kbd>Alt+Right</kbd>: pan (with
+  <kbd>Shift</kbd>, 5 percent); <kbd>Alt+Down</kbd>: the centre</li>
+  <li><kbd>M</kbd>, <kbd>S</kbd>: mute, solo</li>
+  <li><kbd>E</kbd>: the line's effects; <kbd>B</kbd>: its sends and
+  output</li>
+  <li><kbd>F8</kbd>: the line's levels now; <kbd>Shift+F8</kbd>: every
+  line's; <kbd>Control+F8</kbd>: the whole song since playing began</li>
+  <li><kbd>Enter</kbd>: the line's channel strip</li>
+  <li><kbd>Space</kbd>: play or stop; <kbd>Escape</kbd>: close;
+  <kbd>F1</kbd>: say these keys</li>
+  <li>In a channel strip: <kbd>Up</kbd>, <kbd>Down</kbd> the settings;
+  <kbd>Left</kbd>, <kbd>Right</kbd> change one (<kbd>Page Up</kbd>,
+  <kbd>Page Down</kbd> by more); <kbd>Backspace</kbd> as it comes;
+  <kbd>Enter</kbd> mute, solo, or opens effects, sends, output, pan law;
+  <kbd>M</kbd>, <kbd>S</kbd> mute, solo; <kbd>F8</kbd> its levels;
+  <kbd>Escape</kbd> back to the Mixer</li>
 </ul>
 
 <h3 id="keys-windows">In Windows plugins</h3>
