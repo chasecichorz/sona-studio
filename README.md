@@ -325,8 +325,12 @@ known. That is not enough in a new account, where a song with only a
 drum track needs no plugin: the Sounds window then offered Sona Studio's
 drum kit as the only one, and the Effects window only Sona Studio's own
 effects. So `plugins` says `"unlooked": true` when nothing was looked for
-in this run and either no plugin is known at all or a VST3 that was
-known is no longer where it was (after an update), and the window
+in this run and either no plugin is known at all, or a VST3 that was
+known is no longer where it was (after an update), or the folders plugins
+are looked in are not what they were at the last look (`foldersChanged`:
+each folder and the names in it, kept with the list as `sonaFolders`; an
+update that brought new instruments while the old copy of Surge XT stayed
+on the computer left a person with Surge XT alone), and the window
 (`ui_plugins.with_plugins`) then asks for a look in the background,
 says "Looking for plugins." if that takes more than a moment, and opens
 the Sounds or Effects window when the engine is done. The list is kept between runs, so usually nothing is looked for at

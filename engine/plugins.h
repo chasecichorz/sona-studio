@@ -576,7 +576,55 @@ public:
             if (scannedApart (d.pluginFormatName) && ! juce::File (d.fileOrIdentifier).exists())
                 return true;
 
-        return known.isEmpty();
+        return known.isEmpty() || foldersChanged();
+    }
+
+    /* What is in the folders plugins are looked in: each folder, and the
+       names of what is in it. An update that brings new instruments (on
+       NixOS: new folders in SONA_STUDIO_PLUGIN_PATH) changes it, while the
+       plugins already known may all still be where they were (an older
+       copy of Surge XT stays on the computer until it is cleaned away).
+       Kept with the list of plugins after each look. */
+    juce::String folderPrint() const
+    {
+        juce::StringArray lines;
+
+        for (auto* format : engine.getPluginManager().pluginFormatManager.getFormats())
+        {
+            if (format->getName() != "LV2" && ! scannedApart (format->getName()))
+                continue;
+
+            auto path = searchPathFor (*format);
+
+            for (int i = 0; i < path.getNumPaths(); ++i)
+            {
+                juce::StringArray names;
+
+                for (const auto& entry : juce::RangedDirectoryIterator (path[i], false, "*",
+                                                                        juce::File::findFilesAndDirectories))
+                    names.add (entry.getFile().getFileName());
+
+                names.sort (false);
+                lines.add (format->getName() + " " + path[i].getFullPathName() + ": " + names.joinIntoString ("|"));
+            }
+        }
+
+        return juce::String::toHexString (lines.joinIntoString ("\n").hashCode64());
+    }
+
+    /* Whether the folders are not what they were at the last look (or the
+       list was kept by a version that did not note them). Worked out once
+       in a run: the folders do not change while it runs. */
+    bool foldersChanged() const
+    {
+        if (folderCheck == 0)
+        {
+            const auto xml = engine.getPropertyStorage().getXmlProperty (te::SettingID::knownPluginList);
+            const auto kept = xml != nullptr ? xml->getStringAttribute ("sonaFolders") : juce::String();
+            folderCheck = kept == folderPrint() ? 1 : 2;
+        }
+
+        return folderCheck == 2;
     }
 
     void waitForScan()
@@ -1264,6 +1312,7 @@ private:
     te::Edit& edit;
     bool scanned = false;
     bool lv2Read = false;           // the LV2 folders were read in this run (see loadExternal)
+    mutable int folderCheck = 0;    // foldersChanged: 0 not worked out yet, 1 the same, 2 changed
     int scans = 0;                  // how many times plugins were looked for
     int scanTimeoutMs = 40000;
     juce::Array<juce::var> lastSearched;
@@ -1510,7 +1559,10 @@ private:
             auto& list = engine.getPluginManager().knownPluginList;
 
             if (auto xml = list.createXml())
+            {
+                xml->setAttribute ("sonaFolders", folderPrint());       // foldersChanged
                 engine.getPropertyStorage().setXmlProperty (te::SettingID::knownPluginList, *xml);
+            }
 
             lastFailed = job->failed;
             lastNew.clear();
