@@ -10,17 +10,21 @@ electronic styles), and a calm, simple start: an arrangement of parts
 written for the song's key and tempo. Every pattern can also be pasted on
 its own, from Grooves in Loop kinds (ui_grooves.py).
 
-Sona Studio counts bars in fours. A style in three (a waltz, 3/4) or in
-six eight (6/8) is written in its own bars of three beats: four of its
-bars take three of Sona Studio's, and its sections start where both
-meet. Twelve eight (12/8) is written as four beats a bar, each beat in
-three, which is the same music.
+Each style is written in its own time, and a new song from it is in that
+time signature (meter.py): a waltz in three-four, six-eight in bars of two
+dotted quarters, twelve-eight in bars of four dotted quarters (six quarter
+notes). Twelve-eight patterns are written below as four beats a bar, each
+in three (a triplet), which is the same music: write() stretches them by
+one and a half into real twelve-eight, and the tempos of those styles are
+given in quarter notes, as every tempo in Sona Studio is (the dotted
+quarter is two thirds of it). A pattern copied on its own says its time,
+so pasting it into a song in another time says so.
 
 Everything here is original: the patterns are the common building blocks
 of each style (a backbeat, a walking bass, a clave), not anyone's song.
 """
 
-from . import grooves, loops, sounds
+from . import grooves, loops, meter as meters, sounds
 from . import words as musical
 
 GM_SYNTH = sounds.GM_SYNTH
@@ -209,9 +213,14 @@ def genre(gid, name, about, tempo, meter, progressions, band, key=(0, "major"), 
     each is the verse's and the second the chorus's; swing: (ratio,
     unit); scale: the melody's scale in each mode; names: other names for
     the sections ("Verse": "Head")."""
-    bar_beats = 3 if meter in ("3/4", "6/8") else 4
+    sig = meters.parse(meter)
+    bar_beats = meters.bar_length(sig)
+    bar_beats = int(bar_beats) if float(bar_beats).is_integer() else bar_beats
+    # Twelve-eight is written in fours of triplets, and stretched (write()).
+    write_beats, stretch = (4, 1.5) if sig == (12, 8) else (bar_beats, 1.0)
     GENRES.append({
         "id": gid, "name": name, "about": about, "tempo": tempo, "meter": meter, "bar_beats": bar_beats,
+        "sig": sig, "write_beats": write_beats, "stretch": stretch,
         "progressions": progressions, "band": band, "key": key, "swing": swing,
         "scale": scale or {"major": "major", "minor": "minor"}, "lengths": list(lengths),
         "names": names or {}, "group": group or name, "feel": feel,
@@ -365,7 +374,7 @@ genre("blues", "Blues", "the twelve-bar blues with a shuffle: boogie bass, piano
       lengths=(12, 24, 36), names={"Verse": "Verse", "Chorus": "Solo"}, feel="shuffle")
 
 genre("slow-blues", "Blues: slow, twelve eight", "a slow blues in twelve eight: every beat in three",
-      (48, 60, 76), "12/8", {"major": [TWELVE, TWELVE_QUICK], "minor": [TWELVE_MINOR, TWELVE_MINOR]},
+      (72, 90, 114), "12/8", {"major": [TWELVE, TWELVE_QUICK], "minor": [TWELVE_MINOR, TWELVE_MINOR]},
       [
           track("drums", "Drums", [
               drums("Twelve eight, hi-hat", "the hi-hat on every triplet",
@@ -652,7 +661,7 @@ genre("gospel", "Gospel", "a church shuffle: piano, Hammond organ, choir, tambou
       feel="shuffle")
 
 genre("gospel-128", "Gospel: ballad, twelve eight", "a slow gospel ballad: every beat in three",
-      (50, 64, 80), "12/8", {"major": ["I IV I V", "IV V iii vi ii7 V7 I I"], "minor": ["i iv i V7", "bVI bVII i i"]},
+      (75, 96, 120), "12/8", {"major": ["I IV I V", "IV V iii vi ii7 V7 I I"], "minor": ["i iv i V7", "bVI bVII i i"]},
       [
           track("drums", "Drums", [
               drums("Twelve eight", "the hi-hat on every triplet",
@@ -1289,9 +1298,17 @@ def key_choices(g):
 
 
 def meter_words(g):
-    return {"4/4": "four beats a bar", "3/4": "three four: three beats a bar",
-            "6/8": "six eight: two beats a bar, each in three",
-            "12/8": "twelve eight: four beats a bar, each in three"}[g["meter"]]
+    """'three-four time: three beats a bar'."""
+    return {"4/4": "four-four time: four beats a bar", "3/4": "three-four time: three beats a bar",
+            "6/8": "six-eight time: two beats a bar, each a dotted quarter in three",
+            "12/8": "twelve-eight time: four beats a bar, each a dotted quarter in three"}[g["meter"]]
+
+
+def pulse_words(g, bpm):
+    """', the dotted quarter at 60' for a style counted in dotted quarters
+    (the tempo is quarter notes); '' for the others."""
+    plen = meters.pulse_length(g["sig"])
+    return "" if plen == 1 else f", the {meters.pulse_name(g['sig'])} at {bpm / plen:g}"
 
 
 def describe(g):
@@ -1300,7 +1317,8 @@ def describe(g):
     lo, usual, hi = g["tempo"]
     feel = g["feel"]
     band = ", ".join(t["name"].lower() for t in g["band"])
-    return (f"{g['name']}: {g['about']}. {lo} to {hi} beats a minute, usually {usual}; {meter_words(g)}, "
+    return (f"{g['name']}: {g['about']}. {lo} to {hi} beats a minute, usually {usual}{pulse_words(g, usual)}; "
+            f"{meter_words(g)}, "
             f"{feel}. Usually in {loops.key_name(*g['key'])}. The band: {band}.")
 
 
@@ -1325,16 +1343,18 @@ def progressions_of(g, mode):
 
 def form_bars(g, mode, index=0):
     progs = progressions_of(g, mode)
-    prog = grooves.progression(progs[index % len(progs)], g["bar_beats"])
-    return int(round(grooves.form_beats(prog) / g["bar_beats"]))
+    prog = grooves.progression(progs[index % len(progs)], g["write_beats"])
+    return int(round(grooves.form_beats(prog) / g["write_beats"]))
 
 
 def write(g, spec, pattern, prog_text, root, mode, bars, family=None, fill=None, crash=False, salt=""):
     """The notes of one pattern of one player for "bars" bars, beats from
     0, in the key (root, mode), following the chords of prog_text from
     its start. Drums: family is the kind of kit; fill is a fill pattern
-    for the last bar; crash puts a crash cymbal on the first beat."""
-    bar_beats = g["bar_beats"]
+    for the last bar; crash puts a crash cymbal on the first beat.
+    Twelve-eight is written in fours of triplets and stretched by one and
+    a half."""
+    bar_beats = g["write_beats"]
     prog = grooves.progression(prog_text, bar_beats)
     low, high = spec["range"]
     if "groove" in pattern:
@@ -1357,6 +1377,9 @@ def write(g, spec, pattern, prog_text, root, mode, bars, family=None, fill=None,
         raise ValueError(f"a pattern of nothing: {pattern}")
     if g["swing"]:
         notes = grooves.apply_swing(notes, *g["swing"])
+    if g["stretch"] != 1.0:
+        notes = [dict(n, beat=n["beat"] * g["stretch"], length=n["length"] * g["stretch"]) for n in notes]
+        bar_beats = g["bar_beats"]
     end = bars * bar_beats
     notes = [n for n in notes if n["beat"] < end - 1e-6]
     for n in notes:
@@ -1370,7 +1393,7 @@ def ending(g, spec, prog_text, root, family=None):
     """The last bar of a song: everyone on the first chord, held; the
     drums with one crash."""
     bar_beats = g["bar_beats"]
-    chord = grooves.progression(prog_text, bar_beats)[0][2]
+    chord = grooves.progression(prog_text, g["write_beats"])[0][2]
     low, high = spec["range"]
     if spec["role"] == "drums":
         return [{"pitch": grooves.drum_key("crash", family or "gm"), "beat": 0.0, "length": 0.25, "velocity": 110},
@@ -1482,6 +1505,7 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
     bar_beats = g["bar_beats"]
     progs = progressions_of(g, mode)
     song = song_mod.Song()
+    song.meter.set([(1, g["sig"])])         # the style's own time signature
     song.tempo = max(40, min(240, tempo))
     song.root, song.mode = root % 12, mode
     sections = plan(g, bars, mode)
@@ -1533,10 +1557,10 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
     names = ", ".join(t["name"] for t in song.tracks)
     shape = ", ".join(name for _k, name, _n in sections)
     counted = f"{bars} bars"
-    if bar_beats == 3:
-        counted = f"{bars} bars of three ({bars * 3 // 4} of Sona Studio's bars of four)"
-    words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}, "
-             f"{musical.key(loops.key_name(song.root, song.mode))}, {counted}: {shape}. Space plays it.")
+    words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}"
+             f"{pulse_words(g, song.tempo)}, {musical.key(loops.key_name(song.root, song.mode))}, "
+             f"{'' if g['sig'] == meters.DEFAULT else musical.time_signature(*g['sig']) + ', '}{counted}: {shape}. "
+             f"Space plays it.")
     return song, words
 
 
@@ -1544,16 +1568,13 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
 
 def groove_bars(g, spec, pattern, prog_text=None):
     """How many of the genre's bars a pattern is when copied on its own:
-    a drum groove two (or four in three), a fill one (or with three bars
-    before it in three), anything else its chords' form. Always whole bars
-    of Sona Studio's four."""
+    a drum groove two, a fill one, anything else its chords' form; bars of
+    the genre's own time."""
     if "groove" in pattern:
         n = 1 if pattern.get("fill") else max(2, max(len(t.split("|")) for t in pattern["groove"].values()))
     else:
-        prog = grooves.progression(prog_text, g["bar_beats"])
-        n = int(round(grooves.form_beats(prog) / g["bar_beats"]))
-    if g["bar_beats"] == 3:
-        n = max(4, -(-n // 4) * 4)
+        prog = grooves.progression(prog_text, g["write_beats"])
+        n = int(round(grooves.form_beats(prog) / g["write_beats"]))
     return n
 
 
@@ -1579,7 +1600,7 @@ def groove_part(gid, track_index, pattern_index, prog_index, root, mode, have=No
     else:
         notes = write(g, spec, pattern, prog_text, root, mode, bars, family=family)
     name = f"{g['name']}, {spec['name']}: {pattern['name']}"
-    part = parts.make(name, base, notes, bars * g["bar_beats"])
+    part = parts.make(name, base, notes, bars * g["bar_beats"], g["sig"])
     part["_genre"] = gid
     part["_family"] = family
     part["_instrument"] = inst
@@ -1598,4 +1619,4 @@ def pattern_words(g, spec, pattern, prog_text, root, mode):
     if "groove" in pattern:
         return words
     flats = note_words.uses_flats(root, mode)
-    return words + ". Over " + grooves.progression_words(grooves.progression(prog_text, g["bar_beats"]), root, flats)
+    return words + ". Over " + grooves.progression_words(grooves.progression(prog_text, g["write_beats"]), root, flats)

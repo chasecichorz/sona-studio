@@ -382,17 +382,15 @@ def ask(win, gid):
         length_combo.remove_all()
         state["lengths"] = g["lengths"]
         for n in g["lengths"]:
-            if g["bar_beats"] == 3:
-                length_combo.append_text(win.words(f"{n} bars of three ({n * 3 // 4} of Sona Studio's bars)"))
-            else:
-                length_combo.append_text(win.words(f"{n} bars"))
+            length_combo.append_text(win.words(f"{n} bars"))
         length_combo.set_active(1 if len(g["lengths"]) > 1 else 0)
         text = genres.describe(g)
         about.set_text(win.words(text))
         genre_combo.get_accessible().set_description(win.words(text))
         name_buttons()
         if state["said"]:
-            win.speak(f"{g['about']}. {g['tempo'][1]} beats a minute, {genres.meter_words(g)}.")
+            win.speak(f"{g['about']}. {g['tempo'][1]} beats a minute{genres.pulse_words(g, g['tempo'][1])}, "
+                      f"{genres.meter_words(g)}.")
         state["said"] = True
 
     genre_combo.connect("changed", genre_changed)
