@@ -52,7 +52,9 @@ L                    learn a knob or slider of a MIDI controller for this
                      Shift+Delete, takes the knob away
 Space                play the song, or stop
 F5                   read the settings again
-Escape               close; the settings are kept with the song"""
+Escape               close; the settings are kept with the song
+An effect that can listen to another track (a compressor) has "Listens
+to" as its first line: Enter there chooses the track."""
 
 EFFECTS_KEYS = """Effects, one after another: each works on what the one before made of the sound.
 Up, Down             choose an effect
@@ -733,6 +735,9 @@ class SettingsDialog(Window):
         self.params = {p["n"]: dict(p) for p in params}
         self.first = {p["n"]: p["value"] for p in params}      # as they were when the window was opened
         self.order = [p["n"] for p in params]
+        # An effect that can listen to another track (a sidechain): its
+        # first line says which (ui_mix.py, mixing.py).
+        self.sidechain = bool(getattr(self, "can_sidechain", False)) and where[0] == "effect"
         self.changed_any = False
         self.search_timer = 0
 
@@ -774,6 +779,10 @@ class SettingsDialog(Window):
     def show_params(self, at_n=None):
         wanted = [w for w in self.search.get_text().lower().split() if w]
         rows = []
+        if self.sidechain:
+            text = self.win.mix.sidechain_words(self.where)
+            if all(w in text.lower() for w in wanted):
+                rows.append(("sidechain", text))
         for n in self.order:
             p = self.params[n]
             text = self.words(p)
@@ -804,7 +813,11 @@ class SettingsDialog(Window):
 
     def current(self):
         row = self.list.get_selected_row()
-        return row.item if row is not None else None
+        return row.item if row is not None and row.item != "sidechain" else None
+
+    def on_sidechain(self):
+        row = self.list.get_selected_row()
+        return row is not None and row.item == "sidechain"
 
     def row_of(self, n):
         for row in self.list.get_children():
@@ -839,6 +852,10 @@ class SettingsDialog(Window):
         """Puts an answer from the engine into the list."""
         if msg.get("changed"):
             self.changed_any = True
+            p = self.params.get(msg.get("n"))
+            if p is not None and "value" in msg:
+                # While automation is recorded, the move is written (ui_mix.py).
+                self.win.mix.param_moved(self.where, p, float(msg["value"]))
         for q in [msg] + list(msg.get("others", [])):
             p = self.params.get(q.get("n"))
             if p is None:
@@ -857,6 +874,10 @@ class SettingsDialog(Window):
         self.send(to=which)
 
     def type_value(self):
+        if self.on_sidechain():
+            self.win.mix.choose_sidechain(self, self.where)
+            self.show_params("sidechain")
+            return
         n = self.current()
         if n is None:
             self.say("Choose a setting first.")
@@ -1243,6 +1264,9 @@ def open_sounds(win):
     if sounds.family(track["sound"]) == "audio":
         win.say(f"{track['name']} plays recorded loops, which have their own sound. It can have effects: press E.")
         return
+    if sounds.family(track["sound"]) == "bus":
+        win.mix.say_bus()
+        return
     index = win.track_index
     win.stop()
     win.stop_audition()
@@ -1299,6 +1323,9 @@ def open_settings(win, where=None, parent=None):
         if sounds.family(track["sound"]) == "audio":
             win.say(f"{track['name']} plays recorded loops, which have no settings. It can have effects: press E.")
             return
+        if sounds.family(track["sound"]) == "bus":
+            win.mix.say_bus()
+            return
         if guard.is_off(track.get("instrument")):
             win.say(f"The sound {guard.plugin_name(track['instrument'])} of this track crashed and is switched "
                     f"off, so its settings can't be reached. The track's menu (Enter) switches it on again.")
@@ -1317,6 +1344,7 @@ def open_settings(win, where=None, parent=None):
         if not params:
             win.say(f"{name} has no settings.")
             return
+        SettingsDialog.can_sidechain = bool(msg.get("sidechain"))
         dialog = SettingsDialog(win, where, target, name, params)
         if parent is not None:
             dialog.set_transient_for(parent)
@@ -1370,7 +1398,7 @@ def track_menu(win, widget):
         menu.append(mi)
 
     has = track is not None
-    notes = has and sounds.family(track["sound"]) != "audio"
+    notes = has and sounds.family(track["sound"]) not in ("audio", "bus")
     if has and guard.is_off(track.get("instrument")):
         # Its sound crashed and was set aside (guard.py).
         from . import ui_guard
@@ -1399,6 +1427,8 @@ def track_menu(win, widget):
     pitched = has and sounds.family(track["sound"]) == "notes"
     item("An octave higher (Shift+Up)", lambda: win.step_octave(1), pitched)
     item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
+    menu.append(Gtk.SeparatorMenuItem())
+    win.mix.add_to_track_menu(item, has)            # rename, move, automation, sends, buses (ui_mix.py)
     menu.append(Gtk.SeparatorMenuItem())
     item("Delete this track (Control+Delete)", win.delete_track, has)
     if has:

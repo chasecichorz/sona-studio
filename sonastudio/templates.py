@@ -44,6 +44,8 @@ def save(song, studio_folder, name):
     for t in data["tracks"]:
         t["items"] = []
         t["mute"] = t["solo"] = False
+        t.pop("automation", None)       # (places in that song: automation.py)
+    data.pop("automation", None)
     data.pop("sections", None)
     data.pop("markers", None)           # (places in that song: markers.py, tempo.py)
     data.pop("tempo_changes", None)
@@ -70,6 +72,8 @@ def new_song(studio_folder, name):
         return None, f"The template {name} could not be read. {e}"
     for t in song.tracks:
         t["items"] = []
+        t.pop("automation", None)
+    song.automation = []
     song.sections = []
     song.markers = []
     song.tempos.set([])

@@ -356,6 +356,9 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 // The knobs and buttons of a MIDI controller that were given a job.
 #include "controls.h"
 
+// Buses, sends, a track's output, sidechains and automation.
+#include "mix.h"
+
 //==============================================================================
 class Studio
 {
@@ -396,6 +399,7 @@ public:
         edit->clickTrackGain = clickGain;
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
         pan::registerTypes (engine);                              // pan.h
+        mix::registerTypes (engine);                              // mix.h
 
         midi = std::make_unique<MidiRig> (engine, *edit, nullAudio != nullptr,
             [this] (const juce::String& id) -> te::AudioTrack*
@@ -469,6 +473,7 @@ public:
         audioIn.reset();        // audioin.h
         midi.reset();
         controls.reset();
+        songLanes.clear();
         slots.clear();
         // The effects of the whole song are let go while the song is still
         // there. (Kept until after it, the engine ended with "double free
@@ -500,6 +505,7 @@ public:
         if (cmd == "params")         return params (msg);
         if (cmd == "param")          return param (msg);
         if (cmd == "plugin_state")   return pluginState (msg);
+        if (cmd == "param_words")    return paramWords (msg);
         if (cmd == "song")           return song (msg);
         if (cmd == "audition")       return audition (msg);
         if (cmd == "audition_stop")  return auditionStop (msg);
@@ -571,12 +577,19 @@ private:
         bool audible = true;
         bool audition = false;
         int transpose = 0;          // semitones live notes are moved by: the track's octave ("transpose")
+        // mix.h: a bus's return, the mute that can be automated, the
+        // sends, where the sound goes, and the automated settings.
+        te::Plugin::Ptr ret, gate;
+        std::vector<mix::Send> sends;
+        juce::String outputTo;
+        std::map<juce::String, mix::Lane> lanes;
         // The clips on the track, by what they were made from, so that a
         // clip that has not changed is left alone (see setClips).
         std::map<juce::String, Placed> placed;
     };
 
     std::map<juce::String, Slot> slots;
+    std::map<juce::String, mix::Lane> songLanes;      // mix.h: the whole song's automation
     juce::String auditioning;     // the audition slot playing now, if any
     juce::var songLoop;           // [start, end] in beats, or nothing
     bool clickWanted = false;     // a click on each beat while the song plays
@@ -733,9 +746,24 @@ private:
         juce::String problem;
 
         if (auto* plugin = pluginFor (msg, problem))
-            return plugins->params (*plugin);
+        {
+            // mix.h: whether it can listen to another track (a sidechain).
+            auto reply = plugins->params (*plugin);
+
+            if (auto* o = reply.getDynamicObject())
+                o->setProperty ("sidechain", plugin != slotInstrument (msg) && plugin->canSidechain());
+
+            return reply;
+        }
 
         return fail (problem);
+    }
+
+    /* The instrument of the track a message names, if it names one. */
+    te::Plugin* slotInstrument (const juce::var& msg)
+    {
+        auto found = slots.find (msg.getProperty ("track", juce::String()).toString());
+        return found != slots.end() ? found->second.instrument.get() : nullptr;
     }
 
     juce::var param (const juce::var& msg)
@@ -1543,18 +1571,34 @@ private:
 
                 wanted.insert (id);
                 auto& slot = slotFor (id, false);
+                // mix.h: a bus has no instrument; its return comes first.
+                const bool isBus = t["sound"]["kind"].toString() == "bus";
+                juce::var sound = t["sound"];
+
+                if (isBus)
+                {
+                    juce::DynamicObject::Ptr none (new juce::DynamicObject());
+                    none->setProperty ("kind", "audio");
+                    sound = juce::var (none.get());
+                }
 
                 // Made anew only if it is another instrument; given a
                 // patch, program or state only if that changed (plugins.h).
-                auto error = makeInstrument (slot, t["sound"]);
+                auto error = makeInstrument (slot, sound);
 
                 if (error.isNotEmpty())
                     problems.add (error);
 
-                plugins->setEffects (slot.track->pluginList, slot.instrument.get(), slot.chain, t["effects"], problems);
+                mix::setReturn (*edit, *slot.track, slot.ret, isBus ? static_cast<int> (t.getProperty ("bus", 0)) : -1);
+                plugins->setEffects (slot.track->pluginList, slot.instrument != nullptr ? slot.instrument.get() : slot.ret.get(),
+                                     slot.chain, t["effects"], problems);
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
-                // pan.h: left or right of the centre, -1 to 1 (left out: the centre).
-                pan::setTrackPan (*edit, *slot.track, slot.panner, static_cast<double> (t.getProperty ("pan", 0.0)));
+                // pan.h: left or right of the centre, -1 to 1 (left out: the
+                // centre); there to be moved when its place is automated.
+                pan::setTrackPan (*edit, *slot.track, slot.panner, static_cast<double> (t.getProperty ("pan", 0.0)),
+                                  hasLane (t["automation"], "pan"));
+                mix::setGate (*edit, *slot.track, slot.gate, hasLane (t["automation"], "mute"));
+                mix::setSends (*edit, *slot.track, slot.sends, t["sends"], slot.panner.get(), slot.gate.get());
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
                 slot.transpose = juce::jlimit (-48, 48, static_cast<int> (t.getProperty ("transpose", 0)));
                 notes += setClips (slot, t["clips"], problems, inUse);
@@ -1573,6 +1617,9 @@ private:
         {
             if (! it->second.audition && wanted.count (it->first) == 0)
             {
+                for (auto& [k, lane] : it->second.lanes)
+                    mix::dropCurve (lane);
+
                 plugins->removeInstrument (it->second.instrument, it->second.given);
                 plugins->clearEffects (it->second.chain);
                 edit->deleteTrack (it->second.track.get());
@@ -1584,6 +1631,38 @@ private:
             }
         }
 
+        // mix.h: now that every track is there, where each goes, what each
+        // effect listens to, and what moves by itself.
+        if (auto* tracks = msg["tracks"].getArray())
+        {
+            for (auto& t : *tracks)
+            {
+                auto found = slots.find (t["id"].toString());
+
+                if (found == slots.end() || found->second.audition)
+                    continue;
+
+                auto& slot = found->second;
+                const auto into = t.getProperty ("output", juce::String()).toString();
+
+                if (into != slot.outputTo)
+                {
+                    auto dest = slots.find (into);
+                    mix::setOutput (*slot.track, into.isNotEmpty() && dest != slots.end() ? dest->second.track.get() : nullptr);
+                    slot.outputTo = into;
+                }
+
+                setSidechains (slot.chain, t["effects"], problems);
+                setLanes (slot, t["automation"]);
+            }
+        }
+
+        if (msg.hasProperty ("effects"))
+            setSidechains (songEffects, msg["effects"], problems);
+
+        if (msg.hasProperty ("automation") || ! songLanes.empty())
+            setSongLanes (msg["automation"]);
+
         applyMutes();
         midi->songChanged();
         auto reply = Reply().set ("ok", true).set ("tracks", (int) wanted.size()).set ("notes", notes);
@@ -1592,6 +1671,191 @@ private:
             reply.set ("problems", problems.joinIntoString (" "));
 
         return reply.toVar();
+    }
+
+    //==============================================================================
+    // mix.h: sidechains and automation.
+
+    static bool hasLane (const juce::var& lanes, const juce::String& name)
+    {
+        if (auto* list = lanes.getArray())
+            for (auto& l : *list)
+                if (l["param"].toString() == name && l["points"].size() > 0)
+                    return true;
+
+        return false;
+    }
+
+    /* Each effect that listens to another track ("sidechain": its id). */
+    void setSidechains (EffectChain& chain, const juce::var& specs, juce::StringArray& problems)
+    {
+        auto* list = specs.getArray();
+
+        for (auto& e : chain.effects)
+        {
+            if (e.plugin == nullptr)
+                continue;
+
+            juce::String from;
+
+            if (list != nullptr)
+                for (auto& s : *list)
+                    if (s["uid"].toString() == e.uid)
+                        from = s.getProperty ("sidechain", juce::String()).toString();
+
+            auto src = from.isNotEmpty() ? slots.find (from) : slots.end();
+            auto* source = src != slots.end() ? src->second.track.get() : nullptr;
+
+            if (! mix::setSidechain (*e.plugin, source) && source != nullptr)
+                problems.add (e.plugin->getName() + " can't listen to another track, so it listens to its own.");
+        }
+    }
+
+    /* The setting a lane of automation is about, and its unit. */
+    te::AutomatableParameter::Ptr laneParam (Slot* slot, const juce::var& name, mix::Unit& unit)
+    {
+        if (name.isObject())
+        {
+            unit = mix::Unit::normalised;
+            const auto effect = name["effect"].toString();
+            te::Plugin* plugin = nullptr;
+
+            if (slot == nullptr)
+                plugin = songEffects.find (effect);
+            else
+                plugin = effect.isEmpty() ? slot->instrument.get() : slot->chain.find (effect);
+
+            if (plugin == nullptr)
+                return {};
+
+            Param p;
+            int n = 0;
+
+            if (! plugins->findParam (*plugin, name["id"].toString(), p, n))
+                return {};
+
+            if (p.inner != nullptr)
+                return p.inner;
+
+            // A VST3, VST2 or LV2 plugin's setting: Tracktion's own handle
+            // on it is known by its place (or its id, for some).
+            juce::StringArray ids { juce::String (p.outer->getParameterIndex()) };
+
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p.outer))
+                ids.add (withId->paramID);
+
+            for (auto& id : ids)
+                if (auto found = plugin->getAutomatableParameterByID (id))
+                    return found;
+
+            return {};
+        }
+
+        const auto what = name.toString();
+
+        if (slot == nullptr)
+        {
+            unit = mix::Unit::decibels;
+            return what == "volume" ? edit->getMasterVolumePlugin()->volParam : nullptr;
+        }
+
+        if (what == "volume")
+        {
+            unit = mix::Unit::decibels;
+            auto* vp = slot->track->getVolumePlugin();
+            return vp != nullptr ? vp->volParam : nullptr;
+        }
+
+        if (what == "pan")
+        {
+            unit = mix::Unit::place;
+            auto* p = dynamic_cast<pan::TrackPan*> (slot->panner.get());
+            return p != nullptr ? p->place : nullptr;
+        }
+
+        if (what == "mute")
+        {
+            unit = mix::Unit::heard;
+            auto* g = dynamic_cast<mix::TrackGate*> (slot->gate.get());
+            return g != nullptr ? g->heard : nullptr;
+        }
+
+        if (what.startsWith ("send:"))
+        {
+            unit = mix::Unit::decibels;
+            const int bus = what.fromFirstOccurrenceOf (":", false, false).getIntValue();
+
+            for (auto& s : slot->sends)
+                if (s.bus == bus)
+                    if (auto* p = dynamic_cast<te::AuxSendPlugin*> (s.plugin.get()))
+                        return p->gain;
+        }
+
+        return {};
+    }
+
+    void applyLanes (std::map<juce::String, mix::Lane>& lanes, Slot* slot, const juce::var& specs)
+    {
+        std::set<juce::String> seen;
+
+        if (auto* list = specs.getArray())
+        {
+            for (auto& l : *list)
+            {
+                const auto& name = l["param"];
+                const auto key = name.isObject() ? "param:" + name["effect"].toString() + "/" + name["id"].toString()
+                                                 : name.toString();
+                mix::Unit unit = mix::Unit::normalised;
+                auto param = laneParam (slot, name, unit);
+                seen.insert (key);
+                mix::setCurve (lanes[key], param, unit, l["points"],
+                               juce::JSON::toString (l["points"], true) + "|" + tempoKey,
+                               [this] (double beat) { return beatToTime (beat); });
+            }
+        }
+
+        for (auto it = lanes.begin(); it != lanes.end();)
+        {
+            if (seen.count (it->first) == 0)
+            {
+                mix::dropCurve (it->second);
+                it = lanes.erase (it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
+
+    void setLanes (Slot& slot, const juce::var& specs)     { applyLanes (slot.lanes, &slot, specs); }
+    void setSongLanes (const juce::var& specs)             { applyLanes (songLanes, nullptr, specs); }
+
+    /* {"track" or "effect" as for "params", "param": its id, "values":
+       [0 to 1, ...]}: what the plugin calls each value ("texts"), for the
+       points of a setting's automation. */
+    juce::var paramWords (const juce::var& msg)
+    {
+        juce::String problem;
+        auto* plugin = pluginFor (msg, problem);
+
+        if (plugin == nullptr)
+            return fail (problem);
+
+        Param p;
+        int n = 0;
+
+        if (! plugins->findParam (*plugin, msg["param"].toString(), p, n))
+            return fail ("That setting is not there.");
+
+        juce::Array<juce::var> texts;
+
+        if (auto* values = msg["values"].getArray())
+            for (auto& v : *values)
+                texts.add (p.wordFor ((float) juce::jlimit (0.0, 1.0, static_cast<double> (v))));
+
+        return Reply().set ("ok", true).set ("texts", texts).set ("name", p.name()).set ("value", p.value())
+                      .set ("text", p.text()).toVar();
     }
 
     //==============================================================================
@@ -2117,7 +2381,15 @@ private:
     }
 
     /* Renders the song's audible tracks from "start" to "end" (beats) to a
-       WAV file at "path", 44.1 kHz, 16 bits. The answer has "peak" (the
+       WAV file at "path", 44.1 kHz, 16 bits; or as asked (sonastudio/
+       exporting.py): "format" "wav", "flac" or "ogg", "bits" 16, 24 or 32
+       (32: floating point, WAV only), "rate" (44100, 48000, 96000),
+       "dither" (true: when going down to 16 or 24 bits), "quality" (Ogg:
+       0 to 10), "loudness" (LUFS: the whole file is brought to it, its
+       loudest moment kept a decibel under the top; "lufs" in the answer
+       is what it came to). "process_muted": ids of tracks that are not
+       heard themselves but still feed the buses (a bus on its own, for
+       exporting it as a stem). The answer has "peak" (the
        loudest sample, 1 is full level) and "too_loud" (the file reached
        full level, so it is cut off there). "tail" seconds more are kept
        for notes that ring on (2 if left out); with "wrap": true that tail
@@ -2151,6 +2423,35 @@ private:
         if (tracks.isZero())
             return fail ("No track can be heard, so there is nothing to export.");
 
+        // mix.h: tracks that only feed a bus (a bus exported on its own).
+        juce::Array<te::EditItemID> feeding;
+
+        if (auto* list = msg["process_muted"].getArray())
+            for (auto& id : *list)
+            {
+                auto found = slots.find (id.toString());
+
+                if (found != slots.end() && ! found->second.audition)
+                {
+                    feeding.add (found->second.track->itemID);
+                    tracks.setBit (all.indexOf (found->second.track.get()));
+                }
+            }
+
+        const auto format = msg.getProperty ("format", "wav").toString();
+        auto& formats = engine.getAudioFileFormatManager();
+        auto* audioFormat = format == "flac" ? formats.getFlacFormat()
+                          : format == "ogg"  ? formats.getOggFormat()
+                                             : formats.getWavFormat();
+
+        if (audioFormat == nullptr)
+            return fail ("Sound files of that kind can't be made here.");
+
+        int bits = static_cast<int> (msg.getProperty ("bits", 16));
+        bits = bits == 24 ? 24 : bits == 32 && format == "wav" ? 32 : 16;
+        const double rate = juce::jlimit (8000.0, 192000.0, static_cast<double> (msg.getProperty ("rate", 44100.0)));
+        const bool loudness = msg.hasProperty ("loudness");
+
         dest.getParentDirectory().createDirectory();
 
         // Tracktion does not write over a sound file that is already there:
@@ -2159,14 +2460,27 @@ private:
         // can't be made, the old one is still there).
         const auto fresh = dest.getSiblingFile ("." + dest.getFileNameWithoutExtension() + "."
                                                 + juce::String ((int) getpid()) + "-" + juce::String (++renders)
-                                                + ".part.wav");
+                                                + ".part" + (dest.getFileExtension().isNotEmpty() ? dest.getFileExtension()
+                                                                                                    : juce::String (".wav")));
         fresh.deleteFile();
 
         te::Renderer::Parameters p (*edit);
         p.destFile = fresh;
-        p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
-        p.bitDepth = 16;
-        p.sampleRateForAudio = 44100.0;
+        p.audioFormat = audioFormat;
+        p.bitDepth = bits;
+        p.sampleRateForAudio = rate;
+        p.ditheringEnabled = static_cast<bool> (msg.getProperty ("dither", false)) && bits < 32;
+        p.quality = juce::jlimit (0, 10, static_cast<int> (msg.getProperty ("quality", 0)));
+        p.tracksToProcessWhileMuted = feeding;
+
+        if (loudness)
+        {
+            p.shouldNormaliseByLUFS = true;
+            p.normaliseToLevelDb = (float) juce::jlimit (-40.0, 0.0, static_cast<double> (msg["loudness"]));
+            p.limitTruePeak = true;
+            p.truePeakCeilingDb = -1.0f;
+        }
+
         p.blockSizeForAudio = 512;
         p.time = { beatToTime (start), beatToTime (end) };
         p.endAllowance = te::TimeDuration::fromSeconds (juce::jlimit (0.0, 10.0, static_cast<double> (msg.getProperty ("tail", 2.0))));
@@ -2201,7 +2515,7 @@ private:
             filePeak = std::max (std::max (std::abs (lowL), std::abs (highL)),
                                  std::max (std::abs (lowR), std::abs (highR)));
 
-            if (static_cast<bool> (msg.getProperty ("measure", false)))
+            if (static_cast<bool> (msg.getProperty ("measure", false)) || loudness)
                 measured = levels::measure (*reader);
         }
 
@@ -2219,6 +2533,9 @@ private:
 
         return reply.set ("ok", true)
                       .set ("path", dest.getFullPathName())
+                      .set ("rate", rate)
+                      .set ("bits", bits)
+                      .set ("format", format)
                       .set ("peak", filePeak)
                       .set ("too_loud", filePeak >= 0.9995f)
                       .set ("expected_seconds", (beatToTime (end) - beatToTime (start)).inSeconds())

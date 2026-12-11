@@ -14,6 +14,7 @@ import json
 import os
 
 from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
+from . import automation, mixing
 from . import grid, tempo as tempos, ticks
 from . import words as musical
 
@@ -137,6 +138,8 @@ class Song:
         self.word_votes = []        # what the first additions told, until it is decided
         self.moved = None           # how places moved with the last change of bars (bars.py)
         self.meter = meter.Meter()  # the time signatures: four-four until changed (meter.py)
+        self.automation = []        # the whole song's automation: its volume, its effects' settings (automation.py)
+        self.export = None          # how the song is exported, as last chosen (exporting.py); None: as always
         self.next_effect = 1
         self.tracks = []
         self.next_track = 1
@@ -209,12 +212,16 @@ class Song:
             words += f", {octave.words(octave.of(track))}"
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
+        if mixing.is_bus(track):
+            words += mixing.bus_words(self, track)       # ", bus, 2 tracks send here" (mixing.py)
+        if track.get("output"):
+            words += f", {mixing.output_words(self, track)}"
+        words += automation.summary(self, track)         # ", volume automated"
         return words + guard.row_note(track)       # its sound crashed and is switched off
 
     def audible(self, track):
-        if any(t.get("solo") for t in self.tracks):
-            return bool(track.get("solo"))
-        return not track.get("mute")
+        """Mute and solo; buses are solo-safe (mixing.py)."""
+        return mixing.audible(self, track)
 
     def key_words(self):
         return loops.key_name(self.root, self.mode)
@@ -225,7 +232,8 @@ class Song:
                 "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
-                "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track}
+                "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track,
+                "automation": copy.deepcopy(self.automation)}
 
     def _restore(self, snap):
         self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
@@ -237,6 +245,7 @@ class Song:
         self.sections = copy.deepcopy(snap.get("sections", []))
         self.meter.set(snap.get("meter") or [])     # (the same Meter: the window keeps following it)
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
+        self.automation = copy.deepcopy(snap.get("automation", []))
         self.volume_run = None
 
     def change(self, words):
@@ -439,6 +448,8 @@ class Song:
         """Whether a loop can go on a track: both are notes (the track's
         sound plays the loop, whatever sound the loop was written for),
         both are drums, or both are recorded sound."""
+        if mixing.is_bus(track):
+            return False        # a bus plays no loops: it mixes (mixing.py)
         return sounds.family(track["sound"]) == sounds.family(loop["sound"])
 
     @staticmethod
@@ -454,6 +465,8 @@ class Song:
             ("audio", "drums"): "it plays drums, not recorded sound",
         }
         loop_kind, track_kind = sounds.family(loop["sound"]), sounds.family(track["sound"])
+        if mixing.is_bus(track):
+            return f"{kinds[loop_kind]} can't go on {track['name']}: it is a bus, which mixes what tracks send to it."
         return f"{kinds[loop_kind]} can't go on {track['name']}: {lacks.get((loop_kind, track_kind), 'it is another kind of track')}."
 
     def delete_at(self, track_index, beat):
@@ -472,9 +485,10 @@ class Song:
         if not 0 <= track_index < len(self.tracks):
             return "There is no track here."
         track = self.tracks[track_index]
-        self.change(f"delete the track {track['name']}")
+        self.change(f"delete {'the bus' if mixing.is_bus(track) else 'the track'} {track['name']}")
         del self.tracks[track_index]
-        return f"Deleted the track {track['name']}."
+        mixing.forget(self, track["id"])         # nothing sends to it or listens to it any more
+        return f"Deleted {'the bus' if mixing.is_bus(track) else 'the track'} {track['name']}."
 
     def set_tempo(self, bpm):
         """The first tempo, from bar 1 (the Tempo box): 20 to 400, to a
@@ -664,11 +678,15 @@ class Song:
         clip = bars.engine_clip(clip, item, self.tempos)     # a piece of a recorded loop that was cut (bars.py)
         return clips.engine_clip(clip, item, self.tempos)    # its own volume and fades (clips.py)
 
-    def engine_tracks(self, drums_dir, surge_patches, resolve=None):
-        """resolve(loop) gives the full path of a recorded loop's sound."""
+    def engine_tracks(self, drums_dir, surge_patches, resolve=None, overrides=None):
+        """resolve(loop) gives the full path of a recorded loop's sound.
+        overrides: values held by hand while automation is recorded
+        (automation.Recorder.overrides)."""
         out = []
         for track in self.tracks:
-            if track["sound"] in library.AUDIO_SOUNDS:
+            if mixing.is_bus(track):
+                sound, gain = {"kind": "bus"}, 0.0
+            elif track["sound"] in library.AUDIO_SOUNDS:
                 sound, gain = {"kind": "audio"}, 0.0
             else:
                 # Its own sound, or the instrument it was given (sounds.py).
@@ -683,7 +701,8 @@ class Song:
                 "id": track["id"],
                 "sound": sound,
                 "gain_db": gain + int(track.get("volume", 0)),
-                "effects": sounds.engine_effects(track.get("effects")),
+                "effects": mixing.engine_effect_fields(self, track.get("effects"),
+                                                       sounds.engine_effects(track.get("effects"))),
                 "audible": self.audible(track),
                 "clips": [c for c in clips if c is not None],
             })
@@ -692,7 +711,16 @@ class Song:
             if octave.of(track):
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
+            mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
+            lanes = automation.engine_lanes(self, track, gain,
+                                            overrides=overrides)
+            if lanes:
+                out[-1]["automation"] = lanes               # settings that move by themselves (automation.py)
         return out
+
+    def engine_automation(self, overrides=None):
+        """The whole song's automation, for the engine."""
+        return automation.engine_lanes(self, None, master_db=MASTER_DB, overrides=overrides)
 
     def engine_tempos(self):
         """The tempo's steps, for the engine (tempo.py)."""
@@ -700,7 +728,7 @@ class Song:
 
     def engine_effects(self):
         """The effects of the whole song, for the engine."""
-        return sounds.engine_effects(self.effects)
+        return mixing.engine_effect_fields(self, self.effects, sounds.engine_effects(self.effects))
 
     # ----- files -----
     def to_json(self):
@@ -726,8 +754,17 @@ class Song:
                 # MIDI knobs that turn the instrument's settings (controls.py);
                 # those of an effect are written with the effect.
                 out["controls"] = copy.deepcopy(t["controls"])
+            mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
+            lanes = automation.write(self, t)
+            if lanes:
+                out["automation"] = lanes
         if self.effects:
             data["effects"] = sounds.write_effects(self.effects)
+            mixing.write_sidechains(self, self.effects, data["effects"])
+        if automation.write(self, None):
+            data["automation"] = automation.write(self, None)     # the whole song's (automation.py)
+        if self.export:
+            data["export"] = dict(self.export)                  # exporting.py: as last chosen
         if self.sections:
             data["sections"] = bars.write_sections(self.sections, self.meter)      # names for parts of the song (bars.py)
         if not self.meter.plain():
@@ -777,7 +814,19 @@ class Song:
             song.meter.set(meter.Meter.from_json(data.get("meter")).changes)
             song.sections = bars.read_sections(data.get("sections"), song.meter)
             controls.read_effects(song.effects, data.get("effects"))
+            raw_tracks = []
             for t in data.get("tracks", []):
+                if isinstance(t, dict) and t.get("kind") == "bus":
+                    # A bus (mixing.py): no loops, no sound of its own.
+                    bus = mixing.read_bus(t, song)
+                    if bus is not None:
+                        bus["volume"] = as_volume(t.get("volume", 0), TRACK_VOLUME)
+                        bus["effects"] = sounds.read_effects(t.get("effects"), song)
+                        controls.read_effects(bus["effects"], t.get("effects"))
+                        if pan.read(t.get("pan")):
+                            bus["pan"] = pan.read(t.get("pan"))
+                        raw_tracks.append((bus, t))
+                    continue
                 sound = t.get("sound")
                 if sound not in loops.SOUNDS and sound not in library.AUDIO_SOUNDS:
                     sound = "electric-piano"
@@ -811,6 +860,20 @@ class Song:
                         continue
                     track["items"].append({"start": max(0.0, float(i["start"])), "loop": loop})
                 track["items"].sort(key=lambda i: i["start"])
+                raw_tracks.append((track, t))
+            # Sends, outputs, sidechains and automation name tracks by their
+            # place in the file (mixing.py, automation.py).
+            mixing.read_links(song, raw_tracks, data.get("effects"))
+            ids = [tr["id"] for tr, _raw in raw_tracks]
+            for track, raw in raw_tracks:
+                ok = isinstance(raw.get("effects"), list) and len(raw["effects"]) == len(track.get("effects") or [])
+                lanes = automation.read(song, track, raw.get("automation"), ids, ok or not track.get("effects"))
+                if lanes:
+                    track["automation"] = lanes
+            ok = isinstance(data.get("effects"), list) and len(data["effects"]) == len(song.effects)
+            song.automation = automation.read(song, None, data.get("automation"), ids, ok or not song.effects)
+            from . import exporting
+            song.export = exporting.read(data.get("export"))
         except (KeyError, TypeError, ValueError) as e:
             raise ValueError("Part of the song is damaged, so it was not opened.") from e
         # Its own words (words.py, automatic); an older song has none, and

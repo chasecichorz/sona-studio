@@ -124,6 +124,17 @@ Keys:
                         then takes away the half at the playhead
     Shift+Enter         the clip's menu: for a recording or a recorded loop
                         also its own volume, Normalize, Fade in, Fade out
+    A                   automation of this track: its volume, pan, mute,
+                        sends and any setting of its sound or effects
+                        that moves by itself as the song plays, as lists
+                        of points (Shift+A: the whole song's volume and
+                        its effects)
+    B                   sends and output of this track: how much it sends
+                        to each bus, and whether its sound goes into a bus
+    Shift+B             a new bus (a reverb bus, a drums bus): a track of
+                        its own kind that mixes what is sent to it
+    Shift+F2            rename this track or bus
+    Alt+Shift+Up, Alt+Shift+Down  move this track up or down in Song
 
   Anywhere
     Control+V           paste the copied loop at the playhead, on the track
@@ -193,7 +204,17 @@ Keys:
                         salsa, reggae, orchestral and many more, the tempo,
                         key and length; the band's tracks are made, with
                         real instruments and a calm first arrangement
-    Control+E           export the song as a sound file (WAV)
+    Control+E           export the song as a sound file (WAV until other
+                        choices are made with Control+Shift+F)
+    Control+Shift+F     export choices: WAV, FLAC, MP3, Ogg Vorbis or Opus,
+                        the sample rate, the bits, dither, the quality, a
+                        loudness target (minus 14 LUFS for streaming), the
+                        whole song, the marked bars or between two markers,
+                        and each track and bus on its own; kept with the song
+    Control+Shift+A     record automation on or off: while the song plays,
+                        what you move (volume, pan, mute, a setting, a MIDI
+                        knob) is written as points; how (touch, latch,
+                        write) is chosen in the Song menu or Automation
     Control+Shift+O     import a MIDI file (.mid) into this song, from the
                         bar of the playhead: a track for each of its tracks
     Control+Shift+E     export the song's notes as a MIDI file
@@ -280,6 +301,26 @@ When the song gets too loud while it plays, so that the sound distorts,
 Sona Studio says so once, a moment later, with the bar and by how much.
 Turn the whole song or a track down; it speaks again only if it is still
 too loud.
+
+Automation (A in Song): the left list has what can move (volume, pan,
+mute, each send, and the settings added with its last line); the right
+list its points, each with its bar and value. Insert or A adds a point at
+the playhead, Left and Right change it, Enter types a value, Shift+Left
+and Shift+Right move it, C changes how it goes on (straight line, smooth
+curve, jump), Delete takes it away, Control+C and Control+V copy and paste
+points. F1 there says every key.
+
+Sends (B in Song): Insert or A adds a send to a bus, Left and Right make it
+quieter or louder, P takes it before or after the track's volume, Delete
+takes it away; the last line is where the track's sound goes. A bus is
+heard when another track is solo (it is "solo-safe"). An effect that can
+listen to another track (a compressor) has "Listens to" as the first line
+of its settings: a kick can duck a bass.
+
+Sona Studio autosaves a song with unsaved changes every 2 minutes, to a
+file of its own (never over your song), and offers it back if it closed
+without saving. Saving over a song keeps the last 5 saves in Music, Sona
+Studio, Backups. Both are changed in the Song menu (F10).
 
 If a plugin crashes, Sona Studio starts its sound engine again by itself,
 switches that plugin off in the song, and says so. Your song is never
@@ -400,6 +441,7 @@ def run_gui():
     from sonastudio import ui_edit         # clips, how loud, exporting tracks, templates
     from sonastudio import ui_time         # tempo changes, markers, quantize and humanize
     from sonastudio import ui_nudge        # the nudge amount, slip, trim, positions in ticks
+    from sonastudio import ui_mix          # automation, buses and sends, export choices, autosave
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -582,6 +624,7 @@ def run_gui():
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
+            self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.midi.window_left() and False)
@@ -848,6 +891,7 @@ def run_gui():
                 words += f" The whole song is {volume_words(song.volume)}."
             if self.click:
                 words += " Click on."
+            words += self.mix.state_words()       # what is automated here (ui_mix.py)
             words = self.words(words)
             self.status.set_text(words)
             self.set_title(f"{song.name}{' *' if song.changed else ''} - {NAME}")
@@ -883,6 +927,8 @@ def run_gui():
                     self.say(ui_plugins.scan_words(msg))
             elif event == "input_level":
                 self.mic.on_event(msg)      # a check of the microphone has ended
+            elif self.mix.on_event(msg):
+                pass                    # a knob moved while automation is recorded (ui_mix.py)
             elif self.controls.on_event(msg):
                 pass                    # a knob or a button of a MIDI controller (ui_controls.py)
             else:
@@ -892,9 +938,12 @@ def run_gui():
             """Sends the whole song to the engine after a change."""
             if self.engine is None or not self.engine_ok:
                 return
-            tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve)
+            # (While automation is recorded, what is moved by hand is held:
+            # ui_mix.py, automation.py.)
+            held = self.mix.overrides()
+            tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve, overrides=held)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
-                             master_db=self.song.master_db(),
+                             master_db=self.song.master_db(), automation=self.song.engine_automation(held),
                              effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
@@ -1468,6 +1517,8 @@ def run_gui():
                 self.say("The song is empty.")
                 return
             self.volume_changed()
+            if what == "mute" and self.mix.record_mute():
+                return              # written as automation (ui_mix.py)
             self.changed(self.song.toggle(self.track_index, what))
 
         def undo(self, redo=False):
@@ -1491,10 +1542,14 @@ def run_gui():
                 self.say("The song is empty.")
                 return
             self.volume_changed()
+            if self.mix.record_volume(step):
+                return              # written as automation (ui_mix.py)
             self.changed(self.song.step_volume(self.track_index, step))
 
         def step_song_volume(self, step):
             self.volume_changed()
+            if self.mix.record_volume(step, whole_song=True):
+                return
             self.changed(self.song.step_song_volume(step))
 
         def step_octave(self, step):
@@ -1683,6 +1738,7 @@ def run_gui():
             self.play_beat = start
             self.arrange.play_started(start)
             self.time.play_started(start)
+            self.mix.play_started(start)        # automation is recorded from here, if it is on
             if not self.poll_timer:
                 self.poll_timer = GLib.timeout_add(250, self.poll)
 
@@ -1700,6 +1756,8 @@ def run_gui():
                 return
             if self.engine is not None:
                 self.engine.send("stop")
+            if self.playing:
+                self.mix.stopped(self.mix.beat_now())     # recorded automation becomes points
             self.playing = False
             self.loud_since = None
             self.stop_polling()
@@ -1728,8 +1786,10 @@ def run_gui():
                 return
             self.play_beat = float(msg.get("beat", 0))
             self.count_choruses()
+            self.mix.polled(self.play_beat)
             if not msg.get("playing"):
                 # Stopped by the engine itself (the sound device changed).
+                self.mix.stopped(self.play_beat)
                 self.playing = False
                 self.stop_polling()
                 self.update_status()
@@ -1863,10 +1923,13 @@ def run_gui():
                 self.song.name = name
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
+                if os.path.exists(path):
+                    self.mix.backup_before_save(path)     # the last few saves are kept (autosave.py)
                 self.song.save(path)
             except OSError as e:
                 self.say(f"The song could not be saved: {e.strerror}.")
                 return False
+            self.mix.saved()            # its autosave is not needed now
             self.update_status()
             self.say(f"Saved {self.song.name} in Music, Sona Studio.")
             return True
@@ -1904,6 +1967,7 @@ def run_gui():
             self.stop()
             self.stop_audition()
             self.song = song
+            self.mix.saved()            # the autosave of the song before was let go with it
             self.playhead, self.track_index, self.loop_on, self.loop_range = 0.0, 0, False, None
             self.arrange.song_changed()
             was = musical.mode()
@@ -1940,23 +2004,15 @@ def run_gui():
             self.stop()
             self.stop_audition()
             self.song = Song()
+            self.mix.saved()
             self.playhead, self.track_index, self.loop_on, self.loop_range = 0.0, 0, False, None
             self.arrange.song_changed()
             self.changed("A new, empty song.")
 
         def export(self):
-            if self.engine is None or not self.engine_ok:
-                self.say("The sound engine is not running.")
-                return
-            end = self.song.end()
-            if not end:
-                self.say("The song is empty, so there is nothing to export.")
-                return
-            self.stop()
-            self.stop_audition()
-            path = os.path.join(studio_folder(), self.song.name.replace("/", "-") + ".wav")
-            self.say("Exporting the song as a sound file.")
-            self.engine.send("render", lambda m: self.on_exported(m, path), path=path, start=0, end=end, tail=2)
+            """Control+E: as the song's export choices say (WAV, 16 bits,
+            44.1 kHz until other ones are chosen: ui_mix.py)."""
+            self.mix.export()
 
         def on_exported(self, msg, path):
             if msg.get("ok"):
@@ -2051,6 +2107,9 @@ def run_gui():
             key = Gdk.keyval_name(event.keyval)
             ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
             alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+            # Rename, move, automation, sends, buses (ui_mix.py).
+            if self.mix.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
+                return True
             # Pan (Alt and the arrows) and the sections (H): ui_arrange.py.
             if self.arrange.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
                 return True
@@ -2148,6 +2207,8 @@ def run_gui():
             lower = key.lower() if len(key) == 1 else key
             if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
                 return True             # (first: while the microphone records, every key is its own)
+            if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F
+                return True
             if not alt and self.controls.key_press(key, lower, ctrl, shift, typing):
                 return True             # Control+Shift+M, O and E (ui_controls.py, ui_midifile.py)
             if not alt and self.midi.key_press(key, lower, ctrl, shift, typing):
@@ -2259,6 +2320,7 @@ def run_gui():
             self.midi.leave_mode(say=False)
             if not self.keep_changes():
                 return True
+            self.mix.saved()            # nothing is left unsaved: no autosave to offer next time
             if self.job is not None and self.job.running():
                 # It goes on from where it is the next time.
                 self.job.stop(closing=True)
@@ -2275,6 +2337,8 @@ def run_gui():
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[-1]):
         win.open_path(sys.argv[-1])
     win.kind_list.get_row_at_index(0).grab_focus()
+    # A song left unsaved when Sona Studio stopped (autosave.py).
+    GLib.idle_add(lambda: win.mix.offer_recovery() and False)
     Gtk.main()
 
 

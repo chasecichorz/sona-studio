@@ -247,6 +247,9 @@ def paste(win, new_track=False):
     name = clip["name"]
     if not new_track and track is not None:
         fam = sounds.family(track["sound"])
+        if fam == "bus":
+            win.say(f"{track['name']} is a bus: it has no sound of its own. Control+T makes a new track with {name}.")
+            return
         if fam == "audio":
             win.say(f"{track['name']} plays recorded loops, which have their own sound. Control+T makes a new "
                     f"track with {name}.")
