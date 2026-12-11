@@ -93,8 +93,10 @@ class Window(Gtk.Dialog):
         self.box.set_border_width(8)
         self.connect("key-press-event", self.on_dialog_key)
 
+    RAW = False     # True: what this window says are a plugin's own words, never changed (words.py)
+
     def say(self, text, log=True):
-        self.win.say(text, log=log)
+        self.win.say(text, log=log, raw=self.RAW)
 
     def make_list(self, name, activated=None):
         lb = a11y.own_letter_keys(Gtk.ListBox())
@@ -720,6 +722,7 @@ def scan_words(msg):
 
 class SettingsDialog(Window):
     KEYS = SETTINGS_KEYS
+    RAW = True      # the settings' names and values are the plugin's own
 
     def __init__(self, win, where, target, name, params):
         super().__init__(win, f"Settings of {name}", 640, 520)
@@ -1399,6 +1402,7 @@ def track_menu(win, widget):
     item("Record from the microphone (Control+R)", win.mic.start_recording)
     item("Check the microphone... (Control+Shift+R)", win.mic.open_check)
     win.arrange.add_to_track_menu(menu)             # the whole song: bars and sections (ui_arrange.py)
+    win.words_menu(menu)              # musicians' words, when they are on (words.py)
     menu.show_all()
     menu.attach_to_widget(widget, None)
     menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)

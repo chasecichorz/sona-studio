@@ -35,6 +35,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk  # noqa: E402
 
 from . import clips, levels, library, templates  # noqa: E402
+from . import words as musical  # noqa: E402
 
 BEATS_PER_BAR = 4
 
@@ -362,6 +363,13 @@ class EditUI:
                 item(n, lambda n=n: self.new_from_template(n), inner)
             top.set_submenu(inner)
             menu.append(top)
+        # Musicians' words (words.py): a choice of the person's, not of the
+        # song. Its label has no word that musicians' words would change.
+        menu.append(Gtk.SeparatorMenuItem())
+        check = Gtk.CheckMenuItem(label="Use musicians' words: measure, forte, Allegro")
+        check.set_active(musical.on())
+        check.connect("activate", lambda _m: win.toggle_words())
+        menu.append(check)
 
     def fill_clip_menu(self, menu):
         """The lines for the clip at the playhead (its own menu, Shift+Enter,
@@ -436,6 +444,7 @@ class EditUI:
         title.connect("activate", lambda _m: win.say(win.song.what_is_at(win.playhead)))
         menu.append(title)
         self.fill_clip_menu(menu)
+        win.words_menu(menu)          # musicians' words, when they are on (words.py)
         menu.show_all()
         menu.attach_to_widget(widget, None)
         menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)

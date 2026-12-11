@@ -12,6 +12,7 @@ import json
 import os
 
 from . import bars, clips, controls, guard, kits, library, loops, octave, pan, recordings, samples, sounds
+from . import words as musical
 
 BEATS_PER_BAR = 4
 MAX_BARS = 999
@@ -48,6 +49,8 @@ def sound_name(sound):
 
 def volume_words(db):
     """'normal volume', '3 decibels quieter', '1 decibel louder'."""
+    if musical.on():
+        return musical.dynamics(db)       # 'mezzo forte', 'a little over piano'
     db = int(db)
     if db == 0:
         return "normal volume"
@@ -68,6 +71,8 @@ def bar_of(beat):
 
 def place_words(beat, capital=True):
     """'Bar 9', or 'Bar 9 beat 3' when not on the first beat."""
+    if musical.on():
+        return musical.place(beat, capital)   # 'Measure 9, beat 3'
     bar = bar_of(beat)
     within = beat - (bar - 1) * BEATS_PER_BAR
     words = f"bar {bar}" if within < 0.001 else f"bar {bar} beat {int(within) + 1}"
@@ -76,6 +81,8 @@ def place_words(beat, capital=True):
 
 def bars_words(start, end):
     """'bar 9' or 'bars 9 to 12' for the bars something covers."""
+    if musical.on():
+        return musical.span(start, end)
     first, last = bar_of(start), bar_of(end - 0.001)
     return f"bar {first}" if first == last else f"bars {first} to {last}"
 
@@ -386,6 +393,8 @@ class Song:
             return f"{track['name']} is as quiet as it goes: {volume_words(old)}. M mutes it."
         self._volume_step(track["id"], track["name"], old, new)
         track["volume"] = new
+        if musical.on():
+            return musical.change(track["name"], old, new)     # 'Drum kit: louder, now forte.'
         return f"{track['name']}: {volume_words(new)}."
 
     def step_song_volume(self, step):
@@ -396,6 +405,8 @@ class Song:
             return f"The whole song is as {'loud' if step > 0 else 'quiet'} as it goes: {volume_words(old)}."
         self._volume_step("song", "the whole song", old, new)
         self.volume = new
+        if musical.on():
+            return musical.change("The whole song", old, new)
         return f"The whole song: {volume_words(new)}."
 
     def master_db(self):

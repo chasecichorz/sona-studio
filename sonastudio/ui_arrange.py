@@ -36,6 +36,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
 from . import bars, pan, ui_plugins  # noqa: E402
+from . import words as musical  # noqa: E402
 
 SECTIONS_KEYS = """Sections: the named parts of the song, in order.
 Up, Down      choose a section
@@ -48,6 +49,7 @@ Escape        close"""
 def ask_name(parent, title, question, value=""):
     """A line of text. None for Cancel or Escape; "" when OK is pressed
     with nothing typed."""
+    title, question = musical.text(title), musical.text(question)    # musicians' words, when on
     dialog = Gtk.Dialog(title=title, transient_for=parent, modal=True)
     dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.OK)
@@ -440,6 +442,7 @@ class ArrangeUI:
         widget = widget or win.get_focus() or win.track_list
         menu = Gtk.Menu()
         self.fill_menu(menu)
+        win.words_menu(menu)          # musicians' words, when they are on (words.py)
         menu.show_all()
         menu.attach_to_widget(widget, None)
         menu.popup_at_widget(widget, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)

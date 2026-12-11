@@ -6,6 +6,7 @@ beats to a bar, a sixteenth note is a quarter of a beat.
 """
 
 from . import drums
+from . import words as musical
 
 BEATS_PER_BAR = 4
 SIXTEENTH = 0.25
@@ -56,7 +57,10 @@ def level_of(velocity):
 
 
 def loudness_words(velocity):
-    """'soft', 'loud', ...: how hard the note is struck."""
+    """'soft', 'loud', ...: how hard the note is struck ('piano',
+    'forte' with musicians' words)."""
+    if musical.on():
+        return musical.STRUCK[level_of(velocity)]
     return LEVELS[level_of(velocity)][0]
 
 
@@ -129,6 +133,19 @@ _PARTS_OF_A_BEAT = {0: "", 1: " and a quarter", 2: " and a half", 3: " and three
 def length_words(beats):
     """'a quarter note', 'a dotted half note', '2 bars', 'about an eighth
     note': a length the way it is written, as near as it comes."""
+    if musical.on():
+        value = musical.note_value(beats)   # 'quarter note', 'triplet eighth note'
+        if value:
+            return value
+        musical.set_on(False)
+        try:
+            said = length_words(beats)      # as it is always said, without its "a"
+        finally:
+            musical.set_on(True)
+        for article in ("a ", "an "):
+            if said.startswith(article):
+                return said[len(article):]
+        return said
     if beats <= 0.19:
         return "very short"
     value, name = min(_LENGTHS, key=lambda v: abs(v[0] - beats) / v[0])
@@ -153,7 +170,10 @@ def length_words(beats):
 def place_words(beat, capital=False):
     """'bar 2 beat 3', 'bar 2 beat 3 and a half', 'a little after bar 2
     beat 3': a place to the nearest sixteenth note, and which side of it
-    when it is not on it."""
+    when it is not on it. With musicians' words, as counted: 'measure 2,
+    the and of beat 3'."""
+    if musical.on():
+        return musical.note_place(beat, capital)
     nearest = round(beat / SIXTEENTH)
     off = beat - nearest * SIXTEENTH
     nearest = max(0, nearest)
@@ -173,6 +193,9 @@ def describe(note, part_start=0.0, flats=False, drum_track=False):
     loud = loudness_words(note.get("velocity", 100))
     if drum_track:
         return f"{drum_name(note['pitch']) or note_name(note['pitch'], flats)}, {where}, {loud}"
+    if musical.on():
+        # 'C sharp 4, quarter note, measure 3, beat 2, forte': the note as written first.
+        return f"{note_name(note['pitch'], flats)}, {length_words(note['length'])}, {where}, {loud}"
     return f"{note_name(note['pitch'], flats)}, {where}, {length_words(note['length'])}, {loud}"
 
 

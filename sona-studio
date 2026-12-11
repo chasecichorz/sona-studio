@@ -99,7 +99,8 @@ Keys:
                         Chorus. It is said when the playhead comes into it
     Control+Shift+H     the sections of the song, as a list
     F10                 the Song menu: bars and sections, how loud, export
-                        the marked bars or each track, templates
+                        the marked bars or each track, templates, and
+                        "Use musicians' words" (measure, forte, Allegro)
     Space               play from the playhead, or stop
     Shift+Space         while the song plays: stop, and the playhead stays
                         where it stopped
@@ -211,6 +212,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         break
 
 from sonastudio import a11y, clips, demos, drums, guard, library, loops, octave, parts, recordings, samples, sounds  # noqa: E402
+from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
 from sonastudio.song import (BEATS_PER_BAR, EXTENSION, MAX_BARS, Song,  # noqa: E402
@@ -333,6 +335,7 @@ def run_gui():
             super().__init__(title=NAME)
             self.set_default_size(820, 640)
             self.announce_ok = self.can_announce()
+            musical.load()               # musicians' words, if the person chose them (words.py)
             self.song = Song()
             self.playhead = 0.0
             self.track_index = 0
@@ -434,7 +437,7 @@ def run_gui():
             box.pack_start(self.song_frame, True, True, 0)
 
             controls = Gtk.Box(spacing=6)
-            tlabel = Gtk.Label(label="T_empo, beats a minute:", use_underline=True)
+            self.tempo_label = tlabel = Gtk.Label(label="T_empo, beats a minute:", use_underline=True)
             self.tempo_spin = Gtk.SpinButton.new_with_range(40, 240, 1)
             self.tempo_spin.set_value(self.song.tempo)
             self.tempo_spin.get_accessible().set_name("Tempo, beats a minute")
@@ -471,6 +474,7 @@ def run_gui():
             self.connect("set-focus", self.on_set_focus)
             self.connect("delete-event", self.on_close)
 
+            self.name_tempo()
             self.refresh_kinds()
             self.kind_list.select_row(self.kind_list.get_row_at_index(0))
             self.refresh_tracks()
@@ -538,6 +542,7 @@ def run_gui():
                 for child in lb.get_children():
                     lb.remove(child)
             for item, text in items:
+                text = self.words(text, [item.get("name")] if isinstance(item, dict) else [])
                 row = Gtk.ListBoxRow()
                 row.item = item
                 lab = Gtk.Label(label=text, xalign=0)
@@ -560,6 +565,7 @@ def run_gui():
             return self.inside(self.get_focus(), widget)
 
         def set_row_text(self, row, text):
+            text = self.words(text)
             if row.get_child().get_text() != text:
                 row.get_child().set_text(text)
                 row.get_accessible().set_name(text)
@@ -573,12 +579,61 @@ def run_gui():
             except (ImportError, ValueError):
                 return False
 
-        def say(self, text, speak=True, log=True):
-            """Adds a line to Messages, and has the screen reader say it."""
+        # ----- musicians' words (sonastudio/words.py) -----
+        def words(self, text, names=()):
+            """Text as it is shown and said: in musicians' words when they
+            are on ("measure" for "bar", "part" for "track"), the names in
+            the song kept as they are."""
+            if not musical.on() or not text:
+                return text
+            song = self.song
+            keep = [song.name] + [s.get("name") for s in getattr(song, "sections", [])]
+            for t in song.tracks:
+                keep.append(t.get("name"))
+                keep += [i["loop"].get("name") for i in t["items"]]
+            if isinstance(self.clipboard, dict):
+                keep.append(self.clipboard.get("name"))
+            return musical.text(text, keep + list(names))
+
+        def words_menu(self, menu):
+            """A menu's lines in musicians' words, when they are on."""
+            if not musical.on():
+                return
+            for mi in menu.get_children():
+                if isinstance(mi, Gtk.MenuItem) and mi.get_label():
+                    mi.set_label(self.words(mi.get_label()))
+                sub = mi.get_submenu() if isinstance(mi, Gtk.MenuItem) else None
+                if sub is not None:
+                    self.words_menu(sub)
+
+        def toggle_words(self):
+            """F10, Use musicians' words: on or off, kept for next time,
+            and everything shown is said anew in the words chosen."""
+            musical.set_on(not musical.on())
+            musical.save()
+            self.apply_words()
+            self.say(musical.switched_words(), raw=True)
+
+        def name_tempo(self):
+            self.tempo_label.set_text_with_mnemonic(self.words("T_empo, beats a minute:"))
+            self.tempo_spin.get_accessible().set_name(self.words("Tempo, beats a minute"))
+
+        def apply_words(self):
+            self.name_tempo()
+            self.refresh_kinds()
+            if self.kind != ui_instruments.KIND:
+                self.show_kind(self.kind)
+            self.refresh_tracks()
+
+        def say(self, text, speak=True, log=True, raw=False):
+            """Adds a line to Messages, and has the screen reader say it.
+            raw: the words are a plugin's own, and stay as they are."""
             if not text:
                 return
+            if not raw:
+                text = self.words(text)
             if not log:
-                self.speak(text)
+                self.speak(text, raw=True)
                 return
             buf = self.log.get_buffer()
             follow = (not self.log.is_focus()
@@ -591,9 +646,11 @@ def run_gui():
             if follow:
                 buf.place_cursor(buf.get_end_iter())
             if speak:
-                self.speak(text)
+                self.speak(text, raw=True)
 
-        def speak(self, text):
+        def speak(self, text, raw=False):
+            if not raw:
+                text = self.words(text)
             if DEBUG:
                 print("say " + " ".join(text.split()), flush=True)
             if self.announce_ok:
@@ -621,13 +678,15 @@ def run_gui():
                 words += f"Playhead at {place_words(self.playhead, False)}. "
             if not self.midi.recording:
                 words += self.arrange.where_words(self.play_beat if self.playing else self.playhead)   # the section
-            words += f"{song.tempo} beats a minute, {song.key_words()}."
+            words += f"{musical.tempo(song.tempo)}, {song.key_words()}"
+            words += f", {musical.time_signature()}." if musical.on() else "."
             if self.loop_on:
                 words += f" Loop on, {self.loop_words()}."
             if song.volume:
                 words += f" The whole song is {volume_words(song.volume)}."
             if self.click:
                 words += " Click on."
+            words = self.words(words)
             self.status.set_text(words)
             self.set_title(f"{song.name}{' *' if song.changed else ''} - {NAME}")
             return words
@@ -1105,7 +1164,7 @@ def run_gui():
                 self.filling = False
                 if had_focus and row:
                     row.grab_focus()
-            label = f"Song, {place_words(self.playhead, False)}"
+            label = self.words(f"Song, {place_words(self.playhead, False)}")
             self.song_frame.get_label_widget().set_text_with_mnemonic("_" + label)
             self.track_list.get_accessible().set_name(label)
             self.update_status()
@@ -1294,6 +1353,21 @@ def run_gui():
             self.loud_said = True
             self.loud_since = None
             over = max(1, math.ceil(self.loud_max - 0.05))
+            if musical.on():
+                # Said as a musician would hear it; how far to turn down
+                # in presses (each is a decibel), not in decibels.
+                steps = f"about {over} step{'s' if over != 1 else ''}"
+                if self.loud_told:
+                    self.say(f"Still too loud at measure {self.loud_bar}: turn it down {steps} more.", raw=True)
+                elif self.loud_once:
+                    self.say(f"The music is too loud at measure {self.loud_bar} and will distort. "
+                             f"Turn it down {steps}.", raw=True)
+                else:
+                    self.say(f"The music is too loud at measure {self.loud_bar} and will distort. Turn it "
+                             f"down {steps}: Control+Shift+Down softens the whole song; Control+Down in "
+                             f"Song, one part.", raw=True)
+                self.loud_told = self.loud_once = True
+                return
             where = f"bar {self.loud_bar}"
             by = f"about {over} decibel{'s' if over != 1 else ''}"
             if self.loud_told:
@@ -1467,6 +1541,7 @@ def run_gui():
 
         # ----- asking -----
         def ask_number(self, title, question, value, low, high):
+            title, question = self.words(title), self.words(question)
             dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
             dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
             dialog.set_default_response(Gtk.ResponseType.OK)
@@ -1490,6 +1565,7 @@ def run_gui():
             return number if answer == Gtk.ResponseType.OK else None
 
         def ask_text(self, title, question, value):
+            title, question = self.words(title), self.words(question)
             dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
             dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
             dialog.set_default_response(Gtk.ResponseType.OK)
@@ -1510,6 +1586,7 @@ def run_gui():
 
         def ask_choice(self, question, buttons):
             """buttons: [(label, answer)]; Escape gives None."""
+            question = self.words(question)
             dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
                                        text=question)
             for i, (label, _answer) in enumerate(buttons):
@@ -1541,7 +1618,7 @@ def run_gui():
             dialog.add_buttons("Close", Gtk.ResponseType.CLOSE)
             dialog.set_default_size(560, 480)
             view = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
-            view.get_buffer().set_text(HELP.strip())
+            view.get_buffer().set_text(self.words(HELP.strip()))
             view.get_buffer().place_cursor(view.get_buffer().get_start_iter())
             view.get_accessible().set_name(f"{NAME} keys")
             sc = Gtk.ScrolledWindow()
@@ -1626,7 +1703,8 @@ def run_gui():
             self.arrange.song_changed()
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
-                         f"{song.end() // BEATS_PER_BAR:.0f} bars, {song.tempo} beats a minute, {song.key_words()}.")
+                         f"{song.end() // BEATS_PER_BAR:.0f} bars, {musical.tempo(song.tempo)}, {song.key_words()}"
+                         + (f", {musical.time_signature()}." if musical.on() else "."))
             missing = song.missing(self.resolve)
             gone = recordings.missing_words(missing)    # recordings from the microphone
             if gone:
@@ -1689,7 +1767,10 @@ def run_gui():
                             words += " Nothing in it needs credit, but it is kind to give it."
                     except OSError as e:
                         words += f" The credits file could not be written: {e.strerror}."
-                if msg.get("too_loud"):
+                if msg.get("too_loud") and musical.on():
+                    words += (" Careful: the music is too loud in places, and the sound file distorts there. "
+                              "Turn the whole song down with Control+Shift+Down, then export it again.")
+                elif msg.get("too_loud"):
                     words += (" Careful: the song is too loud in places, and the sound file distorts there. "
                               "Turn the whole song down with Control+Shift+Down, then export it again.")
                 self.say(words)
@@ -1707,7 +1788,7 @@ def run_gui():
             self.refresh_controls()
             self.update_status()
             self.sync()
-            self.say(f"{bpm} beats a minute.")
+            self.say(f"{musical.tempo(bpm)}.")
 
         def name_key_button(self):
             """The Key box is a button inside; it gets the name and the key,
@@ -1732,7 +1813,7 @@ def run_gui():
                 self.sync()
 
         def say_state(self):
-            self.say(self.update_status())
+            self.say(self.update_status(), raw=True)     # (in musicians' words already)
 
         # ----- keys -----
         def on_track_key(self, _lb, event):

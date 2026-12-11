@@ -481,19 +481,19 @@ class NotesWindow:
         self.edit = parts.Notes(self.win.song, track_index, item)
         self.filling = False
         name = item["loop"]["name"]
-        self.dialog = Gtk.Dialog(title=f"Notes of {name}", transient_for=self.win, modal=True)
+        self.dialog = Gtk.Dialog(title=self.win.words(f"Notes of {name}"), transient_for=self.win, modal=True)
         self.dialog.add_buttons("Done", Gtk.ResponseType.CLOSE)
         self.dialog.set_default_size(560, 440)
         box = self.dialog.get_content_area()
         box.set_spacing(6)
         box.set_border_width(8)
-        label = Gtk.Label(label=NOTES_HELP, xalign=0)
+        label = Gtk.Label(label=self.win.words(NOTES_HELP), xalign=0)
         label.set_line_wrap(True)
         box.pack_start(label, False, False, 0)
         self.list = a11y.own_letter_keys(Gtk.ListBox())
         self.list.set_selection_mode(Gtk.SelectionMode.BROWSE)
         self.list.get_accessible().set_name("Notes")
-        self.list.get_accessible().set_description(NOTES_HELP)
+        self.list.get_accessible().set_description(self.win.words(NOTES_HELP))
         self.list.connect("row-selected", self.on_selected)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -524,7 +524,7 @@ class NotesWindow:
     # ----- the list -----
     def add_row(self, note):
         Gtk = self.ui.Gtk
-        text = self.edit.line(note) if note is not None else "No notes. A adds one."
+        text = self.win.words(self.edit.line(note) if note is not None else "No notes. A adds one.")
         row = Gtk.ListBoxRow()
         row.note = note
         lab = Gtk.Label(label=text, xalign=0)
@@ -579,13 +579,14 @@ class NotesWindow:
 
     def say(self, text):
         win = self.win
+        text = win.words(text)
         if win.announce_ok:
             try:
                 self.dialog.get_accessible().emit("announcement", text)
                 return
             except Exception:  # noqa: BLE001
                 pass
-        win.speak(text)
+        win.speak(text, raw=True)
 
     def hear(self):
         """Plays the note the person is on, through the track's instrument."""
@@ -603,7 +604,7 @@ class NotesWindow:
         note = self.edit.current()
         row = self.row_of(note)
         if row is not None:
-            text = self.edit.line(note)
+            text = self.win.words(self.edit.line(note))
             row.get_child().set_text(text)
             row.get_accessible().set_name(text)
             row.changed()               # the list puts it where it now belongs

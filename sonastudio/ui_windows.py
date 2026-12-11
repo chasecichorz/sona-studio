@@ -38,6 +38,7 @@ SOURCES = [
 
 class WindowsDialog(ui_plugins.Window):
     KEYS = KEYS
+    RAW = True      # a technical window: its words stay as they are (words.py)
 
     def __init__(self, win, program):
         super().__init__(win, "Windows plugins", 640, 420)
