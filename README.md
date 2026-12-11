@@ -391,6 +391,25 @@ lists about the format. Weeks of careful work, and a crash in it would
 be a crash of the engine. Until then, CLAP plugins that also come as
 VST3 or LV2 (Surge XT, Dexed and most free ones) are used in that form.
 
+## Packs of more effects
+
+Seven optional packs (`effect-packs.nix`): LSP, Calf, x42, Airwindows, Chow,
+ZamAudio and Guitar (Guitarix and GxPlugins), each only the LV2 or VST3
+plugins the engine uses, without their own windows and without meters,
+analyzers and side-chain plugins. Each is a Sona program,
+`sona-studio-effects-ID` (`SONA_PROGRAMS` in `sona-tools/sona`,
+`sona-tools/popular.json`, the overlay in `sona.nix`, the flake), installed
+into `/run/current-system/sw/lib/lv2` or `lib/vst3`, where the engine looks.
+Its file `share/sona-studio/effect-packs/ID.json` says it is there
+(`effectpacks.installed`). The Effects window's "Get more effects..." opens
+`ui_effectpacks.py`, which runs `sona --percent-lines add PACKAGE` as Sona
+Manager does (`sudo -n`, else `pkexec`; `SONA_STUDIO_SONA` names a stand-in),
+then has the engine look again and says how many effects are new.
+`sounds.PACK_EFFECTS` gives the most useful ones plain names, offered
+first; `sounds.HIDDEN_EFFECTS` are not offered. Tests:
+`checks/studio-effects-test.py` (`--model` in the programs check; the
+`studio-effects` check plays all 391 effects in the engine).
+
 ## Windows plugins
 
 yabridge runs a VST3 or VST2 plugin made for Windows in Wine, in a process of its
