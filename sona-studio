@@ -95,6 +95,19 @@ Keys:
     J, Shift+J          the next marker, the one before
     F2                  the notes of the part or loop at the playhead, as a
                         list to read, hear and change
+    D, Shift+D          a hi-hat roll (any roll): rate, length, drum,
+                        velocity, pitch, a pan sweep from the left into the
+                        centre, presets, Hear it; Shift+D the last one again
+    G, Shift+G          generate notes in the song's scale: a rhythm, a
+                        Euclidean rhythm, an arpeggio, chords, a melody, a
+                        bass line; Shift+G another take
+    X                   transform the part at the playhead (or its marked
+                        bars): transpose, scale steps, invert, reverse,
+                        longer, shorter, legato, strum, velocity shapes...
+    V                   a variation of the part or groove at the playhead;
+                        V again for the next
+    Shift+K             the song's scale, snapping played notes to it, scale
+                        degrees in the Notes list
     Control+C           copy the loop or part at the playhead on this track
     Control+Up, Control+Down  this track louder, quieter (a decibel a press)
     Alt+Left, Alt+Right this track a step to the left, to the right: a little
@@ -287,7 +300,10 @@ one Control+Z then takes back everything changed there. With Shift, Left
 and Right move the note, and L and S make it longer and shorter, by the
 nudge amount; G puts it at a place typed as bar.beat.tick (like 5.2.480);
 Slash says its exact place; Alt+Comma, Alt+Period and Alt+Slash as in
-Song.
+Song. E or Shift+Insert adds a controller (the sustain pedal, modulation
+and the rest), a pitch bend or a program change, each a line of the list:
+on it Left and Right move it, U and D change it (Shift: by ten), Enter
+types it, Delete removes it. K: scale degrees said or not.
 
 New song from a genre (Control+Shift+N): Alt+G Genre, Alt+T Tempo, Alt+K
 Key, Alt+L Length, Alt+M makes the song, Escape makes nothing.
