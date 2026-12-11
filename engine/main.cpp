@@ -203,6 +203,15 @@ struct NullAudio
         const auto blockTime = std::chrono::duration<double> (blockSize / sampleRate);
         auto next = std::chrono::steady_clock::now();
 
+        // Tests only: what the stand-in device "plays" is also added to
+        // this file (stereo, 32-bit float, 44100 Hz, no header) while
+        // the file is there, so a test can hear what really went out while
+        // playing, not only a render. The test makes the file to start and
+        // removes it to stop.
+        const auto capturePath = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_TEST_CAPTURE", {}).toStdString();
+        std::FILE* capture = nullptr;
+        std::vector<float> interleaved ((size_t) blockSize * 2);
+
         while (running)
         {
             buffer.clear();
@@ -212,6 +221,31 @@ struct NullAudio
 
             if (auto* t = tap.load())
                 t->blockDone (began, &buffer, blockSize, sampleRate);
+
+            if (! capturePath.empty())
+            {
+                const bool wanted = ::access (capturePath.c_str(), F_OK) == 0;
+
+                if (wanted && capture == nullptr)
+                    capture = std::fopen (capturePath.c_str(), "ab");
+                else if (! wanted && capture != nullptr)
+                {
+                    std::fclose (capture);
+                    capture = nullptr;
+                }
+            }
+
+            if (capture != nullptr)
+            {
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    interleaved[(size_t) i * 2] = buffer.getSample (0, i);
+                    interleaved[(size_t) i * 2 + 1] = buffer.getSample (1, i);
+                }
+
+                std::fwrite (interleaved.data(), sizeof (float), interleaved.size(), capture);
+                std::fflush (capture);
+            }
 
             // audioin.h: the tests' made-up microphones "hear" this block.
             if (auto* in = input.load())
@@ -236,6 +270,9 @@ struct NullAudio
             next += std::chrono::duration_cast<std::chrono::steady_clock::duration> (blockTime);
             std::this_thread::sleep_until (next);
         }
+
+        if (capture != nullptr)
+            std::fclose (capture);
     }
 
     te::HostedAudioDeviceInterface& hosted;

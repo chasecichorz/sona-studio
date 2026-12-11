@@ -220,7 +220,9 @@ HIDDEN_EFFECTS = {
 }
 
 # Surge XT folders that hold no sounds to play from loops.
-SURGE_SKIP = {"Templates", "Tutorials", "MPE", "Audio In"}
+# (Vocoder: those patches play a microphone through Surge XT, so as an
+# instrument they are silent.)
+SURGE_SKIP = {"Templates", "Tutorials", "MPE", "Audio In", "Vocoder"}
 SURGE_SKIP_AUTHORS = {"LinnStrument MPE"}
 SURGE_SAME = {"Bass": "Basses", "Vox": "Voices"}
 
