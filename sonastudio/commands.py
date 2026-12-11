@@ -207,8 +207,10 @@ COMMANDS = [
     _c("mic-check", "Tools", "Check the microphone...", "Control+Shift+R", group=1),
     _c("get-library", "Tools", "Get the loop library", group=2),
     _c("get-samples", "Tools", "Get sampled instruments", kind="choose", group=2),
-    # (Get more instruments and Get everything go here, in group 2, when
-    # that work is in: branch studio-instrument-packs.)
+    _c("get-everything", "Tools", "Get every collection of sampled instruments...", group=2),
+    _c("get-instruments", "Tools", "Get more instruments...", group=2),
+    _c("install-all-instruments", "Tools", "Install all packs of instruments...", group=2),
+    _c("gm-set", "Tools", "Real instruments' sound set", kind="choose", group=2),
     _c("get-effects", "Tools", "Get more effects...", group=2),
     _c("windows-plugins", "Tools", "Windows plugins...", group=2),
     _c("look-plugins", "Tools", "Look for new plugins", group=2),

@@ -405,7 +405,8 @@ def choose_from(win, menus, cmd):
 
 def actions(win, menus):
     """Command id -> what it does: the same as its key does."""
-    from . import ui_effectpacks, ui_midifile, ui_plugins, ui_preview, ui_windows, ui_guard
+    from . import ui_effectpacks, ui_instrumentpacks, ui_midifile, ui_plugins, ui_preview, ui_samples, ui_windows
+    from . import ui_guard
     a, m, e, t, n, x = win.arrange, win.mix, win.edit, win.time, win.nudge, win.midi
 
     def nudge(key, ctrl=False, shift=False, alt=False):
@@ -455,6 +456,13 @@ def actions(win, menus):
             return
         win.say("Looking for new plugins.")
         win.engine.send("scan", background=True, fresh=False)
+
+    def install_all_instruments():
+        """Get more instruments, with Install all packs asked at once (Alt+A
+        there)."""
+        dialog = ui_instrumentpacks.InstrumentPacksDialog(win)
+        GLib.idle_add(lambda: dialog.install_all() and False)
+        ui_plugins.run(win, dialog)
 
     def about():
         words = ("Sona Studio: make songs from loops, by ear and with the keyboard. Part of Sona, "
@@ -535,6 +543,9 @@ def actions(win, menus):
         "play-notes": notes_track(x.toggle_mode), "notes": notes_track(x.open_notes),
         "say-notes": x.toggle_say_notes, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
         "mic-check": win.mic.open_check, "get-library": win.get_library,
+        "get-everything": lambda: ui_samples.get_everything(win),
+        "get-instruments": lambda: ui_instrumentpacks.open_packs(win),
+        "install-all-instruments": install_all_instruments,
         "get-effects": lambda: ui_effectpacks.open_packs(win), "windows-plugins": lambda: ui_windows.open_windows(win),
         "look-plugins": look_for_plugins,
         # View
@@ -646,10 +657,27 @@ def choices(win, menus, cid):
         busy = ui_samples.getting(win)
         out = []
         for coll in samples.collections():
-            state = ("being got: Enter stops" if coll["id"] == busy
+            got = busy.get(coll["id"], False) if isinstance(busy, dict) else (coll["id"] == busy or False)
+            state = ("waiting its turn: Enter stops" if got == "waiting"
+                     else "being got: Enter stops" if got is not False
                      else "here" if samples.has(coll["id"])
                      else f"{samples.size_words(samples.download_bytes(coll))} download")
             out.append((f"{coll['name']}, {state}", False, lambda cid=coll["id"]: ui_samples.get_or_stop(win, cid)))
+        out.append(("Get everything", False, lambda: ui_samples.get_everything(win)))
+        return out
+    if cid == "gm-set":
+        from . import instrumentpacks, ui_instrumentpacks
+        now = instrumentpacks.chosen_set()
+        out = []
+        for gm in instrumentpacks.GM_SETS:
+            if instrumentpacks.set_here(gm):
+                action = (lambda gm=gm: win.say(instrumentpacks.choose_set(gm["id"])))
+                label = gm["name"]
+            else:
+                action = (lambda gm=gm: (win.say(f"{gm['name']} is not on this computer yet. The window that gets it "
+                                                 "opens."), ui_instrumentpacks.open_packs(win, at=gm["pack"])))
+                label = f"{gm['name']}, not installed: Get more instruments has it"
+            out.append((label, gm is now, action))
         return out
     return []
 

@@ -8,7 +8,7 @@ tracks, with real instruments (the General MIDI Synth's, the AVL drum
 kits, Buskman's Holiday percussion; Sona Studio's own sounds for
 electronic styles), and a calm, simple start: an arrangement of parts
 written for the song's key and tempo. Every pattern can also be pasted on
-its own, from Grooves in Loop kinds (ui_grooves.py).
+its own, from Grooves in Library (ui_grooves.py).
 
 Each style is written in its own time, and a new song from it is in that
 time signature (meter.py): a waltz in three-four, six-eight in bars of two

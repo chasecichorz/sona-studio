@@ -1,7 +1,7 @@
 """Instruments in the main window: every sound a track can be given, to
 browse like loops, hear as a demo, copy, and paste on a track.
 
-"Instruments" is a line in Loop kinds. Chosen, Loops shows the same kinds
+"Instruments" is a line in Library. Chosen, Loops shows the same kinds
 as the Sounds window (sounds.kinds, with drum kits first); Enter goes into
 one, Backspace (or its first line) goes back; Search finds sounds in every
 kind. Up and Down play each one's demo (demos.py), as loud as a track's

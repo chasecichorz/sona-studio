@@ -6,7 +6,7 @@ them; engine/mix.h is the sound's side.
 
 The window (sona-studio) makes one MixUI and calls it from its keys
 (track_key in Song, window_key anywhere), from playing and stopping, and
-from the engine's news; the track's menu and the Song menu (F10) get lines
+from the engine's news; the track's menu and the menus get lines
 from here.
 
 Keys:

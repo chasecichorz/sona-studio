@@ -113,7 +113,7 @@ class NudgeUI:
         win.changed(words)
         return True
 
-    # ----- the Song menu (F10) -----
+    # ----- the menus -----
     def fill_song_menu(self, menu):
         def item(label, action, into=menu):
             mi = Gtk.MenuItem(label=label)

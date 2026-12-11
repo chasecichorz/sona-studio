@@ -438,6 +438,35 @@ first; `sounds.HIDDEN_EFFECTS` are not offered. Tests:
 `checks/studio-effects-test.py` (`--model` in the programs check; the
 `studio-effects` check plays all 391 effects in the engine).
 
+## Packs of more instruments, and sound sets
+
+Five optional packs and two sound sets (`instrument-packs.nix`),
+`sona-studio-instruments-ID`, wired like the effect packs (overlay,
+flake, `SONA_PROGRAMS`, `popular.json`; marker
+`share/sona-studio/instrument-packs/ID.json`; `instrumentpacks.py`;
+`ui_instrumentpacks.py`, which is the Get more effects window with other
+words). obxd-tal (OB-Xd, TAL-NoiseMaker, Wolpertinger: LV2 from
+DISTRHO Ports), string-machine (its LV2 without the UI bundle), helm,
+jc303 (VST3), synthv1 (LV2; Qt 6; the engine is started with
+`QT_QPA_PLATFORM=offscreen` so a Qt plugin does not stop it with no
+display). Helm's 274 patches only open in its window: `helm_sounds` lists
+them and `engine_sound` hands one to Helm as its state
+(`urn:juce:stateBinary`, the patch file as it is, as Geonkick's kits).
+TAL-NoiseMaker's and String Machine's programs get plain names and kinds
+(`plain_program`, `order_by_kind`); some plugins get plain names
+(`PLAIN_NAMES`).
+
+Sound sets: `gmsynthWith` builds x42's gmsynth.lv2 again with another
+soundfont in place of GeneralUser_LV2.sf2 and the plugin URI
+`urn:sona-studio:gmsynth:ID` (FluidR3 GM and MuseScore General, both MIT;
+gmsynth reads only .sf2). The choice of set is the person's
+(`instruments.json`); `kinds()` builds the Real instruments from it; a
+track keeps its plugin; `engine_plugin` plays a set that is not here from
+GeneralUser GS. "Install all packs" (Alt+A) runs one `sona add` with
+every package. Tests: `checks/studio-instruments-test.py` (`--model` in
+the programs check; the `studio-instruments` check plays every
+instrument of every pack in the engine and compares them).
+
 ## Windows plugins
 
 yabridge runs a VST3 or VST2 plugin made for Windows in Wine, in a process of its
@@ -1356,13 +1385,32 @@ the real ones (the tests).
   it (`vsco2-ce.txt`: size, git's sha1, path; only files the SFZ files
   use). Each pack names its licence, maker and the page where the
   licence was read. The GPL and CC BY-NC sets on FreePats are left out.
+- More collections from git repositories at pinned commits, each file
+  checked the git way (`manifests/*.txt`, made by
+  `sona-studio/make-manifest.py`): two from the Versilian Community Sample
+  Library (CC0; only the chosen SFZ files and the recordings they name,
+  of a 6 GB repository), Karoryfer Samples' libraries and the Osiris
+  piano (CC0, from the SFZ Instruments project's copies, all files but
+  the sforzando pictures). `checks/studio-instruments-test.py --samples`
+  plays every one of their 67 instruments in the engine once they are
+  downloaded (by hand: gigabytes).
 - The job: room check, download with resume (`library.download`, which
   now takes `check="sha256"` or `"git"`), unpack (`7zz` for 7z, which is
   on the wrapper's PATH; `tarfile` with the "data" filter), anything that
   is not a plain file inside the folder is refused, then the index. Four
-  files at a time for VSCO. Progress said every 5 percent, a state file
-  to go on after closing, one window at a time (a lock), like the loop
-  library.
+  files at a time for VSCO. Several collections are got at the same time
+  (`ui_samples.MAX_AT_ONCE`, 3; the others wait in a queue), each with
+  its own state file (`download/state-ID.json`, "download" or "queued",
+  so all go on after closing; the old single `state.json` is still read)
+  and its own lock (`download/lock-ID`: one collection by one window at a
+  time). Each job reports its percent (`on_percent`); `ui_samples` says
+  it every 5 percent for one download, and one sentence for several
+  every 20 seconds (`SONA_STUDIO_SAY_EVERY`), and refreshes the lines of
+  the Sounds window every few seconds, not the focused one. "Get
+  everything" (collection `*`) queues all that are not here after saying
+  the size and the free room (it warns, never refuses; its jobs skip the
+  room check, `force`). The loop library keeps its single download and
+  lock (one file, one writer).
 - Drum kits on other keys than General MIDI's (FreePats puts the kick on
   48): `gm_copy` writes "NAME (General MIDI).sfz" beside the original,
   with every key moved (`"gm"` in the pack).

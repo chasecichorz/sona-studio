@@ -1,7 +1,7 @@
-"""Genre starter kits in the window: Grooves in Loop kinds, and New song
+"""Genre starter kits in the window: Grooves in Library, and New song
 from a genre (genres.py writes the notes; this only shows and asks).
 
-Grooves is a line in Loop kinds. Chosen, Loops shows the genres; Enter
+Grooves is a line in Library. Chosen, Loops shows the genres; Enter
 goes into one: its players (drums, bass, chords, melody...), and a line
 that makes a new song of that genre; Enter on a player shows its
 patterns, each over each of the genre's chord progressions, in the song's

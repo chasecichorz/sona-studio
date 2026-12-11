@@ -28,6 +28,13 @@ class Engine:
         self.ready = threading.Event()
         self.gone = False
         program = program or os.environ.get("SONA_STUDIO_ENGINE") or "sona-studio-engine"
+        # Plugins made with Qt (synthv1, instrumentpacks.py) make
+        # a Qt application of their own when they are loaded, and stop the
+        # engine when Qt finds no display to open it on (as in the checks).
+        # Sona Studio never shows a plugin's window, so Qt is told to draw
+        # nowhere.
+        env = dict(os.environ if env is None else env)
+        env.setdefault("QT_QPA_PLATFORM", "offscreen")
         self.proc = subprocess.Popen([program], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=stderr, text=True, bufsize=1, env=env)
         threading.Thread(target=self._read, daemon=True).start()

@@ -34,8 +34,12 @@ Escape        leave the track as it was
 F5            look for new plugins (Shift+F5: also try again those that
               could not be used before)
 Search        type words to find sounds in every kind; Down goes to them
-The last kind, Windows plugins, opens the window where instruments made
-for Windows are added and removed."""
+Real instruments' sound set, before the Real instruments: which General
+MIDI soundfont they are played from; Enter on one chooses it.
+Get more instruments, the last kind but one, opens the window where packs
+of free instruments and sound sets are installed. The last kind, Windows
+plugins, opens the window where instruments made for Windows are added
+and removed."""
 
 SETTINGS_KEYS = """Settings: every setting, as "Name: value".
 Up, Down             choose a setting
@@ -279,8 +283,14 @@ class SoundsDialog(Window):
         self.show_kinds(at_current=True)
 
     def make_kinds(self):
-        return sounds.kinds(self.track["sound"], self.plugins, self.win.patches,
-                            getting=ui_samples.getting(self.win)) + [windows_kind()]
+        kinds = sounds.kinds(self.track["sound"], self.plugins, self.win.patches,
+                             getting=ui_samples.getting(self.win))
+        # The choice of sound set, before the Real instruments it is for,
+        # and Get more instruments before Windows plugins (instrumentpacks.py).
+        at = next((i for i, k in enumerate(kinds) if k["label"].startswith("Real instruments: ")), None)
+        if at is not None:
+            kinds.insert(at, gm_set_kind(self.plugins))
+        return kinds + [instrument_packs_kind(), windows_kind()]
 
     def samples_changed(self):
         """A collection of sampled instruments came, or is being got, or
@@ -396,8 +406,28 @@ class SoundsDialog(Window):
         kind = self.current_kind()
         if kind and kind.get("action") == "windows":
             self.windows_plugins()
+        elif kind and kind.get("action") == "instpacks":
+            self.instrument_packs()
         else:
             self.focus_sounds()
+
+    def instrument_packs(self, at=None):
+        from . import ui_instrumentpacks
+        self.stop_hearing()
+        ui_instrumentpacks.open_packs(self.win, parent=self, at=at)
+        self.samples_changed()          # a sound set may have come or gone
+
+    def choose_gm_set(self, sound):
+        """Enter on a sound set: chosen when it is here, else the window
+        that gets it opens on its pack."""
+        from . import instrumentpacks
+        gm_set = instrumentpacks.GM_BY_ID[sound["set"]]
+        if not sounds.has_plugin(self.plugins, gm_set["key"]):
+            self.say(f"{gm_set['name']} is not on this computer yet. The window that gets it opens.")
+            self.instrument_packs(at=gm_set["pack"])
+            return
+        self.say(instrumentpacks.choose_set(gm_set["id"]))
+        self.samples_changed()
 
     def windows_plugins(self):
         from . import ui_windows
@@ -435,8 +465,8 @@ class SoundsDialog(Window):
     def hear_now(self):
         self.hear_timer = 0
         sound = self.current_sound()
-        if sound is not None and sound.get("action") == "samples":
-            return False        # a collection to get: nothing to hear
+        if sound is not None and sound.get("action") in ("samples", "gmset", "instpacks"):
+            return False        # a collection to get, a sound set or packs: nothing to hear
         if sound is not None and not sound.get("action") and not self.left_alone(sound["instrument"]):
             self.with_gain(sound, self.audition)
         return False
@@ -492,6 +522,12 @@ class SoundsDialog(Window):
             return
         if sound.get("action") == "windows":
             self.windows_plugins()
+            return
+        if sound.get("action") == "instpacks":
+            self.instrument_packs()
+            return
+        if sound.get("action") == "gmset":
+            self.choose_gm_set(sound)
             return
         if sound.get("action") == "samples":
             self.stop_hearing()
@@ -683,6 +719,28 @@ def ask_programs(owner, kind, track_sound, done):
 
 
 WINDOWS_LINE = "Windows plugins..."
+
+
+def instrument_packs_kind():
+    """The last kind but one: it opens the Get more instruments window
+    (ui_instrumentpacks.py)."""
+    from . import instrumentpacks
+    line = instrumentpacks.LINE
+    return {"label": line, "plugin": None, "action": "instpacks",
+            "sounds": [{"label": "Packs of free instruments, and other sound sets for Real instruments, are added "
+                                 "and removed in a window of their own. Enter opens it.",
+                        "instrument": None, "action": "instpacks", "kind_label": line}]}
+
+
+def gm_set_kind(plugins):
+    """The kind before the Real instruments: which sound set they come
+    from (instrumentpacks.py). Enter on a set chooses it."""
+    from . import instrumentpacks
+    now = instrumentpacks.chosen_set(plugins)
+    label = f"Real instruments' sound set: {now['name']}"
+    return {"label": label, "plugin": None, "action": "gmset",
+            "sounds": [{"label": words, "instrument": None, "action": "gmset", "set": s["id"], "kind_label": label}
+                       for s, words in instrumentpacks.set_lines(plugins)]}
 
 
 def windows_kind():

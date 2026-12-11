@@ -11,7 +11,7 @@ done and what is said is worked out in pan.py and bars.py, which have no
 window, so the tests can try them; this file is only keys, questions, the
 Song menu and the list of sections.
 
-Keys (all of them are in the Song menu too, F10, and the pan keys in the
+Keys (all of them are in the menu bar too, and the pan keys in the
 track's menu):
 
   In Song
@@ -27,7 +27,6 @@ track's menu):
     Control+Shift+B         paste the copied bars at the playhead
     Control+H               name the section that starts at this bar
     Control+Shift+H         the list of sections
-    F10                     the Song menu
 """
 
 import gi

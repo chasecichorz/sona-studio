@@ -17,12 +17,14 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import effectpacks, ui_plugins  # noqa: E402
+from . import effectpacks, library, ui_plugins  # noqa: E402
 
 KEYS = """Get more effects: packs of free effects, added to this computer.
 Up, Down      the packs, whether each is installed, how big, and what is in it
 Enter         install the one that is chosen (the password is asked for)
 Delete        remove it again
+Alt+A         Install all packs: every one not installed, in one go (the
+              whole size and the free room are said first)
 Escape        close
 After installing, Sona Studio looks for the new effects by itself and says
 how many there are. They are then in the list of effects to add."""
@@ -30,36 +32,57 @@ how many there are. They are then in the list of effects to add."""
 
 class EffectPacksDialog(ui_plugins.Window):
     KEYS = KEYS
+    # What differs in the Get more instruments window (ui_instrumentpacks.py).
+    cat = effectpacks
+    TITLE = "Get more effects"
+    LIST = "Packs of effects"
+    WORDS = {
+        "there": "Its effects are in the list of effects to add.",
+        "removed": "Songs that used its effects play on without them.",
+        "unseen": "Restart Sona Studio, then look in the list of effects to add.",
+        "looking": "Looking for the new effects.",
+        "no_engine": "The sound engine is not running, so the new effects could not be looked for. "
+                     "Press F5 in the Effects window when it runs.",
+    }
+
+    def known(self, plugins):
+        """The plugins of the kind the packs bring, as keys (before installing)."""
+        return effectpacks.effect_keys(plugins)
+
+    def found(self, pack, before, msg):
+        """What is said when the engine has looked again after installing."""
+        return effectpacks.found_words(pack, effectpacks.new_effects(before, msg.get("effects", [])))
 
     def __init__(self, win):
-        super().__init__(win, "Get more effects", 640, 420)
+        super().__init__(win, self.TITLE, 640, 420)
         self.working = False
         self.proc = None
         self.pack = None            # the pack being installed or removed
         self.before = None          # the effects there were before (keys), while the engine looks again
         self.last_said = 0          # the last percent said
-        self.list = self.make_list("Packs of effects", activated=lambda _r: self.install())
+        self.list = self.make_list(self.LIST, activated=lambda _r: self.install())
         self.list.connect("row-selected", lambda *_a: self.name_buttons())
-        self.box.pack_start(self.titled("_Packs of effects", self.list), True, True, 0)
+        self.box.pack_start(self.titled("_" + self.LIST, self.list), True, True, 0)
         self.status = Gtk.Label(label="", xalign=0)
         self.status.set_line_wrap(True)
         self.box.pack_start(self.status, False, False, 0)
         buttons = Gtk.Box(spacing=6)
         self.install_button = self.button("_Install", self.install)
+        self.all_button = self.button("Install _all packs", self.install_all)
         self.remove_button = self.button("_Remove", self.remove)
         self.close_button = self.button("_Close", self.close_window)
-        for b in (self.install_button, self.remove_button, self.close_button):
+        for b in (self.install_button, self.all_button, self.remove_button, self.close_button):
             buttons.pack_start(b, False, False, 0)
         self.box.pack_start(buttons, False, False, 0)
-        self.stops = [self.list, self.install_button, self.remove_button, self.close_button]
+        self.stops = [self.list, self.install_button, self.all_button, self.remove_button, self.close_button]
         self.connect("delete-event", lambda *_a: self.close_window() or True)
         self.show_packs()
         self.first = self.list.get_row_at_index(0)
 
     # ----- the list -----
     def show_packs(self, at=None):
-        self.have = effectpacks.installed()
-        rows = effectpacks.rows(self.have)
+        self.have = self.cat.installed()
+        rows = self.cat.rows(self.have)
         had_focus = self.inside(self.list)
         current = at or self.current_id()
         self.fill(self.list, rows)
@@ -73,7 +96,7 @@ class EffectPacksDialog(ui_plugins.Window):
 
     def current(self):
         pid = self.current_id()
-        return effectpacks.BY_ID.get(pid) if pid else None
+        return self.cat.BY_ID.get(pid) if pid else None
 
     def name_buttons(self):
         pack = self.current()
@@ -98,6 +121,29 @@ class EffectPacksDialog(ui_plugins.Window):
     def remove(self):
         self.change("remove")
 
+    def install_all(self):
+        """Every pack that is not installed, in one change (sona add takes
+        several): the whole size and the room there is are said first, and
+        a plain warning when it may not fit; it is not refused."""
+        if self.busy():
+            return
+        left = [p for p in self.cat.PACKS if p["id"] not in self.have]
+        if not left:
+            self.say("Every pack is installed already.")
+            return
+        mb = sum(p["size_mb"] for p in left)
+        free = library.free_bytes("/nix/store") / 1e6
+        words = (f"Install all {len(left)} packs that are not installed? At most about {mb:,} MB in all; on a Sona "
+                 f"computer some of it is there already. There are {free:,.0f} MB free. ")
+        if free < mb * 1.2:
+            words += ("That may not be enough room: if the disk fills up, nothing is changed, and the packs can be "
+                      "installed one at a time. ")
+        if self.win.ask_choice(words + "It takes a while.", [("Cancel", False), ("Install them all", True)]) is not True:
+            return
+        many = {"id": left[0]["id"], "title": f"{len(left)} packs", "size_mb": mb, "many": [p["id"] for p in left]}
+        names = [self.cat.package(p) for p in left]
+        self.start(many, "add", self.cat.install_command(left[0], "add", name=names))
+
     def change(self, what):
         if self.busy():
             return
@@ -106,19 +152,21 @@ class EffectPacksDialog(ui_plugins.Window):
             return
         there = pack["id"] in self.have
         if what == "add" and there:
-            self.say(f"{pack['title']} is installed already. Its effects are in the list of effects to add.")
+            self.say(f"{pack['title']} is installed already. " + self.WORDS["there"])
             return
         if what == "remove" and not there:
             self.say(f"{pack['title']} is not installed.")
             return
-        cmd = effectpacks.install_command(pack, what)
+        self.start(pack, what, self.cat.install_command(pack, what))
+
+    def start(self, pack, what, cmd):
         if not cmd:
             self.say("Sona Manager's command, sona, was not found, so nothing can be installed from here.")
             return
         self.pack, self.last_said = pack, 0
         if what == "add":
-            self.before = effectpacks.effect_keys(self.win_plugins())
-            doing = f"Installing {pack['title']}, {effectpacks.size_words(pack)}."
+            self.before = self.known(self.win_plugins())
+            doing = f"Installing {pack['title']}, about {pack['size_mb']:,} MB."
             self.say(doing + (" The password window asks for your password first." if cmd[0] == "pkexec" else "")
                      + " This takes a few minutes. The window can be closed when it is done.")
         else:
@@ -178,16 +226,15 @@ class EffectPacksDialog(ui_plugins.Window):
         self.show_packs(pack["id"])
         if what == "remove":
             self.set_working("")
-            self.say(f"{pack['title']} is removed. Songs that used its effects play on without them.")
+            self.say(f"{pack['title']} is removed. " + self.WORDS["removed"])
             self.look()
             return False
-        if pack["id"] not in self.have:
-            self.say(f"{pack['title']} was installed, but Sona Studio does not see it yet. "
-                     "Restart Sona Studio, then look in the list of effects to add.")
+        if any(pid not in self.have for pid in pack.get("many", [pack["id"]])):
+            self.say(f"{pack['title']} was installed, but Sona Studio does not see it yet. " + self.WORDS["unseen"])
             self.set_working("")
             return False
-        self.set_working("Looking for the new effects.")
-        self.say("Installed. Looking for the new effects.")
+        self.set_working(self.WORDS["looking"])
+        self.say("Installed. " + self.WORDS["looking"])
         self.look()
         return False
 
@@ -196,8 +243,7 @@ class EffectPacksDialog(ui_plugins.Window):
         if win.engine is None or not win.engine_ok:
             self.set_working("")
             self.before = None
-            self.say("The sound engine is not running, so the new effects could not be looked for. "
-                     "Press F5 in the Effects window when it runs.")
+            self.say(self.WORDS["no_engine"])
             return
         win.engine.send("scan", background=True)
 
@@ -207,7 +253,7 @@ class EffectPacksDialog(ui_plugins.Window):
         pack = self.pack
         self.set_working("")
         if before is not None and pack is not None:
-            self.say(effectpacks.found_words(pack, effectpacks.new_effects(before, msg.get("effects", []))))
+            self.say(self.found(pack, before, msg))
         elif say and pack is None:
             self.say(ui_plugins.scan_words(msg))
         # The Effects window under this one gets the new lists.

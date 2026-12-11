@@ -7,7 +7,7 @@
 
 The window (sona-studio) makes one EditUI and calls it from its keys
 (track_key in Song, window_key anywhere); the track's menu has a "Clip"
-submenu from here, and the Song menu (F10) lines from here. What is done
+submenu from here, and the menus lines from here. What is done
 and said is worked out in clips.py, levels.py and templates.py, which have
 no window, so the tests can try them.
 
