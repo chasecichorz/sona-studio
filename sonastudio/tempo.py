@@ -485,3 +485,49 @@ def here_words(song, beat):
         then = change_words(song, following)
         said += f"; next, {then[0].lower()}{then[1:]}"
     return said
+
+
+# ----- changing the song (with undo) -----
+
+def put_change(song, beat, bpm, ramp=0.0):
+    """Shift+T: a change at a beat, at once (ramp 0) or gradual over
+    "ramp" beats; at beat 0 at once, the song's own tempo. Returns the
+    words to say."""
+    from .song import MAX_BARS, place_words
+    bpm = tidy(bpm)
+    if bpm is None:
+        return f"That is not a tempo. Type a number from {LOWEST} to {HIGHEST}, like 92.5."
+    beat = max(0.0, float(beat))
+    ramp = max(0.0, float(ramp or 0))
+    limit = song.meter.bar_start(MAX_BARS + 1)
+    if beat + ramp > limit:
+        ramp = max(0.0, limit - beat)
+    tmap = song.tempos
+    where = place_words(beat, False, song.meter)
+    if beat < EPS and ramp < EPS:
+        if bpm == tmap.first and not tmap.change_at(0):
+            return f"The song's tempo is {number(bpm)} already."
+        song.change(f"tempo {number(tmap.first)} to {number(bpm)}")
+        tmap.remove(0)
+        tmap.set(tmap.changes, first=bpm)
+        return f"The song's tempo, from the start: {number(bpm)} beats a minute."
+    had = tmap.change_at(beat)
+    if had is not None and had["bpm"] == bpm and abs(float(had.get("ramp") or 0) - ramp) < EPS:
+        return "The tempo change is as it was."
+    if had is None and ramp < EPS and abs(tmap.bpm_at(beat) - bpm) < 0.005 and tmap.ramp_at(beat) is None:
+        return f"The tempo at {where} is {number(bpm)} already."
+    song.change(f"tempo change at {where}" if had is None else f"the tempo change at {where}")
+    tmap.put(beat, bpm, ramp)
+    c = tmap.change_at(beat)
+    return change_words(song, c) + "."
+
+
+def remove_change(song, beat):
+    from .song import place_words
+    c = song.tempos.change_at(beat)
+    if c is None:
+        return "There is no tempo change here."
+    where = place_words(beat, False, song.meter)
+    song.change(f"take away the tempo change at {where}")
+    song.tempos.remove(beat)
+    return f"The tempo change at {where} is gone: from there it is {number(song.tempos.bpm_at(beat))} beats a minute."

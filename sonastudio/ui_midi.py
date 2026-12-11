@@ -339,8 +339,8 @@ class MidiUI:
         if in_song and lower == "r":
             self.start_recording()
             return True
-        if in_song and lower == "q":
-            win.changed(parts.tidy(win.song, win.track_index, win.playhead))
+        if in_song and lower == "q" and not shift:
+            win.time.quantize()         # (Shift+Q asks how first: ui_time.py)
             return True
         return False
 

@@ -34,8 +34,7 @@ Keys (all in the Song menu, F10; quantize and humanize in a track's menu):
 
 import gi
 gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-from gi.repository import GLib, Gdk, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
 from . import grid, markers, tempo, ui_plugins  # noqa: E402
 from . import words as musical  # noqa: E402
@@ -100,10 +99,10 @@ class TempoDialog(Gtk.Dialog):
     """Shift+T: a tempo change at a place. The answer: ("set", bpm,
     ramp beats), ("remove",) or None."""
 
-    def __init__(self, win, beat):
+    def __init__(self, win, beat, parent=None):
         song = win.song
         here = place(song, beat, True)
-        super().__init__(title=musical.text(f"Tempo change at {here}"), transient_for=win, modal=True)
+        super().__init__(title=musical.text(f"Tempo change at {here}"), transient_for=parent or win, modal=True)
         self.win, self.beat = win, beat
         had = song.tempos.change_at(beat) if beat > 1e-4 else None
         self.had = had
@@ -424,7 +423,7 @@ class TimeUI:
         win = self.win
         song = win.song
         beat = max(0.0, float(beat))
-        answer = TempoDialog(parent or win, beat).ask() if parent is None else TempoDialog(win, beat).ask()
+        answer = TempoDialog(win, beat, parent).ask()
         if answer is None:
             win.say("The tempo is as it was.", log=False)
             return
@@ -653,6 +652,3 @@ class TimeUI:
         item("Humanize (U)", self.humanize, notes)
         item("Humanize, choosing how much... (Shift+U)", self.humanize_dialog, notes)
 
-
-def _unused():          # (Gdk is imported for its keys' names in other modules; kept for symmetry)
-    return Gdk
