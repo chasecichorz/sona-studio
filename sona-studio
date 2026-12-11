@@ -254,6 +254,10 @@ Keys:
     I                   about the loop at the playhead (in Song)
     F4                  say each note or chord as it is played, on or off
     Control+M           which MIDI keyboards are connected
+    Control+Shift+D     Touch pads: drum pads, an XY pad (a filter sweep, echo,
+                        beat repeat, gate, or any two settings) and a notes
+                        pad, played with fingers, the mouse or the keys, and
+                        recorded with Control+R there
     Control+Shift+R     check the microphone: choose the sound input, and
                         hear whether its level is good
     Control+Shift+M     MIDI controls: the buttons of a MIDI controller for
@@ -517,6 +521,7 @@ def run_gui():
     from sonastudio import ui_mix          # automation, buses and sends, export choices, autosave
     from sonastudio import ui_preview      # loops previewed with the song, in time
     from sonastudio import ui_menus        # the menu bar, View, Find a command
+    from sonastudio import ui_touch        # Touch pads: drum pads, the XY pad, the notes pad
     from sonastudio import preview as previews
 
     def cycle_focus(win, stops, event):
@@ -710,6 +715,7 @@ def run_gui():
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
             self.time = ui_time.TimeUI(self)            # tempo changes, markers, quantize, humanize
             from sonastudio import ui_miditools
+            self.touch = ui_touch.TouchUI(self)        # Touch pads: drum pads, the XY pad, the notes pad
             self.miditools = ui_miditools.MidiToolsUI(self)     # roll, generate, transform, variation, scale
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
@@ -2451,6 +2457,9 @@ def run_gui():
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
                 return cycle_focus(self, self.stops, event)
+            # Control+Shift+D: the Touch pads (ui_touch.py).
+            if self.touch.window_key(key, lower, ctrl, shift, alt, typing):
+                return True
             # D roll, G generate, X transform, V variation, Shift+K scale (ui_miditools.py).
             if self.miditools.window_key(key, lower, ctrl, shift, alt, typing):
                 return True

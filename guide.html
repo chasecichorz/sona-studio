@@ -55,6 +55,11 @@ explains it.</p>
   the tempo or to bars, strip silence, peaks (<kbd>Alt+Page Down</kbd>,
   <kbd>Alt+Home</kbd>), sound files brought in at the playhead, bounce in
   place, and freeze (<kbd>F</kbd>). Each edit is heard at once.</li>
+  <li>December 11, 2026: <a href="#touch-pads">Touch pads</a>
+  (<kbd>Control+Shift+D</kbd>): drum pads, an XY pad for a filter sweep,
+  echo, beat repeat and gate, and a notes pad in the song's scale, played
+  with several fingers on a touchscreen, the mouse or the keys, and
+  recorded into the song.</li>
   <li>December 11, 2026: <a href="#arming">recording several tracks at
   once</a>, each from its own input and channels (<kbd>Shift+R</kbd> arms,
   <kbd>Shift+I</kbd> chooses the input); <a href="#monitoring">hearing an
@@ -165,7 +170,7 @@ explains it.</p>
   <li><a href="#mixing">Mixing: volume, left and right, octave, buses, sends, sidechain and automation</a></li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
-  <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
+  <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a> (and <a href="#touch-pads">Touch pads</a>)</li>
   <li><a href="#recording-notes">Recording what you play, and changing notes</a> (and <a href="#midi-tools">MIDI tools: rolls, generators, transformations, the scale</a>)</li>
   <li><a href="#microphone">Recording from a microphone</a> (and <a href="#arming">several tracks at once</a>, <a href="#punch">punch</a>, <a href="#loop-takes">loop recording</a>, <a href="#takes">takes and comping</a>)</li>
   <li><a href="#controllers">Knobs and buttons of a MIDI controller</a></li>
@@ -1768,6 +1773,73 @@ the computer's keys become a piano for the track you are on.
 play it ("C 4"), and a chord by its name ("C major"). It is off at first,
 because speech always comes a moment after the music.</p>
 
+<h3 id="touch-pads">Touch pads: drum pads, the XY pad and the notes pad</h3>
+<p><kbd>Control+Shift+D</kbd> (Tools, Touch pads) opens a window of pads to
+play with your fingers on a touchscreen, several fingers at once, or with
+the mouse, or with the keys. What you play goes to the track you were on
+in Song, through its sound and its effects. <kbd>F11</kbd> fills the
+screen with it, and back; <kbd>F1</kbd> says its keys; <kbd>Escape</kbd>
+closes it. It has four pages: <kbd>Alt+D</kbd> Drum pads, <kbd>Alt+X</kbd>
+the XY pad, <kbd>Alt+N</kbd> the notes pad, and <kbd>Alt+B</kbd> both the
+drum pads and the XY pad side by side, for one hand on each.
+<kbd>Space</kbd> on a pad plays the song or stops it.</p>
+<ul>
+  <li><strong>Drum pads</strong>: sixteen pads, four by four, pad 1 at the
+  bottom left as on a drum machine. On a drum track each is a drum (kick,
+  snare, hi-hats, clap, toms, cymbals and more; Sona Studio's own kit plays
+  its nearest drum for the five it has none of, and the pad says so); on a
+  track with an instrument each is a note of the song's scale, from its
+  key note upwards. A pad struck higher up is louder, lower down softer; a
+  touchscreen that tells how hard it is pressed gives the loudness instead.
+  From the keys: <kbd>Z X C V</kbd> are pads 1 to 4, <kbd>A S D F</kbd> 5
+  to 8, <kbd>Q W E R</kbd> 9 to 12 and <kbd>1 2 3 4</kbd> 13 to 16; a pad
+  sounds as long as its key is held. <kbd>Comma</kbd> and
+  <kbd>Period</kbd>: softer and louder from the keys. Each pad is a button
+  the screen reader reads ("Pad 1, kick"); the arrow keys move between
+  them and <kbd>Enter</kbd> plays the one you are on.</li>
+  <li><strong>The XY pad</strong>: one finger on a square. Across (X) and up
+  (Y) are two settings. At first it plays the Touch effects' filter: across
+  is how open it is, up how much it rings. The Effect drop-down
+  (<kbd>Alt+E</kbd>) has the others: Echo (across: the echo's time, a
+  quarter note down to a sixteenth; up: how much), Beat repeat (across:
+  a beat down to a thirty-second note; up: how much of the repeat is
+  heard; from the moment it is turned up, that much of the song is caught
+  and played over and over) and Gate (across: quarter notes down to
+  thirty-second notes; up: how deep). Settings you choose, with the
+  buttons Choose across (<kbd>Alt+A</kbd>) and Choose up
+  (<kbd>Alt+P</kbd>), puts any setting of the track's sound, of its effects or
+  of the whole song's effects on X and on Y. On (<kbd>Alt+O</kbd>): the
+  whole song (the first time it is used, the Touch effects are added to the
+  whole song's effects, and said; <kbd>Control+Z</kbd> takes them away), or
+  this track. Lifting the finger (<kbd>Alt+L</kbd>): goes back to the
+  start, where the effect does nothing, or holds where you left it (then
+  the settings are kept with the song when the window closes).
+  <kbd>Slash</kbd>, or a tap with a second finger while the first is on
+  the pad, says where the point is: "cutoff 60 percent, resonance 30
+  percent". From the keys: the arrow keys move the point while they are
+  held (with <kbd>Shift</kbd> slower, with <kbd>Control</kbd> faster), and
+  letting go of them is lifting the finger. The mouse works as a finger.</li>
+  <li><strong>The notes pad</strong>: two rows of eight notes of the song's
+  scale (Shift+K in Song chooses the scale), the upper row an octave above
+  the lower. A finger sliding along a row plays each note it comes to.
+  From the keys: <kbd>A S D F G H J K</kbd> the lower row, <kbd>Q W E R T
+  Y U I</kbd> the upper; <kbd>Z</kbd> and <kbd>X</kbd> an octave down and
+  up.</li>
+</ul>
+<p><strong>Recording</strong>: <kbd>Control+R</kbd> in the Touch pads (or
+the Record button) records what you play on the pads into the track, from
+the bar of the playhead after a bar of clicks, the same as <kbd>R</kbd> in
+Song; and while it records, the XY pad's moves are written as
+<a href="#automation">automation</a>, as with Control+Shift+A. <kbd>Space</kbd>
+or <kbd>Control+R</kbd> stops. The notes and the automation are each one
+thing to undo. With automation recording on (<kbd>Control+Shift+A</kbd>)
+the XY pad's moves are written whenever the song plays, too.</p>
+<p>The Touch effects are an effect like any other: in the Effects window
+(<kbd>E</kbd>, <kbd>Shift+E</kbd>) they can be added by hand, switched off,
+moved or taken away, and their eight settings are in their Settings. At
+rest (filter open, no resonance, no echo, repeat or gate) they leave the
+sound exactly as it was.</p>
+
 <!-- ================================================================ -->
 <h2 id="recording-notes">11. Recording what you play, and changing notes</h2>
 
@@ -2456,6 +2528,7 @@ Jump to:</p>
   <li><a href="#keys-automation">In Automation</a></li>
   <li><a href="#keys-sends">In Sends</a></li>
   <li><a href="#keys-windows">In Windows plugins</a></li>
+  <li><a href="#keys-touch">In Touch pads</a></li>
   <li><a href="#keys-notes">In the Notes list</a></li>
   <li><a href="#keys-sections">In Sections</a></li>
   <li><a href="#keys-controls">In MIDI controls</a></li>
@@ -2854,6 +2927,32 @@ menus too.</p>
   <li><kbd>F1</kbd>: say these keys</li>
 </ul>
 
+<h3 id="keys-touch">In Touch pads (Control+Shift+D)</h3>
+<ul>
+  <li><kbd>F1</kbd>: say these keys; <kbd>Escape</kbd>: close;
+  <kbd>F11</kbd>: fill the screen, or not</li>
+  <li><kbd>Alt+D</kbd>, <kbd>Alt+X</kbd>, <kbd>Alt+N</kbd>,
+  <kbd>Alt+B</kbd>: Drum pads, the XY pad, the notes pad, both drum pads
+  and XY pad</li>
+  <li><kbd>Z X C V</kbd>, <kbd>A S D F</kbd>, <kbd>Q W E R</kbd>,
+  <kbd>1 2 3 4</kbd>: drum pads 1 to 16, from the bottom row up, held as
+  long as the key</li>
+  <li><kbd>A</kbd> to <kbd>K</kbd>, <kbd>Q</kbd> to <kbd>I</kbd>: the notes
+  pad's lower and upper row; <kbd>Z</kbd>, <kbd>X</kbd> there: an octave
+  down, up</li>
+  <li><kbd>Comma</kbd>, <kbd>Period</kbd>: the keys softer, louder</li>
+  <li>Arrow keys on the XY pad: move the point while held (<kbd>Shift</kbd>
+  slower, <kbd>Control</kbd> faster); letting go is lifting the finger</li>
+  <li><kbd>Slash</kbd>: where the XY pad's point is (a second finger's tap
+  says it too)</li>
+  <li><kbd>Alt+E</kbd> the effect, <kbd>Alt+A</kbd> and <kbd>Alt+P</kbd>
+  choose the settings across and up, <kbd>Alt+L</kbd> what lifting the
+  finger does, <kbd>Alt+O</kbd> on the whole song or this track</li>
+  <li><kbd>Control+R</kbd>: record what you play, and the XY pad's moves as
+  automation; <kbd>Space</kbd> or <kbd>Control+R</kbd> stops</li>
+  <li><kbd>Space</kbd> on a pad: play the song, or stop</li>
+</ul>
+
 <h3 id="keys-notes">In the Notes list (F2)</h3>
 <ul>
   <li><kbd>F1</kbd>: say these keys</li>
@@ -3109,6 +3208,7 @@ without a key are only in the menu (and in Find a command,
 <li>Generate notes: <kbd>G</kbd> in Song</li>
 <li>Another take of the generated notes: <kbd>Shift+G</kbd> in Song</li>
 <li>Say each note as it is played: <kbd>F4</kbd></li>
+<li>Touch pads: drum pads, XY pad, notes pad: <kbd>Control+Shift+D</kbd></li>
 <li>MIDI keyboards: <kbd>Control+M</kbd></li>
 <li>MIDI controls: <kbd>Control+Shift+M</kbd></li>
 <li>Check the microphone: <kbd>Control+Shift+R</kbd></li>

@@ -242,6 +242,7 @@ COMMANDS = [
     _c("midi-generate", "Tools", "Generate notes...", "G", where="Song"),
     _c("midi-generate-again", "Tools", "Another take of the generated notes", "Shift+G", where="Song"),
     _c("say-notes", "Tools", "Say each note as it is played", "F4", kind="check"),
+    _c("touch-pads", "Tools", "Touch pads: drum pads, XY pad, notes pad...", "Control+Shift+D"),
     _c("keyboards", "Tools", "MIDI keyboards", "Control+M"),
     _c("midi-controls", "Tools", "MIDI controls...", "Control+Shift+M"),
     _c("mic-check", "Tools", "Check the microphone...", "Control+Shift+R", group=1),

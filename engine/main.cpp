@@ -349,6 +349,8 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 #include "guard.h"
 // A track's place between left and right, and the Auto pan effect.
 #include "pan.h"
+// Touch effects: the filter, echo, beat repeat and gate of the XY pad.
+#include "touchfx.h"
 
 //==============================================================================
 // Instruments, effects and their settings.
@@ -400,6 +402,7 @@ public:
         edit->clickTrackGain = clickGain;
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
         pan::registerTypes (engine);                              // pan.h
+        touchfx::registerTypes (engine);                          // touchfx.h
         mix::registerTypes (engine);                              // mix.h
         engine.getPluginManager().createBuiltInType<InputMonitor>();     // audioin.h: input monitoring
 
