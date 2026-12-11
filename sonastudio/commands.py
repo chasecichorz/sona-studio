@@ -200,6 +200,12 @@ COMMANDS = [
     _c("record-automation", "Mix", "Record automation", "Control+Shift+A", kind="check", group=1),
     _c("automation-mode", "Mix", "How recording writes", kind="choose", group=1),
     _c("new-bus", "Mix", "New bus...", "Shift+B", where="Song", group=2),
+    _c("mixer", "Mix", "Mixer: every track, bus and the song, with channel strips...", "F7", group=3),
+    _c("levels", "Mix", "Levels now: this track and the whole song", "F8", group=3),
+    _c("levels-all", "Mix", "Levels now of every track and bus", "Shift+F8", group=3),
+    _c("meter-report", "Mix", "Since playing began: loudness, true peak, loudest moment, mono check, overs",
+       "Control+F8", group=3),
+    _c("pan-law", "Mix", "Pan law", kind="choose", group=3),
 
     # ----- Tools -----
     _c("play-notes", "Tools", "Play notes", "N", where="Song", kind="check"),

@@ -207,6 +207,15 @@ Keys:
     Control+L           how loud the whole song is: where its loudest moment
                         is, and its loudness as streaming services measure it
     Control+Shift+L     how loud the track you are on is, on its own
+    F7                  the Mixer: a line for each track and bus, then the
+                        whole song (volume, pan, effects, sends, levels);
+                        Enter on a line opens its channel strip (phase,
+                        width, input trim, effects, sends, output)
+    F8                  the levels now of the track you are on and the song
+    Shift+F8            the levels now of every track, bus and the song
+    Control+F8          since playing began: the song's loudness, true peak,
+                        loudest moment and mono check, and each track that
+                        went over
     W                   what is at the playhead, on every track
     T                   the tempo here (and the next change), key, time
                         signature and where the playhead is
@@ -376,7 +385,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
 
 from sonastudio import a11y, clips, commands, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio import instrumentpacks  # noqa: E402
-from sonastudio import tempo  # noqa: E402
+from sonastudio import mixer, tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
 from sonastudio.ui_mic import MicUI  # noqa: E402
@@ -675,6 +684,8 @@ def run_gui():
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
+            from sonastudio import ui_mixer
+            self.mixer = ui_mixer.MixerUI(self)         # the Mixer window and the meters (F7, F8)
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.menus.focus_left() or (self.midi.window_left() and False))
@@ -1005,7 +1016,8 @@ def run_gui():
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve, overrides=held)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
                              master_db=self.song.master_db(), automation=self.song.engine_automation(held),
-                             effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
+                             effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine(),
+                             pan_law=mixer.pan_law(self.song))
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
 
@@ -1920,6 +1932,7 @@ def run_gui():
                 self.engine.send("stop")
             if self.playing:
                 self.mix.stopped(self.mix.beat_now())     # recorded automation becomes points
+                self.mixer.stopped()                      # a track that went over is said (ui_mixer.py)
             if self.previewing:
                 self.auditioning = self.previewing = False     # (the engine ends the preview with the song)
             self.playing = False
@@ -2384,6 +2397,8 @@ def run_gui():
             if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
                 return True             # (first: while the microphone records, every key is its own)
             if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F
+                return True
+            if self.mixer.window_key(key, lower, ctrl, shift, alt, typing):  # F7 the Mixer, F8 the meters
                 return True
             if self.menus.key_press(key, ctrl, shift, alt, typing):     # F3, Alt and a letter, Control+X
                 return True

@@ -572,6 +572,8 @@ def actions(win, menus):
         "song-effects": lambda: ui_plugins.open_effects(win, whole_song=True),
         "song-automation": lambda: m.open_automation(True), "record-automation": m.toggle_recording,
         "new-bus": m.new_bus,
+        "mixer": win.mixer.open, "levels": win.mixer.say_levels,
+        "levels-all": lambda: win.mixer.say_levels(every=True), "meter-report": win.mixer.say_report,
         # Tools
         "play-notes": notes_track(x.toggle_mode), "notes": notes_track(x.open_notes),
         "say-notes": x.toggle_say_notes, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
@@ -627,6 +629,9 @@ def details(win, menus, cid):
         return autosave.minutes_words(win.mix.settings["minutes"])
     if cid == "backups":
         return autosave.backups_words(win.mix.settings["backups"])
+    if cid == "pan-law":
+        from . import mixer
+        return mixer.pan_law_words(win.song)
     if cid == "automation-mode":
         return win.mix.recorder.mode
     if cid == "export-choices":
@@ -674,6 +679,10 @@ def choices(win, menus, cid):
     if cid == "nudge-amount":
         return [(words[0].upper() + words[1:], name == ticks.nudge_name(), lambda name=name: win.nudge.set_amount(name))
                 for name, _b, words in ticks.NUDGES]
+    if cid == "pan-law":
+        from . import mixer
+        return [(name, n == mixer.pan_law(win.song), lambda n=n: win.changed(mixer.set_pan_law(win.song, n)))
+                for n, name, _w in mixer.PAN_LAWS]
     if cid == "automation-mode":
         return [(automation.MODE_WORDS[k][0].upper() + automation.MODE_WORDS[k][1:], k == m.recorder.mode,
                  lambda k=k: m.set_mode(k)) for k in automation.MODES]
