@@ -1442,6 +1442,30 @@ private:
                     }
                 }
 
+                // Controllers, pitch bend and program changes of a part
+                // (sonastudio/events.py): {"beat", "type" (a controller's
+                // number, 0x1001 program, 0x1005 pitch wheel), "value"
+                // (as Tracktion keeps it)}.
+                if (auto* events = c["events"].getArray())
+                {
+                    for (auto& e : *events)
+                    {
+                        const double beat = static_cast<double> (e["beat"]);
+                        const int type = static_cast<int> (e["type"]);
+
+                        if (beat < 0 || beat >= length)
+                            continue;
+
+                        if (! ((type >= 0 && type < 128) || type == te::MidiControllerEvent::programChangeType
+                               || type == te::MidiControllerEvent::pitchWheelType))
+                            continue;
+
+                        const int top = type == te::MidiControllerEvent::pitchWheelType ? 16383 : 127 << 7;
+                        seq.addControllerEvent (te::BeatPosition::fromBeats (beat), type,
+                                                juce::jlimit (0, top, static_cast<int> (e["value"])), nullptr);
+                    }
+                }
+
                 placed.clip = clip;
             }
 

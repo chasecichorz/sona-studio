@@ -1483,6 +1483,7 @@ def track_menu(win, widget):
     item("Record (R)", win.midi.start_recording, notes)
     item("Notes... (F2)", win.midi.open_notes, notes)
     win.time.add_to_track_menu(item, notes)         # quantize and humanize (ui_time.py)
+    win.miditools.add_to_track_menu(item, notes)    # roll, generate, transform, variation (ui_miditools.py)
     item("Copy (Control+C)", win.copy_loop, has)
     item("Paste on a new track (Control+T)", lambda: win.paste(new_track=True), win.clipboard is not None)
     menu.append(Gtk.SeparatorMenuItem())

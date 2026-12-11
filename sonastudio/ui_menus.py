@@ -526,6 +526,14 @@ def actions(win, menus):
         "nudge-coarser": nudge("comma", alt=True), "nudge-finer": nudge("period", alt=True),
         "quantize": notes_track(t.quantize), "quantize-how": notes_track(t.quantize_dialog),
         "humanize": notes_track(t.humanize), "humanize-how": notes_track(t.humanize_dialog),
+        # The MIDI tools (ui_miditools.py).
+        "midi-transform": notes_track(lambda: win.miditools.transform_dialog()),
+        "midi-variation": notes_track(lambda: win.miditools.vary()),
+        "midi-roll": notes_track(lambda: win.miditools.roll_dialog()),
+        "midi-roll-again": notes_track(lambda: win.miditools.roll_again()),
+        "midi-generate": notes_track(lambda: win.miditools.generate_dialog()),
+        "midi-generate-again": notes_track(lambda: win.miditools.generate_again()),
+        "midi-scale": lambda: win.miditools.scale_dialog(),
         "insert-bars": a.insert_bars, "delete-bars": a.delete_bars, "copy-bars": a.copy_bars,
         "paste-bars": a.paste_bars,
         # Song

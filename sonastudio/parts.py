@@ -54,7 +54,7 @@ def clean(note_list, beats):
     return out
 
 
-def make(name, sound, note_list, beats, sig=None):
+def make(name, sound, note_list, beats, sig=None, event_list=None):
     """A part "beats" long: whole bars of the song where it goes. It has
     what a loop written as notes has, so everything that handles loops
     handles it. A part that is not whole bars of four-four (three bars of
@@ -74,6 +74,9 @@ def make(name, sound, note_list, beats, sig=None):
     if sig is not None and tuple(sig) != (4, 4):
         part["meter"] = list(sig)
     part["notes"] = clean(note_list, length)
+    if event_list:
+        from . import events
+        events.put(part, events.clean(event_list, length))     # controllers, bends, programs (events.py)
     return part
 
 
@@ -213,6 +216,8 @@ class Notes:
         else:
             self.notes = loops.realise(self.loop, song.root, song.mode)
         self.notes = clean(self.notes, self.beats_before())
+        from . import events
+        self.events = events.clean(events.of(self.loop), self.beats_before())
         self.beats = self.beats_before()
         self.index = 0
         self.changed = False
@@ -226,7 +231,14 @@ class Notes:
         return dict(note, pitch=octave.shifted(note["pitch"], self.shift)) if self.shift else note
 
     def line(self, note):
+        if "kind" in note:
+            from . import events
+            return events.describe(note, self.start)
         said = words.describe(self.sounding(note), self.start, self.flats, self.drums)
+        from . import scales
+        if not self.drums and scales.settings(self.song)["degrees"]:
+            root, sid = scales.of(self.song)
+            said += ", " + scales.degree_words(self.sounding(note)["pitch"], root, sid)
         chord = self.chord_with(note) if musical.symbols() and not self.drums else None
         return f"{said}, chord: {chord}" if chord else said
 
@@ -413,6 +425,55 @@ class Notes:
         self._resort(note)
         return f"Added {self.name(note)}, {words.place_words(self.start + note['beat'])}.{grown}"
 
+    # ----- events: controllers, pitch bend, program changes (events.py) -----
+    def add_event(self, kind, value, number=None, beat=None):
+        """A new event at a beat of the part (at first where the note the
+        person is on begins). Returns (the event, words)."""
+        from . import events
+        if beat is None:
+            note = self.current()
+            beat = note["beat"] if note is not None else 0.0
+        ev = events.tidy({"kind": kind, "beat": beat, "value": value, "number": number or 0}, self.beats)
+        if ev is None:
+            return None, "That event does not fit in the part."
+        self.events.append(ev)
+        self.events.sort(key=lambda e: (e["beat"], events.KINDS.index(e["kind"]), e.get("number", 0)))
+        self.changed = True
+        return ev, f"Added {events.describe(ev, self.start)}."
+
+    def event_move(self, ev, steps):
+        """An event earlier or later by a sixteenth note."""
+        from . import events
+        beat = round(ev["beat"] / GRID) * GRID + steps * GRID
+        if beat < -1e-9:
+            return "It is at the start of the part."
+        if beat > self.beats - GRID + 1e-9:
+            return "It is at the end of the part."
+        ev["beat"] = round(max(0.0, beat), 6)
+        self.events.sort(key=lambda e: (e["beat"], events.KINDS.index(e["kind"]), e.get("number", 0)))
+        self.changed = True
+        return words.place_words(self.start + ev["beat"], capital=True) + "."
+
+    def event_value(self, ev, steps=None, value=None):
+        """The event's value a step up or down, or set to a number."""
+        from . import events
+        if value is None:
+            value = events.step(ev, steps)
+        low, high = events.LIMITS[ev["kind"]]
+        value = max(low, min(high, int(value)))
+        if value == ev["value"]:
+            return f"{events.what_words(ev)} {events.value_words(ev)}: as far as it goes."
+        ev["value"] = value
+        self.changed = True
+        return f"{events.what_words(ev)} {events.value_words(ev)}."
+
+    def event_delete(self, ev):
+        from . import events
+        said = f"Deleted {events.describe(ev, self.start)}."
+        self.events = [e for e in self.events if e is not ev]
+        self.changed = True
+        return said
+
     # ----- keeping -----
     def store(self):
         """Puts the notes in the song, as one thing to undo. Returns words
@@ -422,9 +483,10 @@ class Notes:
         was = self.loop["name"]
         self.song.change(f"change the notes of {was}")
         if is_part(self.loop):
-            part = make(was, self.loop["sound"], self.notes, self.beats, self.loop.get("meter"))
+            part = make(was, self.loop["sound"], self.notes, self.beats, self.loop.get("meter"), self.events)
         else:
-            part = make(changed_name(self.loop), self.loop["sound"], self.notes, self.beats, self.loop.get("meter"))
+            part = make(changed_name(self.loop), self.loop["sound"], self.notes, self.beats, self.loop.get("meter"),
+                        self.events)
         self.item["loop"] = part
         n = len(part["notes"])
         if part["name"] != was:

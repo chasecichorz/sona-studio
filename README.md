@@ -1579,6 +1579,48 @@ muted track sets nothing off); copying and pasting bars (Control+B) does
 not copy automation; automation of tempo is not here (tempo changes are
 their own, tempo.py).
 
+## MIDI tools, the scale, and events besides notes
+
+- `miditools.py`: the hi-hat roll (rates, ratchets whose segments start
+  on their own grid, velocity shapes, pitch ramps, presets), where notes
+  go (`write_notes`: into the part or loop covering the stretch, a new
+  part on an empty stretch, else a new track with the same sound), the
+  pan sweep as pan automation points (a point a 128th of a beat before
+  and after keep the track's pan as it was around the roll; with a sweep
+  the roll goes on a copy of the drum track right after it, so the kit
+  stays put), the generators (rhythm, Euclidean, arpeggio, chords of a
+  mood voiced by `grooves.Voicer`, melody, bass), transformations
+  (`transformed`: pure, on the notes in [a, b) of a part) and variations.
+  Generators, randomise and variations take a seed ("take"): the same
+  choices give the same notes, so undo and doing it again are exact.
+- `ui_miditools.py`: the keys (D, Shift+D, G, Shift+G, X, V, Shift+K in
+  Song) and the windows, each with Hear it: the change is made, the bars
+  round it loop in the engine, and it is undone (with its redo dropped)
+  unless applied. `COMMANDS` lists them for a menu bar's command
+  registry.
+- `scales.py`: the song's scale (`song.scale`, `{"name", "snap",
+  "degrees"}`, only written when set; `None` follows the key's major or
+  natural minor), snapping, scale steps and degrees. Choosing a scale sets
+  the key's mode to the scale's third, so Sona Studio's own loops follow
+  it; the Key box going the other way lets the song follow its key again.
+- `events.py`: a part's `"events"` (`[{"kind": "cc" | "bend" |
+  "program", "beat", "value", "number"}]`, only written when there are
+  any): words, steps, what the engine is given (Tracktion's numbers:
+  controller values and programs times 128, pitch 0 to 16383; the engine
+  adds them with `addControllerEvent` in `setClips`), MIDI bytes, and
+  slicing and shifting for pieces, slips and trims. MIDI files: read
+  (controllers but bank select, the sustain pedal, which goes into the
+  notes' lengths as before, the first volume and the first program of a
+  channel, which are the track's; later program changes; pitch bend) and
+  written. An older Sona Studio plays the notes and leaves the events out.
+- `genres.py` grows every player's patterns at import (`_grow`): ten drum
+  grooves (the genre's own, then each with one change, `DRUM_CHANGES`),
+  three roll fills (`_roll_fill`, each line keeping its own steps), eight
+  bass lines, eight chord patterns, six arpeggios, four held-chord
+  patterns, six tunes (more rhythms in `grooves.RHYTHMS`), from pools in
+  the genre's time. The genre's own patterns keep their places, so
+  `PLAYS` and new songs are as before.
+
 ## Song files
 
 `NAME.sona-song` in Music, Sona Studio: JSON with `"format":
@@ -1922,6 +1964,21 @@ note from the computer's keys waits there. Each line is given the moment
 it arrived, which is when a `note` is taken to have been played.
 
 ## Tests
+
+`checks/studio-miditools-test.py`: the MIDI tools. The Sona folder alone
+is the model (programs check): the roll's hits, velocities and pan points
+exact, a second roll on the same roll track, undo exact, a roll replacing
+the hats of a groove, the marked bars, presets, a melodic roll; the
+generators in D dorian, the same for the same take, chords voiced close,
+Euclid; transformations that undo each other (transpose, scale steps,
+invert, reverse, longer and shorter), legato, crescendo, strum,
+randomise, snap, arpeggiate, the marked bars only; variations the same
+for the same take, in the scale, undone exactly; the scale's snapping,
+steps, degrees, the song file and the Key box; events in the Notes edit,
+the song file, a piece of a part and MIDI files both ways. `--engine
+STUDIO` (studio check): a roll's 8 hits within 3 ms and its pan sweep
+from hard left into the centre, an arpeggio's notes within 1 ms of a
+sixteenth apart, and a part's volume controller heard.
 
 `checks/studio-timing-test.py`: the timing check and micro edits; no
 argument but the Sona folder is the model (programs check), `--analysis`

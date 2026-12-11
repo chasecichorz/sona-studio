@@ -47,6 +47,16 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#midi-tools">MIDI tools</a>: the
+  <a href="#hihat-roll">hi-hat roll</a> that pans in from the left
+  (<kbd>D</kbd>), <a href="#generate">note generators</a> for rhythms,
+  arpeggios, chords, melodies and bass lines (<kbd>G</kbd>),
+  <a href="#transform">transformations</a> (<kbd>X</kbd>),
+  <a href="#variations">variations</a> (<kbd>V</kbd>), the song's
+  <a href="#scale">scale</a> (<kbd>Shift+K</kbd>),
+  <a href="#notes-list">controllers, pitch bend and program changes</a>
+  in the Notes list, and <a href="#genres">many more grooves</a> for every
+  genre's players.</li>
   <li>December 11, 2026: <a href="#menu-bar">a menu bar</a> with every
   command and its key (<kbd>F10</kbd>, or <kbd>Alt</kbd>);
   <a href="#find-command">Find a command</a> (<kbd>F3</kbd>);
@@ -138,7 +148,7 @@ explains it.</p>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
   <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
-  <li><a href="#recording-notes">Recording what you play, and changing notes</a></li>
+  <li><a href="#recording-notes">Recording what you play, and changing notes</a> (and <a href="#midi-tools">MIDI tools: rolls, generators, transformations, the scale</a>)</li>
   <li><a href="#microphone">Recording from a microphone</a></li>
   <li><a href="#controllers">Knobs and buttons of a MIDI controller</a></li>
   <li><a href="#midi-files">MIDI files</a></li>
@@ -1741,12 +1751,174 @@ bar 1 beat 2, a quarter note, loud".</p>
   a MIDI keyboard adds that note, so a tune can be put in one note at a
   time.</li>
   <li><kbd>Delete</kbd> removes the note.</li>
+  <li><kbd>E</kbd> or <kbd>Shift+Insert</kbd> adds an event besides
+  notes, where the line you are on is: a controller (the sustain pedal,
+  modulation, expression, volume, pan, brightness and any other by its
+  number), pitch bend, or a program change. Each is a line of the list
+  too: "Sustain pedal down, bar 2 beat 1", "Pitch bend up 50 percent,
+  bar 3 beat 2", "Program 41, Violin, bar 1 beat 1". On such a line,
+  <kbd>Left</kbd> and <kbd>Right</kbd> move it by a sixteenth note,
+  <kbd>U</kbd> and <kbd>D</kbd> change its value (with <kbd>Shift</kbd>,
+  by ten; a pedal goes down or up), <kbd>Plus</kbd> and <kbd>Minus</kbd>
+  by ten, <kbd>Enter</kbd> types the value, <kbd>Delete</kbd> removes it.
+  They are played with the part, kept with the song and in MIDI files.
+  (When a MIDI file is read, its sustain pedal goes into the lengths of
+  its notes, as before.)</li>
+  <li><kbd>K</kbd> has each note say its scale degree ("the 3rd of the
+  scale") or not; see <a href="#scale">the song's scale</a>.</li>
   <li><kbd>Escape</kbd> closes the list. One <kbd>Control+Z</kbd> then
   takes back everything you changed there.</li>
   <li>This list has no <kbd>F1</kbd>: its keys are the ones above.</li>
 </ul>
 <p>Changing the notes of one of Sona Studio's own loops makes it a part
 of this song, with the notes it has now.</p>
+
+<h3 id="midi-tools">MIDI tools: rolls, generators, transformations and variations</h3>
+<p>These write real notes into the part on the track you are on in Song,
+in the song's <a href="#scale">scale</a>, and each is one thing to undo.
+Where the notes go: the bars marked with <kbd>[</kbd> and <kbd>]</kbd>
+when you marked some, else from the playhead. When a part or loop is
+there and covers those bars, the notes go into it (one of Sona Studio's
+own loops becomes a part of the song). On an empty stretch a new part is
+made. When something else is in the way, a new track with the same
+sound is made for them, and that is said. While Play notes is on, these
+letters play notes instead; turn it off with <kbd>N</kbd> first. Every
+one of them is also in the track's menu (<kbd>Enter</kbd> on a
+track).</p>
+<p>The windows have a <strong>Hear it</strong> button
+(<kbd>Alt+H</kbd>): the change is made and the bars around it play round
+and round with the song. Change a choice and Hear it again. Apply (or
+Generate) keeps it; Cancel or <kbd>Escape</kbd> takes it away, and the
+song is as it was.</p>
+
+<h3 id="hihat-roll">The hi-hat roll (D)</h3>
+<p>The quick "brrr" of hi-hats in hip-hop and trap, sweeping in from the
+left to the centre. <kbd>D</kbd> in Song opens it for the track you are
+on; <kbd>Shift+D</kbd> makes the last roll again at the playhead, with
+the same choices (the trap roll the first time). You choose:</p>
+<ul>
+  <li><strong>Preset</strong>: Trap roll (thirty-seconds on the last
+  beat, rising, panned in from the left), Triplet trap roll, Ratchet
+  (the rate speeds up), Build-up (a snare roll over two bars), and 808
+  roll (one note rising an octave). A preset fills in the choices below;
+  change any of them after.</li>
+  <li><strong>Rate</strong>: eighth notes to sixty-fourth notes, triplets
+  too, or a ratchet, where the rate changes as it goes (a sixteenth, then
+  thirty-seconds, then sixty-fourths). Each part of a ratchet starts on
+  its own grid, so it stays in time.</li>
+  <li><strong>Length</strong>: half a beat to four bars.</li>
+  <li><strong>Where</strong>: ending at the end of the playhead's bar
+  (where a trap roll usually goes: put the playhead in the bar, press
+  <kbd>D</kbd>), from the playhead, or the marked bars.</li>
+  <li><strong>Drum</strong> (on a drum track: closed, pedal or open
+  hi-hat, snare, clap, kick, toms, ride and more) or
+  <strong>Note</strong> (on any other track).</li>
+  <li><strong>Velocity shape</strong>: rising (a crescendo), all the
+  same, falling, an accent on each beat, every third or fourth hit, or
+  rising with accents; and <strong>Loudest</strong>, how hard the
+  hardest hit is.</li>
+  <li><strong>Pitch</strong>: the same, or rising or falling by up to an
+  octave over the roll, for 808 and melodic rolls.</li>
+  <li><strong>Pan sweep</strong>: from the left into the centre (the
+  first choice), from the right into the centre, left to right, right to
+  left, from the centre out to either side, or none; and <strong>How far
+  to the side</strong>, 20 to 100 percent.</li>
+  <li><strong>Separate track when it pans</strong> (on at first): a pan
+  sweep moves a whole track, so the roll goes on a track of its own right
+  after the drums, with the same kit, and only the roll moves across. The
+  next roll goes on that track too. Off, the roll goes on the track you
+  are on, and its pan goes back to where it was right after the
+  roll.</li>
+  <li><strong>Replace the same drum there</strong> (on at first): the
+  hi-hats already in those beats make way for the roll.</li>
+</ul>
+<p>The pan sweep is <a href="#automation">pan automation</a>: points you
+can read and change with <kbd>A</kbd> on the roll's track.</p>
+
+<h3 id="generate">Generate notes (G)</h3>
+<p><kbd>G</kbd> in Song makes notes for the track you are on, from the
+bar of the playhead for one to eight bars (or in the marked bars), in the
+song's scale. The same <strong>take</strong> number always makes the
+same notes; <kbd>Shift+G</kbd> takes the last notes generated back and
+makes the next take. What it makes:</p>
+<ul>
+  <li><strong>Rhythm</strong>: hits on one note or drum, as dense
+  (sparse to every step) and as syncopated as you choose, with accents on
+  the beat, at a step length of eighths to thirty-seconds.</li>
+  <li><strong>Euclidean rhythm</strong>: so many hits in so many steps,
+  spread as evenly as they go (3 in 8 is the tresillo), turned by a
+  number of steps.</li>
+  <li><strong>Arpeggio</strong>: the chords of a mood, one note at a
+  time: up, down, up and down, down and up, random or as played; its
+  rate, one to three octaves, and how long each note lasts (gate).</li>
+  <li><strong>Chord progression</strong>: the chords of a mood (happy,
+  sad, dreamy, epic, dark, jazzy, soulful, a twelve-bar blues, the pop
+  four chords, trap), voiced close together so they move smoothly, held,
+  two to a bar, on each beat, pushed, or in eighths.</li>
+  <li><strong>Melody</strong>: a tune from the scale, in phrases of one,
+  two or four bars that answer each other, chord notes on the strong
+  beats, sparse to busy.</li>
+  <li><strong>Bass line</strong>: under the mood's chords: held roots,
+  eighths, root and fifth, octaves, walking, or syncopated.</li>
+</ul>
+<p>On a drum track only Rhythm and Euclidean rhythm are offered.
+<strong>Replace the notes there</strong> (on at first) clears those bars
+of the part first; off, the new notes are added to what is there.</p>
+
+<h3 id="transform">Transform notes (X)</h3>
+<p><kbd>X</kbd> in Song changes the notes of the part at the playhead,
+or only those in the marked bars when bars are marked inside it:</p>
+<ul>
+  <li><strong>Transpose</strong> by semitones, or <strong>move by steps
+  of the scale</strong> (C, E and G one step up in C major are D, F and
+  A).</li>
+  <li><strong>Invert</strong>: upside down around the middle of its
+  notes, kept in the scale. <strong>Reverse</strong>: backwards in
+  time. Doing either twice gives back what was there.</li>
+  <li><strong>Twice as long</strong> and <strong>half as long</strong>
+  (double time); notes past the end of the part are left out, and said.</li>
+  <li><strong>Legato</strong> (each note lasts until the next) and
+  <strong>staccato</strong> (each half as long).</li>
+  <li><strong>Randomise</strong> velocity and timing a little, by amounts
+  you choose, the same for the same take.</li>
+  <li><strong>Strum up</strong> and <strong>strum down</strong>: the
+  notes of each chord one after another, so many ticks apart.</li>
+  <li><strong>Velocity rising</strong>, <strong>falling</strong> or
+  <strong>swelling</strong>, between two velocities.</li>
+  <li><strong>Snap to the scale</strong> and
+  <strong>arpeggiate</strong> (each chord becomes an arpeggio, with its
+  order and rate).</li>
+</ul>
+
+<h3 id="variations">Variations (V)</h3>
+<p><kbd>V</kbd> in Song makes a new take of the part, loop or groove at
+the playhead in the same style: on drums some hi-hats open, ghost notes
+come in on the snare, a kick moves, and sometimes a fill on the last
+beat; on other tracks some notes off the beat change to the next note of
+the scale, a long note splits in two, and accents move. <kbd>V</kbd>
+again takes that one back and makes the next variation of the same
+notes; <kbd>Control+Z</kbd> goes back. Variation 1 is always the same
+variation of the same notes.</p>
+
+<h3 id="scale">The song's scale (Shift+K)</h3>
+<p>A song has a key (the Key box) and with it a scale: major, or natural
+minor. <kbd>Shift+K</kbd> in Song chooses another scale on the key's
+root: harmonic and melodic minor, dorian, phrygian, lydian, mixolydian,
+locrian, the major and minor pentatonics, blues, major blues, phrygian
+dominant, hungarian minor, whole tone, or chromatic. A minor-sounding
+scale makes the key minor (and Sona Studio's own loops follow that).
+Changing the Key box between major and minor later lets the song follow
+its key again. Two more choices there:</p>
+<ul>
+  <li><strong>Snap the notes I play with Play notes to the scale</strong>:
+  a key of the computer's piano that is outside the scale plays the
+  nearest note in it (never on a drum track).</li>
+  <li><strong>Say scale degrees in the Notes list</strong>: each note's
+  line ends with "the 3rd of the scale", "the root", or "outside the
+  scale". <kbd>K</kbd> in the Notes list turns it on and off.</li>
+</ul>
+<p>Generated notes always follow the scale. The scale is kept with the
+song.</p>
 
 <!-- ================================================================ -->
 <h2 id="microphone">12. Recording from a microphone</h2>
@@ -2298,6 +2470,13 @@ field such as Search.</p>
   <li><kbd>U</kbd>: humanize the part at the playhead; <kbd>Shift+U</kbd>:
   choose how much first</li>
   <li><kbd>F2</kbd>: the notes of the part or loop at the playhead</li>
+  <li><kbd>D</kbd>: a hi-hat roll (or any roll); <kbd>Shift+D</kbd>: the
+  last roll again</li>
+  <li><kbd>G</kbd>: generate notes; <kbd>Shift+G</kbd>: another take</li>
+  <li><kbd>X</kbd>: transform the notes of the part at the playhead</li>
+  <li><kbd>V</kbd>: a variation; again for the next</li>
+  <li><kbd>Shift+K</kbd>: the song's scale, snapping and scale
+  degrees</li>
 </ul>
 
 <h3 id="keys-whole-song">The whole song</h3>
@@ -2453,6 +2632,11 @@ menus too.</p>
   <li><kbd>Plus</kbd>, <kbd>Minus</kbd>: louder, softer</li>
   <li><kbd>A</kbd>, <kbd>Insert</kbd>: add a note</li>
   <li><kbd>Delete</kbd>: remove the note</li>
+  <li><kbd>E</kbd>, <kbd>Shift+Insert</kbd>: add a controller, pitch bend
+  or program change; on one: <kbd>Left</kbd>, <kbd>Right</kbd> move it,
+  <kbd>U</kbd>, <kbd>D</kbd> change it (<kbd>Shift</kbd>: by ten),
+  <kbd>Enter</kbd> types it, <kbd>Delete</kbd> removes it</li>
+  <li><kbd>K</kbd>: scale degrees said or not</li>
   <li><kbd>Escape</kbd>: close</li>
 </ul>
 
@@ -2559,6 +2743,8 @@ without a key are only in the menu (and in Find a command,
 <li>Quantize, choosing how: <kbd>Shift+Q</kbd> in Song</li>
 <li>Humanize the part at the playhead: <kbd>U</kbd> in Song</li>
 <li>Humanize, choosing how much: <kbd>Shift+U</kbd> in Song</li>
+<li>Transform notes: transpose, invert, reverse, strum: <kbd>X</kbd> in Song</li>
+<li>A variation of the part at the playhead: <kbd>V</kbd> in Song</li>
 <li>Insert bars: <kbd>Control+I</kbd></li>
 <li>Delete bars: <kbd>Control+D</kbd></li>
 <li>Copy bars: <kbd>Control+B</kbd></li>
@@ -2590,6 +2776,7 @@ without a key are only in the menu (and in Find a command,
 <li>Tempo changes: <kbd>Control+Shift+P</kbd></li>
 <li>Time signature from this bar: <kbd>Control+Shift+T</kbd></li>
 <li>Recorded loops follow the song's key: <kbd>K</kbd></li>
+<li>Scale of the song: <kbd>Shift+K</kbd> in Song</li>
 <li>Add a marker at the playhead: <kbd>Control+J</kbd></li>
 <li>Markers: <kbd>Control+Shift+J</kbd></li>
 <li>Next marker: <kbd>J</kbd> in Song</li>
@@ -2643,6 +2830,10 @@ without a key are only in the menu (and in Find a command,
 <ul>
 <li>Play notes: <kbd>N</kbd> in Song</li>
 <li>Notes list: <kbd>F2</kbd> in Song</li>
+<li>Hi-hat roll: <kbd>D</kbd> in Song</li>
+<li>The last roll again: <kbd>Shift+D</kbd> in Song</li>
+<li>Generate notes: <kbd>G</kbd> in Song</li>
+<li>Another take of the generated notes: <kbd>Shift+G</kbd> in Song</li>
 <li>Say each note as it is played: <kbd>F4</kbd></li>
 <li>MIDI keyboards: <kbd>Control+M</kbd></li>
 <li>MIDI controls: <kbd>Control+Shift+M</kbd></li>
@@ -3031,11 +3222,17 @@ time, Sona Studio says so.</p>
   <li><kbd>Enter</kbd> on a genre shows its players (drums, bass, chords,
   held chords, melody, picking) and a line <strong>New song from this
   genre</strong>.</li>
-  <li><kbd>Enter</kbd> on a player shows its patterns: for drums three
-  grooves and a fill; for the others each way of playing over each of the
-  genre's chord progressions, with the chords named in the song's key,
-  for example "Root eighths: the root in straight eighth notes. Over E,
-  D, A, E".</li>
+  <li><kbd>Enter</kbd> on a player shows its patterns: for drums ten
+  grooves (the genre's own first, then each of them with one thing
+  changed: open hi-hats, ghost notes on the snare, the ride, a shaker,
+  half time and more) and the fills, among them a hi-hat roll, a snare
+  roll and a build-up; for the others eight bass lines, eight chord
+  patterns or six tunes, each over each of the genre's chord
+  progressions, with the chords named in the song's key, for example
+  "Root eighths: the root in straight eighth notes. Over E, D, A, E". A
+  new song from a genre plays the genre's own patterns, as before; the
+  rest are there to paste. Any of them pasted can be varied with
+  <kbd>V</kbd> (<a href="#variations">variations</a>).</li>
   <li><kbd>Up</kbd> and <kbd>Down</kbd> play each pattern with the
   band's instrument, at the song's tempo; <kbd>Enter</kbd> or
   <kbd>Space</kbd> plays it again, <kbd>Space</kbd> or
