@@ -89,10 +89,11 @@ def words(song, marker, place_words):
 
 def add(song, beat, place_words, name=None):
     """Control+J: a marker at the playhead, named "Marker N" unless a name
-    is given. One there already is said, not doubled."""
+    is given. One there already is said, not doubled (and None is given
+    back for the marker: nothing was added)."""
     here = at(song, beat)
     if here is not None and name is None:
-        return here, f"There is a marker here already: {words(song, here, place_words)}. F2 in the markers list renames it."
+        return None, f"There is a marker here already: {words(song, here, place_words)}. F2 in the markers list renames it."
     if len(song.markers) >= MOST and here is None:
         return None, f"A song can have {MOST} markers; this one has them all."
     name = (name or "").strip() or free_name(song)
