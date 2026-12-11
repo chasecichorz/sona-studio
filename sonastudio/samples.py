@@ -69,6 +69,14 @@ def _gh(repo, tag, name):
     return f"https://github.com/freepats/{repo}/releases/download/{tag}/{urllib.parse.quote(name)}"
 
 
+_vcsl = "https://raw.githubusercontent.com/sgossner/VCSL/b6e6ac82d22248edee98a0bde185eb9ef6d439ad"
+
+
+def _sfzi(repo, commit):
+    """A repository of the SFZ Instruments project, at a commit."""
+    return f"https://raw.githubusercontent.com/sfzinstruments/{repo}/{commit}"
+
+
 def _fp(path):
     return "https://freepats.zenvoid.org/" + urllib.parse.quote(path)
 
@@ -77,6 +85,7 @@ def _fp(path):
 # of its own. The "-KS" files, which switch between them with keys below
 # the instrument, are left out: those keys would sound in a loop.
 _S, _B, _W, _T, _K = "Strings", "Brass", "Woodwinds", "Tuned percussion", "Keys and organs"
+_O = "World instruments"
 VSCO_FILES = {
     "SViolinVib": ["Solo violin, with vibrato", _S], "SViolinVib-Quiet": ["Solo violin, quiet, with vibrato", _S],
     "SViolinPizz": ["Solo violin, plucked", _S], "SViolinSpic": ["Solo violin, short bounced bow", _S],
@@ -515,6 +524,180 @@ COLLECTIONS = [
          "manifest": "vsco2-ce.txt", "size": 2235479274, "bytes": 2235479274, "license": "CC0",
          "by": "Versilian Studios (Sam Gossner, Simon Dalzell and Elan Hickler)",
          "page": "https://github.com/sgossner/VSCO-2-CE", "files": VSCO_FILES},
+        ],
+    },
+    # The Versilian Community Sample Library (CC0, the same people as VSCO
+    # 2 CE): only some of its instruments, each with its recordings, from
+    # its repository at the commit of its SFZ release (v1.2.2), file by
+    # file and each checked (manifests/vcsl-*.txt, made by
+    # sona-studio/make-manifest.py). Left out: the "Keyswitch" files (their
+    # switch keys would sound in a loop), the "Legacy" ones (older
+    # recordings of the same), and the single drums.
+    {
+        "id": "vcsl-keys",
+        "name": "Versilian keyboards",
+        "about": "from the Versilian Community Sample Library: a Kawai grand piano, a Yamaha upright, five "
+                 "harpsichords, a Renaissance organ and three FM pianos",
+        "packs": [
+        {"id": "vcsl-keys", "name": "Versilian Community Sample Library, keyboards", "family": "Pianos",
+         "url": _vcsl, "manifest": "manifests/vcsl-keys.txt", "size": 1333478083, "bytes": 1333478083,
+         "license": "CC0", "by": "Versilian Studios (Sam Gossner and the VCSL contributors)",
+         "page": "https://github.com/sgossner/VCSL", "files": {
+             "Grand Piano, Kawai": ["Grand piano, Kawai (Versilian)", "Pianos"],
+             "Upright Piano, Yamaha": ["Upright piano, Yamaha (Versilian)", "Pianos"],
+             "Harpsichord, English - Normal": ["Harpsichord, English", _K],
+             "Harpsichord, English - Lute": ["Harpsichord, English, lute stop", _K],
+             "Harpsichord, Flemish - Full": ["Harpsichord, Flemish, both sets of strings", _K],
+             "Harpsichord, Flemish - 8'": ["Harpsichord, Flemish, eight foot", _K],
+             "Harpsichord, French": ["Harpsichord, French", _K],
+             "Harpsichord, Italian": ["Harpsichord, Italian", _K],
+             "Renaissance Organ - 8'": ["Renaissance organ, eight foot", _K],
+             "Renaissance Organ - Full": ["Renaissance organ, full", _K],
+             "TX81Z - FM Piano": ["FM piano, Yamaha TX81Z", _K],
+             "TX81Z - Piano 1": ["FM piano 2, Yamaha TX81Z", _K],
+             "TX81Z - Clavisynth": ["Clavisynth, Yamaha TX81Z", _K]}},
+        ],
+    },
+    {
+        "id": "vcsl-world",
+        "name": "Versilian folk and world instruments",
+        "about": "from the Versilian Community Sample Library: recorders, ocarina, harmonicas, didgeridoo, "
+                 "saxello, two harps, strumstick, dan tranh, psaltery, wine glasses, kalimbas, mbiras, "
+                 "balafon, vibraphone, marimba and chimes",
+        "packs": [
+        {"id": "vcsl-world", "name": "Versilian Community Sample Library, folk and world",
+         "family": "World instruments",
+         "url": _vcsl, "manifest": "manifests/vcsl-world.txt", "size": 761634395, "bytes": 761634395,
+         "license": "CC0", "by": "Versilian Studios (Sam Gossner and the VCSL contributors)",
+         "page": "https://github.com/sgossner/VCSL", "files": {
+             "Baroque Soprano Recorder - Sustain": ["Soprano recorder (Versilian)", _W],
+             "Baroque Alto Recorder - Sustain": ["Alto recorder (Versilian)", _W],
+             "Baroque Tenor Recorder - Sustain": ["Tenor recorder (Versilian)", _W],
+             "Baroque Bass Recorder - Sustain": ["Bass recorder (Versilian)", _W],
+             "Ocarina, Typical - Sus": ["Ocarina (Versilian)", _W],
+             "Saxello - Vibrato": ["Saxello, a curved soprano saxophone", _W],
+             "Harmonica-Hohner-Special20-C - Normal": ["Harmonica, Hohner Special 20", _O],
+             "Harmonica-Hohner-Special20-C - Vib": ["Harmonica, Hohner Special 20, with vibrato", _O],
+             "Harmonica-Hohner-Super64 - Normal": ["Chromatic harmonica, Hohner Super 64", _O],
+             "Didgeridoo": ["Didgeridoo", _O],
+             "Concert Harp": ["Concert harp (Versilian)", _S],
+             "Folk Harp": ["Folk harp", _S],
+             "Strumstick": ["Strumstick, a small three-string guitar", "Guitars"],
+             "Dan Tranh - Normal": ["Dan tranh, Vietnamese zither", _O],
+             "Psaltery, Bowed and Plucked - Pluck": ["Psaltery, plucked", _O],
+             "Psaltery, Bowed and Plucked - LongBow": ["Psaltery, bowed", _O],
+             "Wine Glasses - Slow": ["Wine glasses, rubbed", _T],
+             "Kalimba, Kenya": ["Kalimba from Kenya", _O],
+             "Kalimba, Tanzania": ["Kalimba from Tanzania", _O],
+             "Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B": ["Mbira from Zimbabwe", _O],
+             "Nyunga Nyunga, Mozambique, Low F": ["Nyunga nyunga, a mbira from Mozambique", _O],
+             "Balafon - Soft Mallet": ["Balafon, a West African xylophone", _T],
+             "Vibraphone - Soft Mallets": ["Vibraphone, soft mallets", _T],
+             "Vibraphone - Bowed": ["Vibraphone, bowed", _T],
+             "Marimba": ["Marimba (Versilian)", _T],
+             "Hand Chimes": ["Hand chimes", _T],
+             "Tubular Glockenspiel": ["Tubular glockenspiel", _T],
+             "Hand Bells, Nepalese": ["Nepalese hand bells", _T]}},
+        ],
+    },
+    # Karoryfer Samples' free libraries (CC0, each repository's LICENSE;
+    # their readme: "Royalty-free for all commercial and non-commercial
+    # use"), from the SFZ Instruments project's copies on GitHub, file by
+    # file and each checked (manifests/karoryfer*.txt), without the
+    # pictures of their sforzando window. Each comes with several
+    # programs; the ones that play with velocity alone are offered.
+    {
+        "id": "karoryfer-band",
+        "name": "Karoryfer guitars and basses",
+        "about": "from Karoryfer Samples: a Squier Jazz bass (Growlybass), an Epiphone electric guitar "
+                 "(Emilyguitar), and a Gretsch and a Hofner hollow-body guitar (Black and Green Guitars)",
+        "packs": [
+        {"id": "growlybass", "name": "Karoryfer Growlybass", "family": "Basses",
+         "url": _sfzi("karoryfer.growlybass", "4f483268fc66b5a6d5781d421c0d11b8d08d3fc6"),
+         "manifest": "manifests/karoryfer.growlybass.txt", "size": 190765200, "bytes": 190765200,
+         "license": "CC0", "by": "Karoryfer Samples (D. Smolken)",
+         "page": "https://github.com/sfzinstruments/karoryfer.growlybass", "files": {
+             "growlybass_dirty": "Growlybass, a jazz bass", "growlybass_vicious": "Growlybass, short notes"}},
+        {"id": "emilyguitar", "name": "Karoryfer Emilyguitar", "family": "Guitars",
+         "url": _sfzi("karoryfer.emilyguitar", "b4920dc662fd9cad6dcaccdeecffdd91c8725d8c"),
+         "manifest": "manifests/karoryfer.emilyguitar.txt", "size": 125538510, "bytes": 125538510,
+         "license": "CC0", "by": "Karoryfer Samples (D. Smolken)",
+         "page": "https://github.com/sfzinstruments/karoryfer.emilyguitar", "files": {
+             "emily_basic": "Emilyguitar, an electric guitar", "emily_five_voice": "Emilyguitar, five guitars at once"}},
+        {"id": "black-and-green", "name": "Karoryfer Black And Green Guitars", "family": "Guitars",
+         "url": _sfzi("karoryfer.black-and-green-guitars", "b3b3249d37dc977a1a297bd2dc053e6d9b6b805c"),
+         "manifest": "manifests/karoryfer.black-and-green-guitars.txt", "size": 579455274, "bytes": 579455274,
+         "license": "CC0", "by": "Karoryfer Samples (Brian Wood)",
+         "page": "https://github.com/sfzinstruments/karoryfer.black-and-green-guitars", "files": {
+             "04-green_twang": "Green guitar, a Gretsch hollow-body", "05-green_staccato": "Green guitar, short notes",
+             "07-black_twang": "Black guitar, a Hofner hollow-body", "08-black_staccato": "Black guitar, short notes",
+             "10-combo_twang": "Black and green guitars together"}},
+        ],
+    },
+    {
+        "id": "karoryfer-acoustic",
+        "name": "Karoryfer strings, brass and reeds",
+        "about": "from Karoryfer Samples: a double bass (Meatbass), a cello, a tuba (War Tuba), an alto and "
+                 "a baritone saxophone (Weresax, Bear Sax), bagpipes (Squidpipes) and three synthesizers "
+                 "made of bowed strings (String Cyborgs)",
+        "packs": [
+        {"id": "meatbass", "name": "Karoryfer Meatbass", "family": "Strings",
+         "url": _sfzi("karoryfer.meatbass", "ac9e859564bda286ab5ec672d00ff1aa2fef2895"),
+         "manifest": "manifests/karoryfer.meatbass.txt", "size": 295510075, "bytes": 295510075,
+         "license": "CC0", "by": "Karoryfer Samples (D. Smolken, recorded by Ludwik Zamenhof)",
+         "page": "https://github.com/sfzinstruments/karoryfer.meatbass", "files": {
+             "02_arco_3vel": "Double bass, bowed (Meatbass)", "04_pizz": "Double bass, plucked (Meatbass)"}},
+        {"id": "karoryfer-cello", "name": "Karoryfer and Bigcat Cello", "family": "Strings",
+         "url": _sfzi("karoryfer-bigcat.cello", "6fd75fbfc1dbb3109bf26220ba1adea46188a18b"),
+         "manifest": "manifests/karoryfer-bigcat.cello.txt", "size": 142051728, "bytes": 142051728,
+         "license": "CC0", "by": "Karoryfer Samples and Bigcat Instruments",
+         "page": "https://github.com/sfzinstruments/karoryfer-bigcat.cello", "files": {
+             "01- Bowed (velocity layer)": "Cello, bowed (Karoryfer)", "03- Plucked": "Cello, plucked (Karoryfer)"}},
+        {"id": "war-tuba", "name": "Karoryfer War Tuba", "family": "Brass",
+         "url": _sfzi("karoryfer.war-tuba", "5b62dd6ef6b00281bb734769e44a63f5e013018a"),
+         "manifest": "manifests/karoryfer.war-tuba.txt", "size": 138532285, "bytes": 138532285,
+         "license": "CC0", "by": "Karoryfer Samples (played by Jakub Lewicki, recorded by D. Smolken)",
+         "page": "https://github.com/sfzinstruments/karoryfer.war-tuba", "files": {
+             "2-solo-poly": "War Tuba", "4-duo-poly": "War Tuba, two tubas"}},
+        {"id": "weresax", "name": "Karoryfer Weresax", "family": "Woodwinds",
+         "url": _sfzi("karoryfer.weresax", "a4d756b21d2a573aca0d840cce7e71ba5effd4c6"),
+         "manifest": "manifests/karoryfer.weresax.txt", "size": 202569054, "bytes": 202569054,
+         "license": "CC0", "by": "Karoryfer Samples",
+         "page": "https://github.com/sfzinstruments/karoryfer.weresax", "files": {
+             "Sax": "Alto saxophone (Weresax)", "saxcordion": "Saxcordion, an accordion made of saxophones"}},
+        {"id": "bear-sax", "name": "Karoryfer Bear Sax", "family": "Woodwinds",
+         "url": _sfzi("karoryfer.bear-sax", "7abb3c652525a15dfac80e1b5dfbba9964ee568f"),
+         "manifest": "manifests/karoryfer.bear-sax.txt", "size": 143855655, "bytes": 143855655,
+         "license": "CC0", "by": "Karoryfer Samples",
+         "page": "https://github.com/sfzinstruments/karoryfer.bear-sax", "files": {
+             "2-solo-poly": "Baritone saxophone (Bear Sax)", "4-duo-poly": "Baritone saxophone, two of them"}},
+        {"id": "squidpipes", "name": "Karoryfer Squidpipes", "family": "World instruments",
+         "url": _sfzi("karoryfer.squidpipes", "b258528c8f49d6389ec2b4ec04a8b10013169dd9"),
+         "manifest": "manifests/karoryfer.squidpipes.txt", "size": 51874784, "bytes": 51874784,
+         "license": "CC0", "by": "Karoryfer Samples",
+         "page": "https://github.com/sfzinstruments/karoryfer.squidpipes", "files": {
+             "01-squidpipes": "Squidpipes, bagpipes", "02-squidotron": "Squidotron, bagpipes like a mellotron"}},
+        {"id": "string-cyborgs", "name": "Karoryfer String Cyborgs", "family": "Synthesizers",
+         "url": _sfzi("karoryfer.string-cyborgs", "f2238b3e36ae64c6383356221dc89c9c476c7b11"),
+         "manifest": "manifests/karoryfer.string-cyborgs.txt", "size": 74502979, "bytes": 74502979,
+         "license": "CC0", "by": "Karoryfer Samples",
+         "page": "https://github.com/sfzinstruments/karoryfer.string-cyborgs", "files": {
+             "Zinc": "Zinc, a synthesizer made of a bowed double bass",
+             "Blackheart": "Blackheart, a synthesizer made of a bowed cello",
+             "Ironface": "Ironface, a synthesizer made of a bowed double bass"}},
+        ],
+    },
+    {
+        "id": "osiris-piano",
+        "name": "Osiris piano",
+        "about": "a concert grand piano, natural and warm, by Versilian Studios and Karoryfer Samples",
+        "packs": [
+        {"id": "osiris", "name": "Osiris Piano", "family": "Pianos",
+         "url": _sfzi("Osiris_Piano", "18c6afccb60cff458edbf7c394571783e074e1e9"),
+         "manifest": "manifests/Osiris_Piano.txt", "size": 486466465, "bytes": 486466465,
+         "license": "CC0", "by": "Versilian Studios and Karoryfer Samples",
+         "page": "https://github.com/sfzinstruments/Osiris_Piano", "files": {
+             "01-natural": "Osiris grand piano", "02-warm": "Osiris grand piano, warm"}},
         ],
     },
 ] + [
