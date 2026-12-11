@@ -99,9 +99,9 @@ Keys:
     Control+C           copy the loop or part at the playhead on this track
     Control+X           cut it: copy it, and take it away
     Control+Up, Control+Down  this track louder, quieter (a decibel a press)
-    Alt+Left, Alt+Right this track a step to the left, to the right: a little
-                        left, left, hard left (with Shift: a finer step,
-                        said as a number)
+    Alt+Left, Alt+Right  this track a step to the left, to the right: a
+                        little left, left, hard left (with Shift: a finer
+                        step, said as a number)
     Alt+Down            this track back in the centre
     Shift+Up, Shift+Down  this track an octave higher, lower: its loops, its
                         parts and what you play on it (not a drum track)
@@ -118,7 +118,7 @@ Keys:
     Page Down, Page Up  the next clip on this track, the one before: a loop,
                         a part or a recording, with its bar
     Shift+Left, Shift+Right  the clip at the playhead a beat earlier, later
-                        (with Control: a bar)
+    Control+Shift+Left, Control+Shift+Right  a bar earlier, later
     Comma, Period       the clip at the playhead earlier, later by the
                         nudge amount (a beat down to a tick; 960 ticks to
                         a quarter note)

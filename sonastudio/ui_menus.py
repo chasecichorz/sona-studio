@@ -454,7 +454,7 @@ def actions(win, menus):
 
     def about():
         words = ("Sona Studio: make songs from loops, by ear and with the keyboard. Part of Sona, "
-                 "free software under the GNU General Public License, version 3 or later. "
+                 "free software under the GNU Affero General Public License, version 3 or later. "
                  "F1 opens the guide.")
         win.say(words)
         dialog = Gtk.MessageDialog(transient_for=win, modal=True, message_type=Gtk.MessageType.INFO,

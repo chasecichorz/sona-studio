@@ -339,7 +339,7 @@ def key_list():
     """Every command by menu, as plain text for the key list."""
     lines = ["Every command, by menu (the menu bar: F10, or Alt and the menu's letter):"]
     for menu, mnemonic in MENUS:
-        letter = mnemonic[mnemonic.index("_") + 1]
+        letter = mnemonic[mnemonic.index("_") + 1].upper()
         lines.append("")
         lines.append(f"  {menu} (Alt+{letter})")
         for c in in_menu(menu):
@@ -359,7 +359,7 @@ def guide_html():
     two markers); tools/commands-in-guide.py writes it there."""
     out = []
     for menu, mnemonic in MENUS:
-        letter = mnemonic[mnemonic.index("_") + 1]
+        letter = mnemonic[mnemonic.index("_") + 1].upper()
         out.append(f'<h4 id="menu-{menu.lower()}">{menu} (Alt+{letter})</h4>')
         out.append("<ul>")
         for c in in_menu(menu):

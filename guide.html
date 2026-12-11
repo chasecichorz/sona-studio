@@ -47,6 +47,13 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#menu-bar">a menu bar</a> with every
+  command and its key (<kbd>F10</kbd>, or <kbd>Alt</kbd>);
+  <a href="#find-command">Find a command</a> (<kbd>F3</kbd>);
+  <a href="#view">View</a> hides parts of the window you don't use; Loop
+  kinds is now called Library; Tempo is <kbd>Alt+P</kbd> and Messages
+  <kbd>Alt+A</kbd> (<a href="#access-keys">access keys</a>);
+  <kbd>Control+X</kbd> cuts the loop at the playhead.</li>
   <li>December 11, 2026: <a href="#preview-with-song">loops previewed with
   the song</a>: while the song plays, each loop you come to in Loops plays
   along with it, in time (<kbd>P</kbd> switches it off).</li>
@@ -143,7 +150,7 @@ contents.</p>
 you choose, or build the song yourself from loops. Both need nothing
 plugged in but your speakers or headphones. Open Sona Studio from the
 Main Menu, under Sound and Video. It says "Sona Studio. F1 opens the
-guide." You are in Loop kinds.</p>
+guide." You are in Library, where everything to choose from is.</p>
 
 <h3 id="start-genre">The quickest way: a new song from a genre</h3>
 <ol>
@@ -168,7 +175,7 @@ guide." You are in Loop kinds.</p>
 <p>This makes a short song with drums, a bass and chords.</p>
 
 <ol>
-  <li>In Loop kinds (<kbd>Alt+K</kbd> goes there), press
+  <li>In Library (<kbd>Alt+B</kbd> goes there), press
   <kbd>Down</kbd> to go through the kinds of loop. Stop on
   Drums. Press <kbd>Tab</kbd> to go to the loops of that kind.</li>
   <li>Press <kbd>Down</kbd> to hear each loop. Each one plays by itself as
@@ -179,7 +186,7 @@ guide." You are in Loop kinds.</p>
   <li>Press <kbd>Control+V</kbd> three more times. Each paste goes on
   right after the last one, so the beat now runs for several bars.</li>
   <li>Press <kbd>Shift+Tab</kbd> to go back to Loops, and
-  <kbd>Shift+Tab</kbd> again to Loop kinds. Choose a kind with bass, find
+  <kbd>Shift+Tab</kbd> again to Library. Choose a kind with bass, find
   a bass loop, and copy it with <kbd>Control+C</kbd>.</li>
   <li>Press <kbd>Tab</kbd> until you are in Song. Press
   <kbd>Home</kbd> to go to the start of the song. Press
@@ -209,18 +216,86 @@ follows its key, so loops always fit together. To change them, see
 <!-- ================================================================ -->
 <h2 id="window">2. The window and moving around it</h2>
 
+<h3 id="menu-bar">The menu bar</h3>
+<p>At the top of the window is a menu bar, as in most programs: File,
+Edit, Song, Track, Mix, Tools, View and Help. Every command Sona Studio
+has is in it, and each line says its key, so the menus are also the way
+to learn the keys. You never need to remember a key: find it in a menu
+once, and use the key from then on.</p>
+<ul>
+  <li><kbd>F10</kbd>, or <kbd>Alt</kbd> pressed and let go alone, opens
+  the menu bar at File. <kbd>Left</kbd> and <kbd>Right</kbd> go to the
+  menu before and after, <kbd>Up</kbd> and <kbd>Down</kbd> through its
+  lines, <kbd>Enter</kbd> does the line, <kbd>Escape</kbd> closes.</li>
+  <li>Each menu has its own letter, with <kbd>Alt</kbd>:
+  <kbd>Alt+F</kbd> File, <kbd>Alt+E</kbd> Edit, <kbd>Alt+N</kbd> Song,
+  <kbd>Alt+T</kbd> Track, <kbd>Alt+X</kbd> Mix, <kbd>Alt+O</kbd> Tools,
+  <kbd>Alt+V</kbd> View, <kbd>Alt+H</kbd> Help.</li>
+  <li>A command chosen in a menu acts where you were: on the track you
+  were on in Song, or the loop you were on in Loops, as its key
+  would.</li>
+  <li>No line is greyed out. One that can't act just now says why, as its
+  key does: Mute on an empty song says "The song is empty".</li>
+  <li>Some lines are on or off, like Loop, Click or Mute: the screen
+  reader says "checked" when one is on. Some lines open a short list of
+  choices, like Words or Autosave; the one chosen now says "now".</li>
+</ul>
+<p>What is in each menu:</p>
+<ul>
+  <li><strong>File</strong>: new songs (empty, from a genre, from a
+  template), open, open recent, backups and autosaved songs, save,
+  templates, autosave, importing and exporting, quit.</li>
+  <li><strong>Edit</strong>: undo and redo; cut, copy, paste and delete;
+  the clip at the playhead (moving it, slipping, trimming, splitting, its
+  menu); the nudge amount; quantize and humanize; inserting, deleting,
+  copying and pasting bars.</li>
+  <li><strong>Song</strong>: play, stop, recording, the loop, the click;
+  moving the playhead; tempo, tempo changes, time signatures and the key;
+  markers; sections; this song's words.</li>
+  <li><strong>Track</strong>: the track's menu, its sound, settings,
+  effects, sends and automation; mute, solo and volume; left and right,
+  octave; renaming, moving and deleting it.</li>
+  <li><strong>Mix</strong>: the whole song's volume, loudness, effects
+  and automation; recording automation; new buses.</li>
+  <li><strong>Tools</strong>: playing notes, the Notes list, MIDI
+  keyboards and controls, the microphone check, and getting more: the
+  loop library, sampled instruments, more effects, Windows plugins,
+  looking for new plugins.</li>
+  <li><strong>View</strong>: which parts of the window are shown (see
+  below), going straight to a part, positions as bars, beats and ticks,
+  Words, and previews with the song.</li>
+  <li><strong>Help</strong>: this guide, the key list, Find a command,
+  What's new, About.</li>
+</ul>
+<p>Every line of every menu, with its keys, is in
+<a href="#keys-menus">section 17</a>.</p>
+
+<h3 id="find-command">Find a command</h3>
+<p><kbd>F3</kbd> opens Find a command: a search box and a list of every
+command, each with its menu and its keys, for example "Track &gt;
+Automation, A in Song". Type a few letters of what you want, such as
+"loud" or "marker": the list keeps only what matches, and says how many.
+<kbd>Down</kbd> goes into the list, <kbd>Enter</kbd> does the command
+(from the search box: the first one found), <kbd>Escape</kbd> closes
+doing nothing. Letters typed in the list go on into the search box. You
+can type a key too, like "control+x".</p>
+
+<h3 id="parts">The parts of the window</h3>
 <p><kbd>Tab</kbd> and <kbd>Shift+Tab</kbd> move between the parts of the
 window, in this order:</p>
 
 <ul>
-  <li><strong>Loop kinds</strong>: the kinds of loop. First Sona Studio's
-  own loops (Drums, Bass, Keys, Synths), then the recorded loops of the
-  loop library by instrument, My loops, Instruments (every sound a track
-  can have), Grooves (drums, bass, chords and melodies of any style), and
-  last "Get the loop library" until you have it.</li>
-  <li><strong>Search and filters</strong>: only there for recorded loops
-  and My loops. Search, Style, Tempo, Key and Sort.</li>
-  <li><strong>Loops</strong>: the loops of the kind you chose.</li>
+  <li><strong>Library</strong>: everything to choose from. First Sona
+  Studio's own loops (Drums, Bass, Keys, Synths), then the recorded loops
+  of the loop library by instrument, My loops, Instruments (every sound a
+  track can have), Grooves (drums, bass, chords and melodies of any
+  style), and last "Get the loop library" until you have it. (It used to
+  be called Loop kinds.)</li>
+  <li><strong>Search and filters</strong>: only there for recorded loops,
+  My loops and Instruments. Search, Style, Tempo, Key, Sort and
+  Timing.</li>
+  <li><strong>Loops</strong>: what you chose in Library: loops, or the
+  instruments, or the grooves.</li>
   <li><strong>Song</strong>: the tracks of your song. This is where you
   spend most of your time.</li>
   <li><strong>Tempo</strong>, <strong>Key</strong> and <strong>Time
@@ -231,56 +306,56 @@ window, in this order:</p>
 </ul>
 
 <h3 id="access-keys">Going straight to a part</h3>
-<p>Each part has an access key, with <kbd>Alt</kbd>:</p>
+<p>Each part has an access key, with <kbd>Alt</kbd>. No letter is on two
+things: the menus have their letters, the parts have theirs.</p>
 <ul>
-  <li><kbd>Alt+K</kbd>: Loop kinds.</li>
+  <li><kbd>Alt+B</kbd>: Library (<kbd>Alt+K</kbd> too, as before).</li>
   <li><kbd>Alt+R</kbd>: Search (when it is there).</li>
-  <li><kbd>Alt+L</kbd>: Loops. When Instruments is chosen in Loop kinds,
-  this part is called Instruments and its key is <kbd>Alt+I</kbd>; when
-  Grooves is chosen, <kbd>Alt+G</kbd>.</li>
+  <li><kbd>Alt+L</kbd>: Loops, whatever it shows: loops, instruments or
+  grooves (<kbd>Alt+I</kbd> and <kbd>Alt+G</kbd> too, as before).</li>
   <li><kbd>Alt+S</kbd>: Song.</li>
-  <li><kbd>Alt+E</kbd>: Tempo.</li>
+  <li><kbd>Alt+P</kbd>: Tempo. (It was <kbd>Alt+E</kbd>, which now opens
+  the Edit menu.)</li>
   <li><kbd>Alt+Y</kbd>: Key.</li>
-  <li><kbd>Alt+M</kbd>: Time signature, and Messages. Both have this key:
-  press it again to reach the other.</li>
+  <li><kbd>Alt+M</kbd>: Time signature.</li>
+  <li><kbd>Alt+A</kbd>: Messages. (Time signature and Messages used to
+  share <kbd>Alt+M</kbd>.)</li>
 </ul>
+<p>The same are in View, under "Go to".</p>
+
+<h3 id="view">View: hiding parts you don't use</h3>
+<p>The first lines of the View menu show and hide the parts of the
+window: Library, Search and filters, the list of loops, the Tempo, Key
+and Time signature boxes, Messages, and the status line. Each is checked
+while it is shown. A hidden part is gone from the screen and from the
+<kbd>Tab</kbd> order, so <kbd>Tab</kbd> has fewer stops. Sona Studio
+says what changed, and keeps your choice for the next time it starts.
+View always shows a hidden part again. Its access key then says it is
+hidden and how to show it. Song can't be hidden: it is the song.</p>
 
 <h3 id="other-windows">Other windows</h3>
 <p>Keys such as <kbd>Space</kbd> (play), <kbd>Control+S</kbd> (save) and
 <kbd>Control+Z</kbd> (undo) work in every part of the main window. A few
 windows of their own open from Song: Sounds, Settings, Effects, the Notes
 list, Sections, MIDI controls, Windows plugins and the microphone check.
-<kbd>Escape</kbd> closes each of them. In Sounds, Settings, Effects,
-Sections, MIDI controls and Windows plugins, <kbd>F1</kbd> says the
-window's keys. The Notes list and the microphone check have no
-<kbd>F1</kbd>: their keys are in this guide, in
-<a href="#notes-list">The notes as a list</a> and
-<a href="#mic-check">First, check the microphone</a>, and in
-<a href="#keys">section 17</a>.</p>
+<kbd>Escape</kbd> closes each of them, and <kbd>F1</kbd> in each says the
+window's keys.</p>
 
-<h3 id="menus">The two menus</h3>
-<p>Two menus hold most of what Song can do, so you need not remember
-every key. Each line says its key.</p>
+<h3 id="menus">The track's menu and the clip's menu</h3>
 <ul>
   <li><strong>The track's menu</strong>: <kbd>Enter</kbd>, the
-  <kbd>Menu</kbd> key or <kbd>Shift+F10</kbd> on a track. In order: Sound,
-  Settings of the sound, Effects of this track, Effects of the whole
-  song; Play notes, Record, Notes, Tidy the timing, Copy, Paste on a new
-  track; Mute, Solo, Louder, Quieter, to the left, to the right, back to
-  the centre, an octave higher, an octave lower; Delete this track; "The
-  clip here", with the clip's own menu; Record from the microphone, Check
-  the microphone; and last "The whole song: bars and sections", which is
-  the Song menu. A line that does not fit the track is greyed out, for
-  example the octave on a drum track. When a plugin of the track has
-  crashed, the first line switches it on again.</li>
-  <li><strong>The Song menu</strong>: <kbd>F10</kbd>. Everything for the
-  whole song, in order: Insert bars, Delete bars, Copy bars, Paste bars;
-  Name the section that starts here, Next section, Previous section,
-  Sections; Go to a bar, Time signature from this bar; How loud is the
-  whole song, How loud is this track on its own; Export the song, Export
-  the marked bars, Export each track as a sound file of its own; New song
-  from a genre (<kbd>G</kbd> is its access key), Save as a template, New
-  song from a template; and last, Words.</li>
+  <kbd>Menu</kbd> key or <kbd>Shift+F10</kbd> on a track. Everything for
+  that track in one short menu: Sound, Settings of the sound, Effects of
+  this track, Effects of the whole song; Play notes, Record, Notes,
+  quantize and humanize, Copy, Paste on a new track; Mute, Solo, Louder,
+  Quieter, to the left, to the right, back to the centre, an octave
+  higher, an octave lower; Rename, Move, Automation, Sends; Delete this
+  track; "The clip here", with the clip's own menu; Record from the
+  microphone, Check the microphone; and last "The whole song: bars and
+  sections". All of it is in the menu bar too. A line that does not fit
+  the track says why when chosen, for example the octave on a drum
+  track. When a plugin of the track has crashed, the first line switches
+  it on again.</li>
   <li><strong>The clip's menu</strong>: <kbd>Shift+Enter</kbd> on a track.
   See <a href="#clips">Clips</a>.</li>
 </ul>
@@ -340,11 +415,11 @@ works. It is on at first.</p>
   that for next time.</li>
   <li><kbd>Escape</kbd>, or leaving Loops, stops the loop; the song plays
   on. <kbd>Space</kbd> in Loops stops the song and the loop.</li>
-  <li>Grooves (in Loop kinds) are heard with the song the same way, on the
+  <li>Grooves (in Library) are heard with the song the same way, on the
   groove's own instrument.</li>
   <li><kbd>P</kbd> in Loops switches this off (and on again): then a loop
-  you come to stops the song and plays on its own, as before. The Song
-  menu (<kbd>F10</kbd>) has the same switch, the level, and "Previews
+  you come to stops the song and plays on its own, as before. The View
+  menu has the same switch, the level, and "Previews
   follow the song's key", which you can switch off to hear recorded loops
   in their own key while the song plays.</li>
   <li>Nothing more is said as you move through the loops; only a switch
@@ -358,8 +433,8 @@ by people: drums, bass, keys, guitar, synths, pads, vocals and other
 sounds, from the Freesound Loop Dataset. They are not part of Sona, so
 you get them once:</p>
 <ol>
-  <li>In Loop kinds, go to the last line, "Get the loop library", and
-  press <kbd>Enter</kbd>.</li>
+  <li>In Library, go to the last line, "Get the loop library", and
+  press <kbd>Enter</kbd> (or Tools, Get the loop library).</li>
   <li>It downloads 8.8 GB once, from Zenodo, a research archive. Then the
   loops are made ready, which takes a few minutes, and the download is
   removed. About 4 GB stays. While it works it needs about 13 GB free;
@@ -370,7 +445,7 @@ you get them once:</p>
   time.</li>
 </ol>
 
-<p>The recorded loops then come in Loop kinds after Sona Studio's own,
+<p>The recorded loops then come in Library after Sona Studio's own,
 one line for each kind of instrument, and "All recorded loops". Each line
 says the name, instrument, tempo, key and length, for example "Funky
 guitar riff, Guitar, 96 beats a minute, A minor, 2 bars".</p>
@@ -415,7 +490,7 @@ done: a loop that was put right simply lands on the click.</p>
 
 <h3 id="search">Search and filters</h3>
 <p>For recorded loops and My loops, Search, Style, Tempo, Key, Sort and
-Timing come between Loop kinds and Loops.</p>
+Timing come between Library and Loops.</p>
 <ul>
   <li>Type words in Search: a name, an instrument, a style, or who made
   it. <kbd>Down</kbd> or <kbd>Enter</kbd> goes to the loops found.</li>
@@ -428,13 +503,13 @@ Timing come between Loop kinds and Loops.</p>
 
 <h3 id="my-loops">Your own loops</h3>
 <p>Put .wav, .flac, .ogg or .mp3 files in the folder Music, Sona Studio,
-My loops. It is there already. They are in Loop kinds under My loops.
+My loops. It is there already. They are in Library under My loops.
 A tempo in the file name, such as "Funk 95 bpm.wav" or "120BPM
 beat.flac", makes a loop follow the song's tempo. Without one, it plays
 once, as it is.</p>
 
 <h3 id="instruments">Instruments: browse every sound</h3>
-<p>The last lines of Loop kinds include "Instruments: every sound to give
+<p>The last lines of Library include "Instruments: every sound to give
 a track". Choose it, and Loops shows the same kinds of sound as the
 Sounds window (<kbd>O</kbd>): drum kits, Sona Studio's own sounds, real
 instruments, sampled instruments, Surge XT, and your other plugins.</p>
@@ -568,7 +643,7 @@ the one the track started with:</p>
 
 <p>A song grows in the middle as well as at its end. These keys work on
 the whole song, every track at once, at the bar the playhead is in.
-<kbd>F10</kbd> opens the Song menu, which has all of them.</p>
+The Edit menu has all of them, under the clip lines.</p>
 
 <h3 id="insert-delete">Making room and taking bars out</h3>
 <ul>
@@ -627,7 +702,7 @@ four-four for eight bars and then three-four.</p>
   then <kbd>Enter</kbd>. Sona Studio says, for example, "Now in
   three-four time from bar 9. 3 beats a bar." It goes on until the next
   change after it. Setting a bar to the time of the bar before it takes
-  the change away again. It is in the Song menu (<kbd>F10</kbd>) too, and
+  the change away again. It is in the Song menu too, and
   <kbd>Control+Z</kbd> undoes it.</li>
   <li>The top number is how many beats a bar has, 1 to 16; the bottom is
   the kind of note that is a beat: 2 a half note, 4 a quarter note, 8 an
@@ -752,7 +827,7 @@ Tools, Logic and Cakewalk. The nudge amount is yours: chosen once, it is
 kept for every song.</p>
 <ul>
   <li><kbd>Alt+Comma</kbd> and <kbd>Alt+Period</kbd> make the nudge amount
-  coarser and finer, and say it. It is in the Song menu (<kbd>F10</kbd>)
+  coarser and finer, and say it. It is in the Edit menu
   too, as "Nudge amount".</li>
   <li><kbd>Comma</kbd> and <kbd>Period</kbd> move the clip at the playhead
   earlier and later by the nudge amount, and say exactly where it is now:
@@ -772,7 +847,7 @@ kept for every song.</p>
   clip's menu (<kbd>Shift+Enter</kbd>) too.</li>
 </ul>
 <p><strong>Positions as bars, beats and ticks.</strong> <kbd>Alt+Slash</kbd>
-(or the Song menu) turns it on and off; it is off at first and kept for
+(or View, Positions as bars, beats and ticks) turns it on and off; it is off at first and kept for
 every song. With it on, every place is said as three numbers, the way
 Pro Tools, Logic and Cakewalk show them: "5, 2, 480" is bar 5, beat 2,
 480 ticks into the beat. The beat is the time signature's bottom note: a
@@ -816,7 +891,7 @@ after you changed something. Exporting checks the sound file too.</p>
   <li><kbd>Control+Shift+L</kbd> measures the track you are on, alone.
   Use it to compare tracks, or to find which one is too loud.</li>
 </ul>
-<p>Both are in the Song menu (<kbd>F10</kbd>) too.</p>
+<p>Both are in the Mix menu too.</p>
 
 <h3 id="clip-volume">A recording's own volume, normalizing and fades</h3>
 <p>A clip of recorded sound (a microphone recording, a recorded loop, one
@@ -976,7 +1051,7 @@ pan (<kbd>Alt+Left</kbd>, <kbd>Alt+Right</kbd>), mute (<kbd>M</kbd>), the
 whole song's volume, a setting in the Settings window (<kbd>P</kbd>), and
 a knob of a MIDI controller you gave the setting to (MIDI learn). The
 track's own volume and pan stay as they were set: what you move becomes
-automation. How it writes, chosen in the Song menu or with <kbd>R</kbd>
+automation. How it writes, chosen in Mix, How recording writes, or with <kbd>R</kbd>
 in the Automation window:</p>
 <ul>
   <li>Touch (the first choice): written while you move it; a moment
@@ -1711,11 +1786,11 @@ gradual change.</p>
   <li><kbd>Control+E</kbd> exports the whole song as a sound file, to
   share or to play anywhere: a WAV file at first, or as you chose with
   <kbd>Control+Shift+F</kbd> (below).</li>
-  <li>In the Song menu (<kbd>F10</kbd>): Export the marked bars, the bars
+  <li>In the File menu: Export the marked bars, the bars
   marked with <kbd>[</kbd> and <kbd>]</kbd>, as a sound file of their
   own ("SONG, bars 9 to 16.wav").</li>
-  <li>In the Song menu: Export each track and bus as a sound file of its
-  own (stems). They go in a folder "SONG tracks", numbered, each as long
+  <li>In the File menu: Export each track and bus on its own
+  (stems). They go in a folder "SONG tracks", numbered, each as long
   as the song, so that they line up when someone mixes them in another
   program. Muted tracks are left out. Each track is as it sounds itself
   (its effects, volume and pan, without its sends and not through a bus);
@@ -1735,7 +1810,7 @@ gradual change.</p>
 </ul>
 
 <h3 id="export-choices">Export choices: FLAC, MP3, Ogg, Opus, quality and loudness</h3>
-<p><kbd>Control+Shift+F</kbd> (or Export choices in the Song menu) opens
+<p><kbd>Control+Shift+F</kbd> (or File, Export choices) opens
 a short window of choices, each a list with its access key. The choices
 are kept with the song, so the next <kbd>Control+E</kbd> exports the same
 way.</p>
@@ -1778,18 +1853,18 @@ way.</p>
   for next time; Throw it away lets it go.</li>
   <li>Each time you save a song over its file, the file as it was is
   kept in Music, Sona Studio, Backups, SONG, named with the date and
-  time. The last 5 are kept. In the Song menu, Open a backup of this song
+  time. The last 5 are kept. File, Open a backup of this song,
   lists them.</li>
-  <li>In the Song menu, choose autosave every 1, 2, 5 or 10 minutes or
+  <li>In the File menu, Autosave and Backups kept: choose autosave every 1, 2, 5 or 10 minutes or
   off, and how many backups to keep (none, 3, 5, 10 or 20).</li>
 </ul>
 
 <h3 id="templates">Templates: starting a song with your own tracks</h3>
 <p>If you start most songs with the same tracks (your drum kit, your
-bass sound, your effects), keep them as a template. In the Song menu
-(<kbd>F10</kbd>), Save as a template asks for a name, and keeps the
+bass sound, your effects), keep them as a template. In the File menu,
+Save as a template asks for a name, and keeps the
 tracks with their sounds, settings, effects, volume, pan and octave, and
-the tempo and key, with nothing on them. Then, in the Song menu, New song
+the tempo and key, with nothing on them. Then, in the File menu, New song
 from a template lists your templates: Enter on one starts a new song
 from it. Templates are in Music, Sona Studio, Templates; they are song
 files, so Control+O can open one too.</p>
@@ -1844,11 +1919,11 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   <li><strong>The paste went on another track.</strong> The track you
   were on can't play that kind of loop. Sona Studio says why.</li>
   <li><strong>My recording echoes the song.</strong> Use headphones.</li>
-  <li><strong>Alt+M went to the wrong place.</strong> Time signature and
-  Messages share <kbd>Alt+M</kbd>: press it again.</li>
-  <li><strong>F1 does nothing in the Notes list or the microphone
-  check.</strong> Those two windows have no key list of their own; see
-  <a href="#keys">section 17</a>.</li>
+  <li><strong>I can't find a command, or forgot its key.</strong>
+  <kbd>F3</kbd>, Find a command: type a word of it. Or look through the
+  menus (<kbd>F10</kbd>): each line says its key.</li>
+  <li><strong>A part of the window is gone.</strong> It was hidden in
+  View. View, Show and its name brings it back.</li>
   <li><strong>I lost my place.</strong> <kbd>T</kbd> says where you are;
   <kbd>W</kbd> says what plays there; Messages has everything said.</li>
 </ul>
@@ -1861,8 +1936,8 @@ in. The same list, shorter, is in Sona Studio itself: <kbd>Shift+F1</kbd>.
 Jump to:</p>
 <ul>
   <li><a href="#keys-anywhere">Anywhere in the main window</a></li>
-  <li><a href="#keys-access">Access keys</a></li>
-  <li><a href="#keys-loops">In Loop kinds and Loops</a></li>
+  <li><a href="#keys-access">Access keys and the menu bar</a></li>
+  <li><a href="#keys-loops">In Library and Loops</a></li>
   <li><a href="#keys-instruments">In Loops, with Instruments</a></li>
   <li><a href="#keys-grooves">In Loops, with Grooves</a></li>
   <li><a href="#keys-search">In Search</a></li>
@@ -1881,6 +1956,8 @@ Jump to:</p>
   <li><a href="#keys-controls">In MIDI controls</a></li>
   <li><a href="#keys-mic">In the microphone check</a></li>
   <li><a href="#keys-genre">In New song from a genre</a></li>
+  <li><a href="#keys-menus">Every command, by menu</a> (the same list as
+  the menu bar)</li>
 </ul>
 
 <h3 id="keys-anywhere">Anywhere in the main window</h3>
@@ -1920,7 +1997,9 @@ field such as Search.</p>
   alone</li>
   <li><kbd>F4</kbd>: say notes and chords as they are played, on or
   off</li>
-  <li><kbd>F10</kbd>: the Song menu</li>
+  <li><kbd>F10</kbd>, or <kbd>Alt</kbd> alone: the menu bar, at
+  File</li>
+  <li><kbd>F3</kbd>: find a command</li>
   <li><kbd>Control+M</kbd>: which MIDI keyboards are connected</li>
   <li><kbd>Control+Shift+M</kbd>: MIDI controls</li>
   <li><kbd>Control+Shift+R</kbd>: check the microphone</li>
@@ -1940,25 +2019,39 @@ field such as Search.</p>
   <li><kbd>Control+Shift+O</kbd>: import a MIDI file into this song</li>
   <li><kbd>Control+Shift+E</kbd>: export the notes as a MIDI file</li>
   <li><kbd>F1</kbd>: this guide, in the web browser</li>
-  <li><kbd>Shift+F1</kbd>: the short list of keys, in a window</li>
+  <li><kbd>Shift+F1</kbd>: the short list of keys, and every command by
+  menu, in a window</li>
   <li><kbd>Control+Q</kbd>: quit</li>
 </ul>
 
-<h3 id="keys-access">Access keys</h3>
+<h3 id="keys-access">Access keys and the menu bar</h3>
+<p>The menus:</p>
 <ul>
-  <li><kbd>Alt+K</kbd>: Loop kinds</li>
+  <li><kbd>Alt+F</kbd>: File</li>
+  <li><kbd>Alt+E</kbd>: Edit</li>
+  <li><kbd>Alt+N</kbd>: Song</li>
+  <li><kbd>Alt+T</kbd>: Track</li>
+  <li><kbd>Alt+X</kbd>: Mix</li>
+  <li><kbd>Alt+O</kbd>: Tools</li>
+  <li><kbd>Alt+V</kbd>: View</li>
+  <li><kbd>Alt+H</kbd>: Help</li>
+</ul>
+<p>The parts of the window:</p>
+<ul>
+  <li><kbd>Alt+B</kbd> or <kbd>Alt+K</kbd>: Library</li>
   <li><kbd>Alt+R</kbd>: Search</li>
-  <li><kbd>Alt+L</kbd>: Loops (<kbd>Alt+I</kbd> with Instruments chosen,
-  <kbd>Alt+G</kbd> with Grooves)</li>
+  <li><kbd>Alt+L</kbd>, <kbd>Alt+I</kbd> or <kbd>Alt+G</kbd>: Loops (or
+  Instruments, or Grooves)</li>
   <li><kbd>Alt+S</kbd>: Song</li>
-  <li><kbd>Alt+E</kbd>: Tempo</li>
+  <li><kbd>Alt+P</kbd>: Tempo</li>
   <li><kbd>Alt+Y</kbd>: Key</li>
-  <li><kbd>Alt+M</kbd>: Time signature; again: Messages</li>
+  <li><kbd>Alt+M</kbd>: Time signature</li>
+  <li><kbd>Alt+A</kbd>: Messages</li>
 </ul>
 
-<h3 id="keys-loops">In Loop kinds and Loops</h3>
+<h3 id="keys-loops">In Library and Loops</h3>
 <ul>
-  <li><kbd>Up</kbd>, <kbd>Down</kbd>: in Loop kinds, the next or previous
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: in Library, the next or previous
   kind; in Loops, hear each loop (while the song plays: with the song, in
   time, from its next bar line)</li>
   <li><kbd>Enter</kbd>, <kbd>Space</kbd>: hear the loop again</li>
@@ -2051,6 +2144,7 @@ field such as Search.</p>
   bars, beats and ticks, on or off</li>
   <li><kbd>Control+K</kbd>: split it in two here</li>
   <li><kbd>Control+C</kbd>: copy it</li>
+  <li><kbd>Control+X</kbd>: cut it: copy it, and take it away</li>
   <li><kbd>Delete</kbd>: remove it</li>
 </ul>
 <p>The track you are on:</p>
@@ -2092,8 +2186,8 @@ field such as Search.</p>
 </ul>
 
 <h3 id="keys-whole-song">The whole song</h3>
-<p>These work anywhere in the main window, and are in the Song menu
-(<kbd>F10</kbd>) too.</p>
+<p>These work anywhere in the main window, and are in the Edit and Song
+menus too.</p>
 <ul>
   <li><kbd>Control+I</kbd>: insert empty bars</li>
   <li><kbd>Control+D</kbd>: delete bars</li>
@@ -2228,6 +2322,7 @@ field such as Search.</p>
 
 <h3 id="keys-notes">In the Notes list (F2)</h3>
 <ul>
+  <li><kbd>F1</kbd>: say these keys</li>
   <li><kbd>Up</kbd>, <kbd>Down</kbd>: the notes, each played</li>
   <li><kbd>Space</kbd>, <kbd>Enter</kbd>: hear the note again</li>
   <li><kbd>Left</kbd>, <kbd>Right</kbd>: a sixteenth earlier, later</li>
@@ -2270,6 +2365,7 @@ field such as Search.</p>
 
 <h3 id="keys-mic">In the microphone check (Control+Shift+R)</h3>
 <ul>
+  <li><kbd>F1</kbd>: say these keys</li>
   <li><kbd>Up</kbd>, <kbd>Down</kbd>: the sound inputs</li>
   <li><kbd>Enter</kbd>, <kbd>Space</kbd>: use this input, and listen for
   three seconds</li>
@@ -2286,6 +2382,194 @@ field such as Search.</p>
   <li><kbd>Alt+M</kbd>: make the song</li>
   <li><kbd>Escape</kbd>, <kbd>Alt+C</kbd>: make nothing</li>
 </ul>
+
+<h3 id="keys-menus">Every command, by menu</h3>
+<p>The menu bar's lines, each with its keys and where they work. Lines
+without a key are only in the menu (and in Find a command,
+<kbd>F3</kbd>).</p>
+<!-- commands: made from sonastudio/commands.py by tools/commands-in-guide.py -->
+<h4 id="menu-file">File (Alt+F)</h4>
+<ul>
+<li>New song: <kbd>Control+N</kbd></li>
+<li>New song from a genre: <kbd>Control+Shift+N</kbd></li>
+<li>New song from a template</li>
+<li>Open: <kbd>Control+O</kbd></li>
+<li>Open recent</li>
+<li>Open a backup of this song</li>
+<li>Bring back an autosaved song</li>
+<li>Save: <kbd>Control+S</kbd></li>
+<li>Save as: <kbd>Control+Shift+S</kbd></li>
+<li>Save as a template</li>
+<li>Autosave</li>
+<li>Backups kept</li>
+<li>Import a MIDI file: <kbd>Control+Shift+O</kbd></li>
+<li>Export the song: <kbd>Control+E</kbd></li>
+<li>Export choices: <kbd>Control+Shift+F</kbd></li>
+<li>Export the marked bars</li>
+<li>Export each track and bus on its own</li>
+<li>Export the notes as a MIDI file: <kbd>Control+Shift+E</kbd></li>
+<li>Quit: <kbd>Control+Q</kbd></li>
+</ul>
+<h4 id="menu-edit">Edit (Alt+E)</h4>
+<ul>
+<li>Undo: <kbd>Control+Z</kbd></li>
+<li>Redo: <kbd>Control+Y</kbd> or <kbd>Control+Shift+Z</kbd></li>
+<li>Cut the loop at the playhead: <kbd>Control+X</kbd> in Song</li>
+<li>Copy: <kbd>Control+C</kbd></li>
+<li>Paste: <kbd>Control+V</kbd></li>
+<li>Paste a number of times: <kbd>Control+Shift+V</kbd></li>
+<li>Paste on a new track: <kbd>Control+T</kbd></li>
+<li>Delete the loop at the playhead: <kbd>Delete</kbd> in Song</li>
+<li>Next clip on this track: <kbd>Page Down</kbd> in Song</li>
+<li>Previous clip on this track: <kbd>Page Up</kbd> in Song</li>
+<li>The clip's menu: its volume, normalize, fades: <kbd>Shift+Enter</kbd> in Song</li>
+<li>Split the clip at the playhead: <kbd>Control+K</kbd> in Song</li>
+<li>Where exactly: the playhead and the clip there: <kbd>Slash</kbd> in Song</li>
+<li>The clip a beat earlier: <kbd>Shift+Left</kbd> in Song</li>
+<li>The clip a beat later: <kbd>Shift+Right</kbd> in Song</li>
+<li>The clip a bar earlier: <kbd>Control+Shift+Left</kbd> in Song</li>
+<li>The clip a bar later: <kbd>Control+Shift+Right</kbd> in Song</li>
+<li>The clip earlier by the nudge amount: <kbd>Comma</kbd> in Song</li>
+<li>The clip later by the nudge amount: <kbd>Period</kbd> in Song</li>
+<li>Slip: inside the clip earlier: <kbd>Shift+Comma</kbd> in Song</li>
+<li>Slip: inside the clip later: <kbd>Shift+Period</kbd> in Song</li>
+<li>The clip's start earlier: <kbd>Control+Comma</kbd> in Song</li>
+<li>The clip's start later: <kbd>Control+Period</kbd> in Song</li>
+<li>The clip's end earlier: <kbd>Control+Shift+Comma</kbd> in Song</li>
+<li>The clip's end later: <kbd>Control+Shift+Period</kbd> in Song</li>
+<li>Nudge amount</li>
+<li>Nudge amount coarser: <kbd>Alt+Comma</kbd> in Song</li>
+<li>Nudge amount finer: <kbd>Alt+Period</kbd> in Song</li>
+<li>Quantize the part at the playhead: <kbd>Q</kbd> in Song</li>
+<li>Quantize, choosing how: <kbd>Shift+Q</kbd> in Song</li>
+<li>Humanize the part at the playhead: <kbd>U</kbd> in Song</li>
+<li>Humanize, choosing how much: <kbd>Shift+U</kbd> in Song</li>
+<li>Insert bars: <kbd>Control+I</kbd></li>
+<li>Delete bars: <kbd>Control+D</kbd></li>
+<li>Copy bars: <kbd>Control+B</kbd></li>
+<li>Paste bars: <kbd>Control+Shift+B</kbd></li>
+</ul>
+<h4 id="menu-song">Song (Alt+N)</h4>
+<ul>
+<li>Play or stop: <kbd>Space</kbd></li>
+<li>Stop, and the playhead stays there: <kbd>Shift+Space</kbd></li>
+<li>Record what you play on this track: <kbd>R</kbd> in Song</li>
+<li>Record from the microphone: <kbd>Control+R</kbd> in Song</li>
+<li>Loop: <kbd>L</kbd> in Song</li>
+<li>The loop starts at this bar: <kbd>[</kbd> in Song</li>
+<li>The loop ends after this bar: <kbd>]</kbd> in Song</li>
+<li>Forget the marked bars: <kbd>Shift+L</kbd> in Song</li>
+<li>Click on each beat: <kbd>C</kbd></li>
+<li>Go to a bar: <kbd>Control+G</kbd></li>
+<li>The playhead a bar on: <kbd>Right</kbd> in Song</li>
+<li>The playhead a bar back: <kbd>Left</kbd> in Song</li>
+<li>The playhead a beat on: <kbd>Control+Right</kbd> in Song</li>
+<li>The playhead a beat back: <kbd>Control+Left</kbd> in Song</li>
+<li>The start of the song: <kbd>Home</kbd> in Song</li>
+<li>The end of the song: <kbd>End</kbd> in Song</li>
+<li>What is at the playhead, on every track: <kbd>W</kbd></li>
+<li>Tempo, key, time signature and where the playhead is: <kbd>T</kbd></li>
+<li>Tempo 5 faster: <kbd>Plus</kbd></li>
+<li>Tempo 5 slower: <kbd>Minus</kbd></li>
+<li>Tempo change at the playhead: <kbd>Shift+T</kbd></li>
+<li>Tempo changes: <kbd>Control+Shift+P</kbd></li>
+<li>Time signature from this bar: <kbd>Control+Shift+T</kbd></li>
+<li>Recorded loops follow the song's key: <kbd>K</kbd></li>
+<li>Add a marker at the playhead: <kbd>Control+J</kbd></li>
+<li>Markers: <kbd>Control+Shift+J</kbd></li>
+<li>Next marker: <kbd>J</kbd> in Song</li>
+<li>Previous marker: <kbd>Shift+J</kbd> in Song</li>
+<li>Go to marker 1 to 9: <kbd>Control+1 to Control+9</kbd></li>
+<li>Name the section that starts here: <kbd>Control+H</kbd></li>
+<li>Sections: <kbd>Control+Shift+H</kbd></li>
+<li>Next section: <kbd>H</kbd> in Song</li>
+<li>Previous section: <kbd>Shift+H</kbd> in Song</li>
+<li>This song's words</li>
+</ul>
+<h4 id="menu-track">Track (Alt+T)</h4>
+<ul>
+<li>The track's menu: <kbd>Enter</kbd> or <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> in Song</li>
+<li>About the loop at the playhead: <kbd>I</kbd> in Song</li>
+<li>Sound: <kbd>O</kbd> in Song</li>
+<li>Settings of the sound: <kbd>P</kbd> in Song</li>
+<li>Effects of this track: <kbd>E</kbd> in Song</li>
+<li>Sends and output: <kbd>B</kbd> in Song</li>
+<li>Automation: <kbd>A</kbd> in Song</li>
+<li>Switch a crashed sound on again</li>
+<li>Mute: <kbd>M</kbd> in Song</li>
+<li>Solo: <kbd>S</kbd> in Song</li>
+<li>Louder: <kbd>Control+Up</kbd> in Song</li>
+<li>Quieter: <kbd>Control+Down</kbd> in Song</li>
+<li>To the left: <kbd>Alt+Left</kbd> in Song</li>
+<li>To the right: <kbd>Alt+Right</kbd> in Song</li>
+<li>A little to the left: <kbd>Alt+Shift+Left</kbd> in Song</li>
+<li>A little to the right: <kbd>Alt+Shift+Right</kbd> in Song</li>
+<li>Back to the centre: <kbd>Alt+Down</kbd> in Song</li>
+<li>An octave higher: <kbd>Shift+Up</kbd> in Song</li>
+<li>An octave lower: <kbd>Shift+Down</kbd> in Song</li>
+<li>Rename: <kbd>Shift+F2</kbd> in Song</li>
+<li>Move up: <kbd>Alt+Shift+Up</kbd> in Song</li>
+<li>Move down: <kbd>Alt+Shift+Down</kbd> in Song</li>
+<li>Delete this track: <kbd>Control+Delete</kbd> in Song</li>
+</ul>
+<h4 id="menu-mix">Mix (Alt+X)</h4>
+<ul>
+<li>The whole song louder: <kbd>Control+Shift+Up</kbd></li>
+<li>The whole song quieter: <kbd>Control+Shift+Down</kbd></li>
+<li>How loud is the whole song: <kbd>Control+L</kbd></li>
+<li>How loud is this track on its own: <kbd>Control+Shift+L</kbd></li>
+<li>Effects of the whole song: <kbd>Shift+E</kbd> in Song</li>
+<li>Automation of the whole song: <kbd>Shift+A</kbd> in Song</li>
+<li>Record automation: <kbd>Control+Shift+A</kbd></li>
+<li>How recording writes</li>
+<li>New bus: <kbd>Shift+B</kbd> in Song</li>
+</ul>
+<h4 id="menu-tools">Tools (Alt+O)</h4>
+<ul>
+<li>Play notes: <kbd>N</kbd> in Song</li>
+<li>Notes list: <kbd>F2</kbd> in Song</li>
+<li>Say each note as it is played: <kbd>F4</kbd></li>
+<li>MIDI keyboards: <kbd>Control+M</kbd></li>
+<li>MIDI controls: <kbd>Control+Shift+M</kbd></li>
+<li>Check the microphone: <kbd>Control+Shift+R</kbd></li>
+<li>Get the loop library</li>
+<li>Get sampled instruments</li>
+<li>Get more effects</li>
+<li>Windows plugins</li>
+<li>Look for new plugins</li>
+</ul>
+<h4 id="menu-view">View (Alt+V)</h4>
+<ul>
+<li>Show Library</li>
+<li>Show Search and filters</li>
+<li>Show The list of loops</li>
+<li>Show Tempo, key and time signature</li>
+<li>Show Messages</li>
+<li>Show The status line</li>
+<li>Go to Library: <kbd>Alt+B</kbd> or <kbd>Alt+K</kbd></li>
+<li>Go to Search: <kbd>Alt+R</kbd></li>
+<li>Go to the list of loops: <kbd>Alt+L</kbd> or <kbd>Alt+I</kbd> or <kbd>Alt+G</kbd></li>
+<li>Go to Song: <kbd>Alt+S</kbd></li>
+<li>Go to Tempo: <kbd>Alt+P</kbd></li>
+<li>Go to Key: <kbd>Alt+Y</kbd></li>
+<li>Go to Time signature: <kbd>Alt+M</kbd></li>
+<li>Go to Messages: <kbd>Alt+A</kbd></li>
+<li>Positions as bars, beats and ticks: <kbd>Alt+Slash</kbd></li>
+<li>Words</li>
+<li>Preview loops with the song: <kbd>P</kbd> in Loops</li>
+<li>Previews follow the song's key</li>
+<li>Previews louder: <kbd>Control+Up</kbd> in Loops</li>
+<li>Previews quieter: <kbd>Control+Down</kbd> in Loops</li>
+</ul>
+<h4 id="menu-help">Help (Alt+H)</h4>
+<ul>
+<li>Guide: <kbd>F1</kbd></li>
+<li>Keys: <kbd>Shift+F1</kbd></li>
+<li>Find a command: <kbd>F3</kbd></li>
+<li>What's new in Sona Studio</li>
+<li>About Sona Studio</li>
+</ul>
+<!-- commands: end -->
 
 <p><a href="#contents">Back to the contents</a></p>
 
@@ -2366,8 +2650,8 @@ field such as Search.</p>
 <!-- ================================================================ -->
 <h2 id="musicians-words">19. Words: automatic, producer, classical, jazz or band</h2>
 <p>Sona Studio can speak four ways, and by itself it chooses the one
-that fits your song. Press F10 for the Song menu, choose
-<strong>Words</strong>, its last line, and then one of:</p>
+that fits your song. In the View menu (<kbd>Alt+V</kbd>), choose
+<strong>Words</strong>, and then one of:</p>
 <ul>
   <li><strong>Automatic, from the song</strong>: each song speaks the
   words of its own style (see below). This is how Sona Studio speaks
@@ -2423,8 +2707,8 @@ have classical words.</p>
   waltz, bluegrass, folk, salsa, bossa nova, cumbia, reggaeton, reggae;
   the loop styles Live sounds and World.</li>
 </ul>
-<p>To change a song's words, press F10, Words, and the line
-<strong>This song's words</strong>, which says what the song has and where
+<p>To change a song's words, open the Song menu (<kbd>Alt+N</kbd>) and
+choose <strong>This song's words</strong>, which says what the song has and where
 it came from, for example "This song's words: Jazz, from its genre". Its
 lines are Producer words, Classical words, Jazz words, Band words, and
 <strong>Decide again, from its loops</strong>. What you choose there is
@@ -2583,9 +2867,8 @@ same choice always writes the same notes.</p>
 
 <h3 id="genre-new-song">A new song from a genre</h3>
 <ol>
-  <li>Press <kbd>Control+Shift+N</kbd> (or <kbd>F10</kbd>, then
-  <strong>New song from a genre</strong>; <kbd>G</kbd> is its access
-  key).</li>
+  <li>Press <kbd>Control+Shift+N</kbd> (or File, <strong>New song from a
+  genre</strong>).</li>
   <li><strong>Genre</strong>: Up and Down choose one, and Sona Studio
   says what it is, its usual tempo and its time. The answers below
   change to the genre's own.</li>
@@ -2620,7 +2903,7 @@ time, Sona Studio says so.</p>
 
 <h3 id="grooves">Grooves: one pattern at a time</h3>
 <ol>
-  <li>In <strong>Loop kinds</strong>, choose <strong>Grooves</strong>,
+  <li>In <strong>Library</strong>, choose <strong>Grooves</strong>,
   then <kbd>Tab</kbd> to Loops: the genres.</li>
   <li><kbd>Enter</kbd> on a genre shows its players (drums, bass, chords,
   held chords, melody, picking) and a line <strong>New song from this
