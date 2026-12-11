@@ -1460,6 +1460,50 @@ the real ones (the tests).
   file's "Comp" and "Cont" chunks (`applyVstPreset`). LV2 presets need
   nothing: JUCE gives them as the plugin's programs.
 
+## Played grooves
+
+`sonastudio/playedgrooves.py` (no window): Magenta's Groove MIDI Dataset
+(GMD), CC BY 4.0, https://magenta.tensorflow.org/datasets/groove (licence
+read December 11, 2026): 1,150 MIDI files of ten drummers on a Roland
+TD-11, with style, tempo, beat or fill and time signature in info.csv. It
+is `samples.GROOVE_COLLECTIONS` ("kind": "grooves"), got by
+`samples.Job` like the sampled instruments (the MIDI-only zip,
+groove-v1.0.0-midionly.zip, 3,260,318 bytes, SHA-256 651cbc52...dcc1e as
+Magenta gives it), but not offered in the Sounds window or Get everything
+(`samples.instrument_collections`). After unpacking, `find_instruments`
+calls `playedgrooves.build`, which writes
+`samples_dir()/played-grooves/grooves.json`: each performance's file,
+style, drummer, tempo, kind, time signature, bars and phrases (1 second
+for the whole dataset). The real dataset gives 7,990 phrases (7,343 beats and 647 fills): beats cut
+at bar lines into 1, 2, 4 and 8 bars (at most 4, 4, 8 and 4 of them from
+one performance; those with fewer than two hits a bar are left out), and
+647 fills whole.
+
+The notes are read from the MIDI file when a phrase is heard or copied:
+beats are ticks over 480, to a millionth of a beat (not `parts.clean`,
+which rounds), velocities as played. A hit less than `EARLY` (an eighth
+of a beat) before a bar line is the next bar's; the phrase's own early
+first hit goes to its end, where it leads into the next time round.
+`TD11` names the drum of each TD-11 key (the hi-hat's edges 22 and 26,
+the snare rim 40, the toms' rims 50, 47, 58, the cymbals' edges), and
+`grooves.drum_key` puts it on the kit's key; the part keeps the TD-11's
+notes in `_td11` so `ui_grooves.paste` maps them to the kit of the track
+it lands on. The part keeps `"credit": "gmd"`; `Song.credits` then adds
+`playedgrooves.credits_text()` (dataset, makers, licence, what was
+changed).
+
+The Expanded Groove MIDI Dataset is not offered: its 45,537 MIDI files
+are 1,060 of these performances, one identical copy for each of 43 drum
+kits (its new part is their audio, 90 GB). Checked by md5 of the copies.
+
+`ui_grooves.py` shows them as the last line of the genres: styles (two
+lines at the top filter beats or fills, and one length), tempo ranges,
+then phrases. Tests: `checks/studio-played-grooves-test.py` (a made-up
+dataset in the dataset's form; with `--engine`, hits rendered on Sona
+Studio's own kit and an AVL kit at 96 and 133 beats a minute within a
+millisecond; the AVL kits start notes on their own 64-sample steps,
+which the test allows for).
+
 ## Demos and Instruments
 
 `sonastudio/demos.py` (no window): a two-bar demo for each kind of
@@ -2149,5 +2193,7 @@ with it. DrumGizmo is LGPL 3 or later; its kits are not part of the
 package: each person downloads them, and each is CC BY 4.0 (credited in
 the credits file on export). The sampled instruments are
 not part of the package: each person downloads them, and each keeps its
-own licence (CC0, CC BY 3.0 or CC BY 4.0; see Sampled instruments). The recorded loops are not part of the package: each
+own licence (CC0, CC BY 3.0 or CC BY 4.0; see Sampled instruments). The
+played grooves (the Groove MIDI Dataset, CC BY 4.0) are not part of the
+package either: each person downloads them. The recorded loops are not part of the package: each
 person downloads them, and each keeps its own licence (CC0 or CC BY 3.0).

@@ -457,6 +457,31 @@ def actions(win, menus):
         win.say("Looking for new plugins.")
         win.engine.send("scan", background=True, fresh=False)
 
+    def get_played():
+        from . import playedgrooves
+        if playedgrooves.load() is not None:
+            win.say("The played grooves are here already: View, Go to Played grooves, or Grooves in the Library.")
+            return
+        ui_samples.get_or_stop(win, playedgrooves.CID)
+        ui_samples.changed(win)
+
+    def go_played():
+        """The played grooves, in Grooves in the Library (got first, if they
+        are not here yet: asked)."""
+        from . import ui_grooves
+        rows = win.kind_list.get_children()
+        row = next((r for r in rows if getattr(r, "item", None) == ui_grooves.KIND), None)
+        if row is None:
+            win.say("Grooves is not in the Library.")
+            return
+        if "library" in menus.hidden or "loops" in menus.hidden:
+            win.say("The Library or the list of loops is hidden. View shows them.")
+            return
+        win.kind_list.select_row(row)
+        win.grooves.played_activated("played", None)
+        first = win.loop_list.get_selected_row() or win.loop_list.get_row_at_index(0)
+        (first or win.loop_list).grab_focus()
+
     def install_all_instruments():
         """Get more instruments, with Install all packs asked at once (Alt+A
         there)."""
@@ -545,6 +570,7 @@ def actions(win, menus):
         "mic-check": win.mic.open_check, "get-library": win.get_library,
         "get-everything": lambda: ui_samples.get_everything(win),
         "get-instruments": lambda: ui_instrumentpacks.open_packs(win),
+        "get-played-grooves": get_played, "played-grooves": go_played,
         "install-all-instruments": install_all_instruments,
         "get-effects": lambda: ui_effectpacks.open_packs(win), "windows-plugins": lambda: ui_windows.open_windows(win),
         "look-plugins": look_for_plugins,
@@ -665,6 +691,25 @@ def choices(win, menus, cid):
             out.append((f"{coll['name']}, {state}", False, lambda cid=coll["id"]: ui_samples.get_or_stop(win, cid)))
         out.append(("Get everything", False, lambda: ui_samples.get_everything(win)))
         return out
+    if cid in ("played-kind", "played-length"):
+        from . import playedgrooves
+        g = win.grooves
+
+        def put(kind=None, length=0):
+            if kind is not None:
+                g.p_kind = kind
+            if length != 0:
+                g.p_length = length
+            if g.played is not None:
+                g.show_played()
+            words = g.kind_words() if cid == "played-kind" else g.length_words()
+            win.say(f"Played grooves: {words}." + ("" if g.played is not None else
+                                                   " View, Go to Played grooves, shows them."))
+        if cid == "played-kind":
+            names = {"all": "Beats and fills", "beat": "Beats only", "fill": "Fills only"}
+            return [(names[k], g.p_kind == k, lambda k=k: put(kind=k)) for k in playedgrooves.KINDS]
+        return [("Every length" if n is None else f"{n} bar{'s' if n != 1 else ''} only", g.p_length == n,
+                 lambda n=n: put(length=n)) for n in (None,) + playedgrooves.LENGTHS]
     if cid == "gm-set":
         from . import instrumentpacks, ui_instrumentpacks
         now = instrumentpacks.chosen_set()
