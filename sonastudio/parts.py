@@ -210,14 +210,14 @@ class Notes:
 
     def line(self, note):
         said = words.describe(self.sounding(note), self.start, self.flats, self.drums)
-        chord = self.chord_with(note) if musical.jazz() and not self.drums else None
+        chord = self.chord_with(note) if musical.symbols() and not self.drums else None
         return f"{said}, chord: {chord}" if chord else said
 
     def chord_with(self, note):
-        """Jazz words: the chord symbol of the notes that start together
-        with this one ('D minor 7'), or None."""
+        """Jazz and band words: the chord of the notes that start together
+        with this one ('D minor 7'; band words 'D minor'), or None."""
         together = [self.sounding(n)["pitch"] for n in self.notes if abs(n["beat"] - note["beat"]) < 0.02]
-        return musical.jazz_chord(together, self.flats) if len(together) >= 3 else None
+        return musical.chord(together, self.flats) if len(together) >= 3 else None
 
     def lines(self):
         return [self.line(n) for n in self.notes]

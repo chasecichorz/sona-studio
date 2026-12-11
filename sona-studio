@@ -114,9 +114,13 @@ Keys:
     Control+Shift+H     the sections of the song, as a list
     F10                 the Song menu: bars and sections, how loud, export
                         the marked bars or each track, templates, and
-                        Words: producer words (bars, decibels), classical
-                        words (measure, forte, Allegro) or jazz words
-                        (bars, choruses, D minor 7)
+                        Words: automatic (each song in the words of its
+                        style, from its genre or its first loops; the
+                        default), or always producer words (bars,
+                        decibels), classical words (measure, forte,
+                        Allegro), jazz words (bars, choruses, D minor 7)
+                        or band words (bars, verse, chorus, E minor);
+                        and This song's words, to change the song's
     Space               play from the playhead, or stop
     Shift+Space         while the song plays: stop, and the playhead stays
                         where it stopped
@@ -356,7 +360,7 @@ def run_gui():
             super().__init__(title=NAME)
             self.set_default_size(820, 640)
             self.announce_ok = self.can_announce()
-            musical.load()               # producer, classical or jazz words, as the person chose (words.py)
+            musical.load()               # automatic, or the words the person chose (words.py)
             self.song = Song()
             self.playhead = 0.0
             self.track_index = 0
@@ -606,6 +610,7 @@ def run_gui():
             """Text as it is shown and said: in musicians' words when they
             are on ("measure" for "bar", "part" for "track"), the names in
             the song kept as they are."""
+            self.follow_song_words()
             if not musical.on() or not text:
                 return text
             song = self.song
@@ -632,14 +637,48 @@ def run_gui():
                     self.words_menu(sub)
 
         def set_words(self, mode):
-            """F10, Words: producer, classical or jazz words, kept for next
-            time, and everything shown is said anew in the words chosen."""
-            if mode == musical.mode():
+            """F10, Words: automatic, or producer, classical, jazz or band
+            words, kept for next time, and everything shown is said anew in
+            the words chosen."""
+            if mode == musical.choice():
                 return
-            musical.set_mode(mode)
+            musical.choose(mode)
+            musical.follow(self.song.words)
             musical.save()
             self.apply_words()
             self.say(musical.switched_words(), raw=True)
+
+        def follow_song_words(self):
+            """Automatic words (words.py): the words of the song now open.
+            When they change, everything shown is said anew in them."""
+            if musical.follow(getattr(getattr(self, "song", None), "words", None)) and not getattr(self, "_following", False):
+                self._following = True
+                try:
+                    self.apply_words()
+                finally:
+                    self._following = False
+
+        def set_song_words(self, family):
+            """F10, Words, This song's words: the song's own words, given
+            by hand (None: decide again from its loops)."""
+            song = self.song
+            if family is None:
+                song.set_words(song.guess_words(), "song")
+                if song.words:
+                    words = f"Decided again: {musical.decided_words(song.words, 'song')}"
+                else:
+                    words = ("This song will take its words from the next loops or grooves you add. "
+                             "Until then, producer words.")
+            else:
+                song.set_words(family, "chosen")
+                words = f"This song now uses {musical.FAMILY_NAMES[family].lower()} words."
+            song.changed = True
+            self.follow_song_words()
+            if not musical.automatic():
+                words += (f" You chose {musical.FAMILY_NAMES[musical.choice()].lower()} words for every song, "
+                          "and they are used; Automatic, in F10, Words, uses the song's.")
+            self.update_status()
+            self.say(words, raw=True)
 
         def name_tempo(self):
             self.tempo_label.set_text_with_mnemonic(self.words("T_empo, beats a minute:"))
@@ -1237,6 +1276,7 @@ def run_gui():
 
         def changed(self, words=None):
             """After the song changed: the list, the engine, and words."""
+            self.follow_song_words()
             self.refresh_tracks()
             self.refresh_controls()
             self.sync()
@@ -1753,11 +1793,15 @@ def run_gui():
             self.song = song
             self.playhead, self.track_index, self.loop_on, self.loop_range = 0.0, 0, False, None
             self.arrange.song_changed()
+            was = musical.mode()
+            self.follow_song_words()        # automatic: the song's own words, before it is said
             n = len(song.tracks)
             self.changed(f"Opened {song.name}: {n} track{'s' if n != 1 else ''}, "
                          f"{song.end() // BEATS_PER_BAR:.0f} bars, {musical.tempo(song.tempo)}, "
                          f"{musical.key(song.key_words())}"
-                         + (f", {musical.time_signature()}." if musical.classical() else "."))
+                         + (f", {musical.time_signature()}." if musical.classical() else ".")
+                         + (f" {musical.FAMILY_NAMES[musical.mode()]} words, for this song."
+                            if musical.mode() != was else ""))
             missing = song.missing(self.resolve)
             gone = recordings.missing_words(missing)    # recordings from the microphone
             if gone:

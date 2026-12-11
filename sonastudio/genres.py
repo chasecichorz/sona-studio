@@ -1535,8 +1535,14 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
     counted = f"{bars} bars"
     if bar_beats == 3:
         counted = f"{bars} bars of three ({bars * 3 // 4} of Sona Studio's bars of four)"
-    words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}, "
-             f"{musical.key(loops.key_name(song.root, song.mode))}, {counted}: {shape}. Space plays it.")
+    # The song's own words (words.py): its genre's. With automatic words
+    # it says itself in them, and says so once.
+    song.set_words(musical.family_of_genre(gid), "genre")
+    with musical.using(song.words):
+        words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}, "
+                 f"{musical.key(loops.key_name(song.root, song.mode))}, {counted}: {shape}. Space plays it.")
+    if musical.automatic():
+        words += " " + musical.decided_words(song.words, "genre")
     return song, words
 
 

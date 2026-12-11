@@ -366,21 +366,45 @@ class EditUI:
                 item(n, lambda n=n: self.new_from_template(n), inner)
             top.set_submenu(inner)
             menu.append(top)
-        # Words (words.py): producer, classical or jazz, a choice of the
-        # person's, not of the song. These lines keep their own words in
-        # every mode (keep_words: win.words_menu leaves them).
+        # Words (words.py): automatic (the song's own), or producer,
+        # classical, jazz or band, a choice of the person's; then the
+        # song's own words. These lines keep their own words in every mode
+        # (keep_words: win.words_menu leaves them).
         menu.append(Gtk.SeparatorMenuItem())
         top = Gtk.MenuItem(label="Words")
         top.keep_words = True
         inner = Gtk.Menu()
         group = None
-        for mode in musical.MODES:
+        for mode in musical.CHOICES:
             radio = Gtk.RadioMenuItem.new_with_label_from_widget(group, musical.MENU_LABELS[mode])
             group = radio
             radio.keep_words = True
-            radio.set_active(musical.mode() == mode)
+            radio.set_active(musical.choice() == mode)
             radio.connect("toggled", lambda m, mode=mode: m.get_active() and win.set_words(mode))
             inner.append(radio)
+        sep = Gtk.SeparatorMenuItem()
+        sep.keep_words = True
+        inner.append(sep)
+        song = win.song
+        now = musical.FAMILY_NAMES.get(song.words, "None yet")
+        whence = {"genre": ", from its genre", "loops": ", from its loops", "song": ", from its loops",
+                  "chosen": ", chosen by you"}.get(song.words_from, "") if song.words else ""
+        this = Gtk.MenuItem(label=f"This song's words: {now}{whence}")
+        this.keep_words = True
+        sub = Gtk.Menu()
+        for family in musical.MODES:
+            # Plain lines, not a radio group: a song may have none yet.
+            label = f"{musical.FAMILY_NAMES[family]} words" + (" (now)" if song.words == family else "")
+            mi = Gtk.MenuItem(label=label)
+            mi.keep_words = True
+            mi.connect("activate", lambda _m, f=family: win.set_song_words(f))
+            sub.append(mi)
+        again = Gtk.MenuItem(label="Decide again, from its loops")
+        again.keep_words = True
+        again.connect("activate", lambda _m: win.set_song_words(None))
+        sub.append(again)
+        this.set_submenu(sub)
+        inner.append(this)
         top.set_submenu(inner)
         menu.append(top)
 

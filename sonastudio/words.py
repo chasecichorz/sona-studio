@@ -1,5 +1,9 @@
 """Word modes: Sona Studio in the words of a studio, a school band or
-orchestra, or a jazz band. Three choices (F10, the Song menu, Words):
+orchestra, a jazz band, or a pop, rock or country band. The choices (F10,
+the Song menu, Words):
+
+    automatic    each song uses the words of its own style (see "Automatic"
+                 below). The choice of everyone who never chose.
 
     producer     bars, tracks, decibels: what Sona Studio always said.
                  The default; with it, everything here gives back exactly
@@ -8,10 +12,26 @@ orchestra, or a jazz band. Three choices (F10, the Song menu, Words):
                  "musicians' words" of December 10, 2026).
     jazz         bars and beats as counted, parts and takes, plain levels,
                  jazz tempo words, keys and chord symbols, choruses.
+    band         bars, parts and takes, verse and chorus, plain levels
+                 (quiet to very loud), slow to fast, keys and plain chord
+                 names ("G", "E minor", "D 7").
 
 The choice is kept in XDG_CONFIG_HOME/sona-studio/words.json as
-{"words": "jazz"}, not in the song. The first version kept
-{"musicians_words": true}; that is read as classical, false as producer.
+{"words": "jazz"} (or "automatic"). The first version kept
+{"musicians_words": true}; that is read as classical, false as producer:
+both were the person's choice, and stay fixed. Nothing kept, or a damaged
+file, is automatic.
+
+Automatic: a song has a word family of its own (Song.words, kept in the
+song file as {"words": {"family": "jazz", "from": "loops"}}). It comes
+from the genre of "New song from a genre" (GENRE_FAMILIES), else from the
+first loops and grooves added to the song (STYLE_FAMILIES for the
+library's styles, the genre for a groove; decide()): one loop of one
+style decides at once, two decide when most of them agree, the third
+always decides (the tempo breaks a tie). Then it stays, whatever comes
+later, until the person changes it (F10, Words, This song's words). A song
+with no family yet, and an old song whose loops tell nothing, uses
+producer words. A fixed choice always wins over the song's.
 
 Classical words:
 
@@ -54,6 +74,22 @@ Jazz words:
     the loop     going round the whole song is going round the form, and
                  each time round is a chorus: "Chorus 2"
 
+Band words:
+
+    bar          stays bar: "Bar 9, beat 3"
+    track        part; part (recorded or written) is take ("Take 2")
+    tidy         "tighten up the timing"
+    muted        sitting out; "plays again" is "comes back in"
+    tempo        "120 beats a minute, upbeat" (BAND_TEMPOS)
+    key          "in G", "in E minor"
+    volume       levels: "medium", "a little over loud" (BAND_LEVELS),
+                 "turned up", "turned down"
+    too loud     "the mix is too loud at bar 9 and will distort"
+    chords       plain names: "G", "E minor", "D 7", "C add 9", "G over B"
+                 (band_chord)
+    sections     the examples offered are a band's: intro, verse,
+                 pre-chorus, chorus, bridge, solo, breakdown, outro
+
 Loops keep their name (that is what the files are), and the windows of
 plugins (their settings, looking for plugins, Windows plugins) stay as
 they are in every mode: their words are the plugins' own.
@@ -62,32 +98,100 @@ Everything is a plain function, so the tests can try it without a window
 (checks/studio-words-test.py).
 """
 
+import contextlib
 import json
 import os
 import re
 
 BEATS_PER_BAR = 4
 
-PRODUCER, CLASSICAL, JAZZ = "producer", "classical", "jazz"
-MODES = (PRODUCER, CLASSICAL, JAZZ)
+PRODUCER, CLASSICAL, JAZZ, BAND = "producer", "classical", "jazz", "band"
+MODES = (PRODUCER, CLASSICAL, JAZZ, BAND)
+AUTOMATIC = "automatic"
+CHOICES = (AUTOMATIC,) + MODES
 
-_mode = PRODUCER
+_mode = PRODUCER        # the words used now
+_choice = PRODUCER      # the person's choice; load() makes it automatic when they never chose
+_song_family = None     # the song's own words (automatic), None when it has none yet
 
 
 # ----- the choice -----
 
 def mode():
-    """Which words are used: PRODUCER, CLASSICAL or JAZZ."""
+    """Which words are used now: PRODUCER, CLASSICAL, JAZZ or BAND (with
+    automatic, the song's)."""
     return _mode
 
 
+def choice():
+    """What the person chose: AUTOMATIC or one of MODES."""
+    return _choice
+
+
+def automatic():
+    return _choice == AUTOMATIC
+
+
 def set_mode(value):
-    global _mode
+    """A fixed choice: these words, whatever the song is."""
+    global _mode, _choice
     _mode = value if value in MODES else PRODUCER
+    _choice = _mode
+
+
+def choose(value):
+    """The person's choice, from F10, Words: AUTOMATIC or one of MODES."""
+    global _mode, _choice
+    if value == AUTOMATIC:
+        _choice = AUTOMATIC
+        _mode = _song_family or PRODUCER
+    else:
+        set_mode(value)
+
+
+def follow(family):
+    """The song now open has these words of its own (None: none yet).
+    With automatic they are used; returns whether the words used changed."""
+    global _mode, _song_family
+    _song_family = family if family in MODES else None
+    if _choice != AUTOMATIC:
+        return False
+    new = _song_family or PRODUCER
+    changed = new != _mode
+    _mode = new
+    return changed
+
+
+@contextlib.contextmanager
+def using(family):
+    """With automatic: the words of a song that is not open yet (a new
+    song from a genre says itself in its own words). Nothing changes with
+    a fixed choice."""
+    global _mode
+    was = _mode
+    if _choice == AUTOMATIC and family in MODES:
+        _mode = family
+    try:
+        yield
+    finally:
+        _mode = was
+
+
+@contextlib.contextmanager
+def producer_for_now():
+    """Producer words for a moment (as Sona Studio always said it), the
+    choice left as it is."""
+    global _mode
+    was = _mode
+    _mode = PRODUCER
+    try:
+        yield
+    finally:
+        _mode = was
 
 
 def on():
-    """Whether the words differ from the producer's (classical or jazz)."""
+    """Whether the words differ from the producer's."""
     return _mode != PRODUCER
 
 
@@ -97,6 +201,16 @@ def classical():
 
 def jazz():
     return _mode == JAZZ
+
+
+def band():
+    return _mode == BAND
+
+
+def symbols():
+    """Whether keys are said 'in F' and chords as symbols ('D 7'): jazz
+    and band words."""
+    return _mode in (JAZZ, BAND)
 
 
 def set_on(value):
@@ -110,18 +224,20 @@ def choice_path():
 
 
 def load(path=None):
-    """Reads the kept choice (producer when there is none) and uses it.
-    Returns whether the words differ from the producer's. The first
-    version's {"musicians_words": true} is classical."""
+    """Reads the kept choice and uses it: automatic when there is none (or
+    the file is damaged). Returns whether the words used now differ from
+    the producer's. The first version's {"musicians_words": true} is
+    classical, false producer: a choice the person made, kept fixed."""
     try:
         with open(path or choice_path(), encoding="utf-8") as f:
             got = json.load(f)
         chosen = got.get("words")
-        if chosen not in MODES:
-            chosen = CLASSICAL if got.get("musicians_words") is True else PRODUCER
+        if chosen not in CHOICES:
+            old = got.get("musicians_words")
+            chosen = CLASSICAL if old is True else PRODUCER if old is False else AUTOMATIC
     except (OSError, ValueError, AttributeError):
-        chosen = PRODUCER
-    set_mode(chosen)
+        chosen = AUTOMATIC
+    choose(chosen)
     return on()
 
 
@@ -130,27 +246,147 @@ def save(path=None):
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"words": _mode}, f)
+            json.dump({"words": _choice}, f)
     except OSError:
         pass
 
 
 # The lines of F10, Words. Their words are never changed by a mode.
-MENU_LABELS = {PRODUCER: "Producer words (bars, decibels, tracks)",
+MENU_LABELS = {AUTOMATIC: "Automatic, from the song",
+               PRODUCER: "Producer words (bars, decibels, tracks)",
                CLASSICAL: "Classical words (measures, forte, Allegro)",
-               JAZZ: "Jazz words (bars, choruses, D minor 7)"}
+               JAZZ: "Jazz words (bars, choruses, D minor 7)",
+               BAND: "Band words (bars, verse, chorus)"}
+
+FAMILY_NAMES = {PRODUCER: "Producer", CLASSICAL: "Classical", JAZZ: "Jazz", BAND: "Band"}
+
+
+def _about(m):
+    if m == CLASSICAL:
+        return ("Classical words: measures instead of bars, parts instead of tracks, dynamics like mezzo "
+                "forte instead of decibels, and tempo markings like Allegro.")
+    if m == JAZZ:
+        return ("Jazz words: bars and beats as counted, like the and of three; parts and takes; levels like "
+                "medium loud instead of decibels; tempos like medium or up-tempo; keys like in F; chords "
+                "like D minor 7; and choruses when the loop goes round the whole song.")
+    if m == BAND:
+        return ("Band words: bars, parts and takes; verse, chorus and bridge; levels like medium or loud "
+                "instead of decibels; tempos like mid-tempo or upbeat; keys like in G; chords like E minor "
+                "or D 7.")
+    return "Producer words: bars, tracks and decibels."
 
 
 def switched_words():
     """What is said when the choice changes: which words are used now."""
-    if _mode == CLASSICAL:
-        return ("Classical words: measures instead of bars, parts instead of tracks, dynamics like mezzo "
-                "forte instead of decibels, and tempo markings like Allegro. F10, Words, changes it.")
-    if _mode == JAZZ:
-        return ("Jazz words: bars and beats as counted, like the and of three; parts and takes; levels like "
-                "medium loud instead of decibels; tempos like medium or up-tempo; keys like in F; chords "
-                "like D minor 7; and choruses when the loop goes round the whole song. F10, Words, changes it.")
-    return "Producer words: bars, tracks and decibels. F10, Words, changes it."
+    if _choice == AUTOMATIC:
+        now = (f"This song uses {FAMILY_NAMES[_song_family].lower()} words." if _song_family
+               else "This song has no style yet, so producer words until it has.")
+        return ("Automatic words: each song uses the words of its style, from the genre it was started "
+                f"from or the first loops you add. {now} F10, Words, changes it.")
+    return _about(_mode) + " F10, Words, changes it."
+
+
+def decided_words(family, source):
+    """Said once, when a song's words are decided: 'Jazz words, from your
+    loops.' source: "loops", "genre" or "song" (an old song's loops)."""
+    whence = {"genre": "from the genre", "song": "from the song's loops"}.get(source, "from your loops")
+    return f"{FAMILY_NAMES.get(family, 'Producer')} words, {whence}."
+
+
+# ----- automatic: which words a song's style speaks -----
+
+# The genres of "New song from a genre" (genres.py), by id.
+GENRE_FAMILIES = {
+    # electronic music and hip hop: the producer's words
+    "hip-hop": PRODUCER, "trap": PRODUCER, "house": PRODUCER, "techno": PRODUCER, "dnb": PRODUCER,
+    "ambient": PRODUCER,
+    # orchestra and classical
+    "orchestral": CLASSICAL, "chamber": CLASSICAL, "minuet": CLASSICAL,
+    # jazz, and the music jazz players also play
+    "jazz": JAZZ, "jazz-waltz": JAZZ, "big-band": JAZZ, "blues": JAZZ, "slow-blues": JAZZ, "funk": JAZZ,
+    "soul": JAZZ, "soul-68": JAZZ, "gospel": JAZZ, "gospel-128": JAZZ,
+    # bands: pop, rock, country, folk, Latin, reggae
+    "pop": BAND, "rock": BAND, "metal": BAND, "country": BAND, "country-waltz": BAND, "bluegrass": BAND,
+    "folk": BAND, "salsa": BAND, "bossa": BAND, "cumbia": BAND, "reggaeton": BAND, "reggae": BAND,
+}
+
+# The styles of the loop library (library.STYLES).
+STYLE_FAMILIES = {
+    "Electronic": PRODUCER, "House and techno": PRODUCER, "Bass music": PRODUCER, "Dance": PRODUCER,
+    "Hip hop": PRODUCER, "Cinematic": CLASSICAL, "Live sounds": BAND, "World": BAND,
+}
+
+
+def family_of_genre(gid):
+    """The words of a genre; producer for one it does not know."""
+    return GENRE_FAMILIES.get(gid, PRODUCER)
+
+
+def loop_vote(loop):
+    """What a loop or groove added to a song tells of its style:
+    {family: weight}, the weights adding up to 1; None when it tells
+    nothing (Sona Studio's own loops, recordings, notes played in). A
+    groove tells its genre; a library loop its styles, shared between
+    them."""
+    if not isinstance(loop, dict):
+        return None
+    gid = loop.get("_genre") or loop.get("genre")
+    if gid in GENRE_FAMILIES:
+        return {GENRE_FAMILIES[gid]: 1.0}
+    found = [STYLE_FAMILIES[st] for st in loop.get("styles") or () if st in STYLE_FAMILIES]
+    if not found:
+        return None
+    vote = {}
+    for fam in found:
+        vote[fam] = vote.get(fam, 0.0) + 1.0 / len(found)
+    return vote
+
+
+def tempo_hint(bpm, families):
+    """The tempo as a weak hint, only to break a tie: of the families
+    tied, the one whose genres' tempos hold this one, when only one does;
+    else None."""
+    if bpm is None:
+        return None
+    from . import genres          # here, as genres.py uses this module
+    holding = []
+    for fam in families:
+        if any(lo <= bpm <= hi for g in genres.GENRES if GENRE_FAMILIES.get(g["id"]) == fam
+               for lo, _usual, hi in [g["tempo"]]):
+            holding.append(fam)
+    return holding[0] if len(holding) == 1 else None
+
+
+def decide(votes, bpm=None):
+    """The words of a song from what its first additions told (votes, as
+    loop_vote gives them, those that told nothing left out), or None when
+    it is too early. One addition decides when it is one style; two when
+    one style has most of them (more than half); the third always: the
+    style with the most, a tie broken by the tempo, then by the first
+    addition."""
+    if not votes:
+        return None
+    total = {}
+    for v in votes:
+        for fam, w in v.items():
+            total[fam] = total.get(fam, 0.0) + w
+    best = max(total.values())
+    leaders = [f for f in MODES if f in total and abs(total[f] - best) < 1e-9]
+    n = len(votes)
+    if n == 1:
+        return leaders[0] if len(total) == 1 else None
+    if n == 2:
+        return leaders[0] if len(leaders) == 1 and best > 1.0 + 1e-9 else None
+    if len(leaders) == 1:
+        return leaders[0]
+    hint = tempo_hint(bpm, leaders)
+    if hint:
+        return hint
+    first = votes[0]
+    for fam in sorted(leaders, key=lambda f: -first.get(f, 0.0)):
+        if first.get(fam):
+            return fam
+    return leaders[0]
 
 
 # ----- words in any text -----
@@ -185,14 +421,25 @@ _JAZZ_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M lays
                  (" muted.", " is laying out.")]
 
 
+# Band words, in one pass too. "Tidy" is "tighten up" ("tighten up the
+# timing"); a muted part is sitting out.
+_BAND_WORDS = {"track": "part", "tracks": "parts", "part": "take", "parts": "takes",
+               "tidy": "tighten up", "tidied": "tightened up", "muted": "sitting out"}
+_BAND_RE = re.compile(r"\b(" + "|".join(sorted(_BAND_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+_BAND_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M sits it out"),
+                 ("plays again", "comes back in"), ("is muted", "is sitting out"), (", muted", ", sitting out"),
+                 (" muted.", " is sitting out.")]
+
+
 def text(words, names=()):
-    """Any text Sona Studio shows or says, in the words chosen (classical
-    or jazz; as it is with producer words). names: names of songs, tracks,
+    """Any text Sona Studio shows or says, in the words chosen (classical,
+    jazz or band; as it is with producer words). names: names of songs, tracks,
     loops and sections, which stay as they are ("Bar band" is not
     "Measure band")."""
     if _mode == PRODUCER or not words:
         return words
     table, regex, phrases = ((_JAZZ_WORDS, _JAZZ_RE, _JAZZ_PHRASES) if _mode == JAZZ
+                             else (_BAND_WORDS, _BAND_RE, _BAND_PHRASES) if _mode == BAND
                              else (_WORDS, _WORD_RE, _PHRASES))
     keep = sorted({n for n in names if n and regex.search(n) and not _MADE_NAME.match(n)},
                   key=len, reverse=True)
@@ -223,12 +470,12 @@ def bar_of(beat):
 
 
 def _bar_word():
-    return "bar" if _mode == JAZZ else "measure"
+    return "bar" if _mode in (JAZZ, BAND) else "measure"
 
 
 def place(beat, capital=True):
     """'Measure 9', or 'Measure 9, beat 3' when not on the first beat
-    (jazz: 'Bar 9, beat 3')."""
+    (jazz and band: 'Bar 9, beat 3')."""
     bar = bar_of(beat)
     within = beat - (bar - 1) * BEATS_PER_BAR
     words = f"{_bar_word()} {bar}" if within < 0.001 else f"{_bar_word()} {bar}, beat {int(within) + 1}"
@@ -255,7 +502,7 @@ def note_place(beat, capital=False):
     """A place to the nearest sixteenth note, as counted: 'measure 2,
     beat 3', 'measure 2, the and of beat 3', 'a little after measure 2,
     the e of beat 1'. Jazz: 'bar 2, on the one', 'bar 2, beat three',
-    'bar 2, the and of three'."""
+    'bar 2, the and of three'. Band: 'bar 2, the and of beat 3'."""
     sixteenth = 0.25
     nearest = round(beat / sixteenth)
     off = beat - nearest * sixteenth
@@ -266,7 +513,7 @@ def note_place(beat, capital=False):
         counted = "on the one" if within == 0 else _JAZZ_COUNTED[within % 4].format(b=beat_word)
         words = f"bar {bar + 1}, {counted}"
     else:
-        words = f"measure {bar + 1}, " + _COUNTED[within % 4].format(b=within // 4 + 1)
+        words = f"{_bar_word()} {bar + 1}, " + _COUNTED[within % 4].format(b=within // 4 + 1)
     if off > 0.04:
         words = "a little after " + words
     elif off < -0.04:
@@ -348,21 +595,40 @@ def jazz_tempo(bpm):
     return found
 
 
+# Band tempo words, by beats per minute (the lowest of each):
+#     slow        below 80
+#     mid-tempo   80 to 109
+#     upbeat      110 to 139
+#     fast        140 and faster
+BAND_TEMPOS = [(0, "slow"), (80, "mid-tempo"), (110, "upbeat"), (140, "fast")]
+
+
+def band_tempo(bpm):
+    found = BAND_TEMPOS[0][1]
+    for lowest, name in BAND_TEMPOS:
+        if bpm >= lowest:
+            found = name
+    return found
+
+
 def tempo(bpm):
     """'120 beats a minute'; with classical words '120 beats per minute,
-    Allegro'; with jazz words '120 beats a minute, medium tempo'."""
+    Allegro'; with jazz words '120 beats a minute, medium tempo'; with
+    band words '120 beats a minute, upbeat'."""
     if _mode == CLASSICAL:
         return f"{bpm} beats per minute, {tempo_marking(bpm)}"
     if _mode == JAZZ:
         return f"{bpm} beats a minute, {jazz_tempo(bpm)}"
+    if _mode == BAND:
+        return f"{bpm} beats a minute, {band_tempo(bpm)}"
     return f"{bpm} beats a minute"
 
 
 def key(name):
     """A key as it is said with the words chosen: 'F major' is 'in F' and
-    'B flat minor' is 'in B flat minor' with jazz words; as it is with
-    the others."""
-    if _mode != JAZZ:
+    'B flat minor' is 'in B flat minor' with jazz and band words; as it
+    is with the others."""
+    if _mode not in (JAZZ, BAND):
         return name
     if name.endswith(" major"):
         name = name[:-len(" major")]
@@ -404,12 +670,18 @@ JAZZ_LEVELS = [(-16, "a whisper"), (-12, "very soft"), (-8, "soft"), (-4, "mediu
                (4, "medium loud"), (8, "loud"), (12, "shouting")]
 
 
+# Band levels: plain words, at the same places, normal being medium.
+BAND_LEVELS = [(-16, "barely there"), (-12, "very quiet"), (-8, "quiet"), (-4, "soft"), (0, "medium"),
+               (4, "loud"), (8, "very loud"), (12, "full blast")]
+
+
 def dynamics(db):
     """A volume as dynamics: 'mezzo forte', 'a little over piano',
     'between piano and mezzo piano', 'a little under forte'. With jazz
     words as levels: 'medium', 'a little over soft', 'between medium and
-    medium loud'."""
-    table = [(d, "", n) for d, n in JAZZ_LEVELS] if _mode == JAZZ else DYNAMICS
+    medium loud'. With band words: 'medium', 'a little over loud'."""
+    table = ([(d, "", n) for d, n in JAZZ_LEVELS] if _mode == JAZZ
+             else [(d, "", n) for d, n in BAND_LEVELS] if _mode == BAND else DYNAMICS)
     db = int(db)
     if db > table[-1][0]:
         return f"louder than {table[-1][2]}"
@@ -440,6 +712,8 @@ def change(name, old, new):
         way = "up a step" if new > old else "down a step"
         if abs(new - old) != 1:
             way = "up" if new > old else "down"
+    elif _mode == BAND:
+        way = "turned up" if new > old else "turned down"     # 'Bass: turned up, now loud.'
     else:
         way = "louder" if new > old else "softer"
     level = dynamics(new)
@@ -470,6 +744,13 @@ def too_loud(bar, over, told, once):
             return f"The band is too loud at bar {bar} and will distort. Bring it down {steps}."
         return (f"The band is too loud at bar {bar} and will distort. Bring it down {steps}: "
                 f"Control+Shift+Down brings the whole song down; Control+Down in Song, one part.")
+    if _mode == BAND:
+        if told:
+            return f"Still too loud at bar {bar}: turn it down {steps} more."
+        if once:
+            return f"The mix is too loud at bar {bar} and will distort. Turn it down {steps}."
+        return (f"The mix is too loud at bar {bar} and will distort. Turn it down {steps}: "
+                f"Control+Shift+Down turns the whole song down; Control+Down in Song, one part.")
     if told:
         return f"Still too loud at measure {bar}: turn it down {steps} more."
     if once:
@@ -484,16 +765,21 @@ def export_too_loud():
     if _mode == JAZZ:
         return (" Careful: the band is too loud in places, and the sound file distorts there. "
                 "Bring the whole song down with Control+Shift+Down, then export it again.")
+    if _mode == BAND:
+        return (" Careful: the mix is too loud in places, and the sound file distorts there. "
+                "Turn the whole song down with Control+Shift+Down, then export it again.")
     return (" Careful: the music is too loud in places, and the sound file distorts there. "
             "Turn the whole song down with Control+Shift+Down, then export it again.")
 
 
-# ----- form (jazz) -----
+# ----- form (jazz and band) -----
 
 def section_examples():
     """The examples given when a section is named."""
     if _mode == JAZZ:
         return "Intro, Head, A section, Bridge, Solos, Out chorus or Tag"
+    if _mode == BAND:
+        return "Intro, Verse, Pre-chorus, Chorus, Bridge, Solo, Breakdown or Outro"
     return "Verse or Chorus"
 
 
@@ -610,4 +896,38 @@ def jazz_chord(pitches, flats=False):
                 if root != bass:
                     said += f" over {_pitch_class_name(bass, flats)}"
                 return said
+    return None
+
+
+# Band words: the same chords, named plainly as a band reads a chart: a
+# major triad is its letter ("G"), half-diminished is "minor 7 flat 5".
+_BAND_NAMES = {"major": "", "half-diminished": "minor 7 flat 5"}
+
+
+def band_chord(pitches, flats=False):
+    """The chord of three or more different notes, as a band says it: 'G',
+    'E minor', 'D 7', 'C add 9', 'G over B'. None when it is not sure."""
+    said = jazz_chord(pitches, flats)
+    if said is None:
+        return None
+    over = ""
+    if " over " in said:
+        said, over = said.split(" over ", 1)
+        over = " over " + over
+    root, _, name = said.partition(" ")
+    if name.startswith(("sharp ", "flat ")):        # 'F sharp minor': the root is two words
+        accidental, _, name = name.partition(" ")
+        root = f"{root} {accidental}"
+    name = _BAND_NAMES.get(name, name)
+    return (f"{root} {name}" if name else root) + over
+
+
+def chord(pitches, flats=False):
+    """The chord with the words chosen: a symbol with jazz words, a plain
+    name with band words; None with the others (they name it as Sona
+    Studio always did)."""
+    if _mode == JAZZ:
+        return jazz_chord(pitches, flats)
+    if _mode == BAND:
+        return band_chord(pitches, flats)
     return None

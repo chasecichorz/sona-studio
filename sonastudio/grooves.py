@@ -215,11 +215,17 @@ JAZZ_QUALITY_WORDS = dict(QUALITY_WORDS, **{
     "sus4": " sus 4", "sus2": " sus 2", "add9": " add 9"})
 
 
+# A chord as a band reads it (words.py, band words): 'G', 'D 7', 'E minor'.
+BAND_QUALITY_WORDS = dict(JAZZ_QUALITY_WORDS, **{"m7b5": " minor 7 flat 5"})
+
+
 def chord_words(chord, root, flats=False):
-    """'G seventh', 'A minor' for a chord in a key ('G 7' with jazz words)."""
+    """'G seventh', 'A minor' for a chord in a key ('G 7' with jazz and
+    band words)."""
     from . import notes as note_words, words as musical
     step, quality = chord
-    table = JAZZ_QUALITY_WORDS if musical.jazz() else QUALITY_WORDS
+    table = (JAZZ_QUALITY_WORDS if musical.jazz() else BAND_QUALITY_WORDS if musical.band()
+             else QUALITY_WORDS)
     return note_words.pitch_name((root + step) % 12, flats) + table[quality]
 
 
