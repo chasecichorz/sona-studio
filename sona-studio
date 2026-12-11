@@ -7,6 +7,12 @@ tempo and key by themselves.
 Keys:
     Tab, Shift+Tab      move between Loop kinds, the search and filters,
                         Loops, Song, Tempo, Key, Time signature, Messages
+    Alt+K, Alt+L, Alt+S go straight to Loop kinds, Loops, Song; Alt+R the
+                        search, Alt+E Tempo, Alt+Y Key; Alt+M Time
+                        signature and Messages (it is on both: press it
+                        again to reach the other). With
+                        Instruments or Grooves chosen, Loops is Alt+I or
+                        Alt+G
 
   In Loop kinds
     Up, Down            Sona Studio's own loops, then the loop library's
@@ -63,10 +69,11 @@ Keys:
     N                   play notes: the computer's keys become a piano for
                         this track (N or Escape leaves)
     R                   record what you play on this track, from the bar of
-                        the playhead, after a bar of clicks; Space or R stops
+                        the playhead, after a bar of clicks; Space, R or
+                        Escape stops
     Control+R           record from the microphone, from the bar of the
                         playhead, after a bar of clicks, while the song plays
-                        along; Space or Control+R stops
+                        along; Space, Control+R or Escape stops
     Q                   quantize the part at the playhead: at first to
                         sixteenth notes; Shift+Q chooses the grid
                         (quarters to thirty-seconds, triplets), the
@@ -88,7 +95,7 @@ Keys:
                         real instruments, Surge XT's library, other plugins
     P                   the settings of this track's sound, as a list
     E, Shift+E          effects of this track; of the whole song
-    Enter, Menu key     a menu of all that for this track
+    Enter, Menu key, Shift+F10  a menu of all that for this track
     [ and ]             the loop starts at this bar, the loop ends after this bar
     L                   loop on or off: the bars marked with [ and ], or
                         the whole song when none are marked
@@ -120,7 +127,8 @@ Keys:
     Control+Shift+B     paste the copied bars at the playhead, making room
     Control+H           name the section that starts at this bar: Verse,
                         Chorus. It is said when the playhead comes into it
-    Control+Shift+H     the sections of the song, as a list
+    Control+Shift+H     the sections of the song, as a list: Enter goes to
+                        one, F2 renames it, Delete takes its name away
     Shift+T             a tempo change at the playhead: the tempo (decimals
                         too, 20 to 400), at once or gradually over some
                         bars; on a change, change it or take it away
@@ -187,17 +195,21 @@ Exporting a song that uses recorded loops also writes NAME credits.txt:
 loops under CC BY must be credited when the song is shared.
 
 Sounds, settings and effects, each in a window of its own, opened from a
-track in Song. F1 in each of them says its keys.
+track in Song. F1 in each of them says its keys. (The Notes list and the
+microphone check have no F1: their keys are below.)
     O   Sounds. Tab moves between Kinds of sound, Search and Sounds. Up and
         Down hear each sound with the track's own notes, Enter takes it,
         Escape leaves the track as it was. F5 looks for new plugins.
     P   Settings of the track's sound, each as "Name: value". Left and
         Right change it, Page Down and Page Up more, Home and End go to the
         lowest and the highest, Enter types a value, Backspace puts it
-        back. L learns a knob or slider of a MIDI controller for the
-        setting: press L, then move the knob. Escape closes; the settings
+        back (Delete too). Control+Home and Control+End go to the first
+        and the last setting, Space plays the song or stops it, F5 reads
+        the settings again. L learns a knob or slider of a MIDI
+        controller for the setting: press L, then move the knob. Escape closes; the settings
         are kept with the song.
-    E   Effects (Shift+E: of the whole song). A adds one, Enter opens its
+    E   Effects (Shift+E: of the whole song). A or Insert adds one, Space
+        plays the song or stops it, Enter opens its
         settings, B switches it off or on, Alt+Up and Alt+Down move it
         earlier or later, Delete takes it away. Auto pan is one of them:
         it moves the sound left and right by itself, in time with the song.
@@ -211,20 +223,33 @@ Sona Manager; the window says how to get it.
 
 A MIDI keyboard plays the track you are on in Song as soon as it is
 plugged in. While Play notes is on, the middle row of letters (A to K) is
-the white keys from C and W, E, T, Y, U the black keys; Z and X move an
+the white keys from C and W, E, T, Y, U the black keys; L, semicolon and
+apostrophe go on up, with O and P as their black keys; Z and X move an
 octave down and up, comma and period play softer and louder. On the drum
 track the middle row hits the drums. What you record is a part: it sits
 on the track like a loop, and can be copied, pasted and deleted like one.
 A MIDI keyboard, the computer's keys and a recorded part all play the
 sound the track has, with its effects.
 
+The Notes list (F2 in Song): Up and Down go through the notes, each
+played as you come to it; Space or Enter plays it again. Left and Right
+move the note a sixteenth earlier or later; U and D a semitone up or down
+(with Shift an octave; on the drum track another drum); L and S longer
+and shorter; Plus and Minus louder and softer; A or Insert adds a note
+(or play one on a MIDI keyboard); Delete removes it; Escape closes, and
+one Control+Z then takes back everything changed there.
+
+New song from a genre (Control+Shift+N): Alt+G Genre, Alt+T Tempo, Alt+K
+Key, Alt+L Length, Alt+M makes the song, Escape makes nothing.
+
 Recording from a microphone, or from any sound input (a USB interface, a
 line in). Control+Shift+R first: it lists the sound inputs; Enter on one
 uses it and listens for three seconds while you speak or play, then says
 "Good level", "Too quiet" or "Too loud". H there turns "Hear yourself
 while recording" on or off (off at first: with speakers it howls).
-Control+R in Song then records from the bar of the playhead, after four
-clicks, while the song plays along, until Space. The recording goes on
+In the list of inputs, Enter or Space listens again. Control+R in Song
+then records from the bar of the playhead, after a bar of clicks, while
+the song plays along, until Space. The recording goes on
 the track you are on if it is a Microphone track with room there, or on a
 new track called Microphone, and can be copied, pasted, deleted and
 undone like a loop. It is a sound file in Music, Sona Studio, Recordings,
