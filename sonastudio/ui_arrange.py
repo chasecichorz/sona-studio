@@ -35,7 +35,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import bars, meter, pan, ui_plugins  # noqa: E402
+from . import bars, meter, pan, ui_plugins, ui_preview  # noqa: E402
 from . import words as musical  # noqa: E402
 
 SECTIONS_KEYS = """Sections: the named parts of the song, in order.
@@ -445,6 +445,7 @@ class ArrangeUI:
         win.nudge.fill_song_menu(menu)     # the nudge amount, positions in ticks (ui_nudge.py)
         win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
         win.mix.fill_song_menu(menu)       # automation, buses, export choices, autosave (ui_mix.py)
+        ui_preview.fill_song_menu(win, menu)   # previews with the song (ui_preview.py)
 
     # ----- time signatures -----
     def time_signature(self, bar=None):
