@@ -142,14 +142,16 @@ def no_password(environ=None):
         return False
 
 
-def install_command(pack, what="add", environ=None, sudo_ok=None):
+def install_command(pack, what="add", environ=None, sudo_ok=None, name=None):
     """The command that installs (or with what="remove", removes) a pack,
-    as Sona Manager runs it: [] when there is no sona command."""
+    as Sona Manager runs it: [] when there is no sona command. name: the
+    package, when it is not an effect pack's (instrumentpacks.py)."""
     environ = os.environ if environ is None else environ
     sona = sona_command(environ)
     if not sona:
         return []
-    args = ["--percent-lines", what, package(pack)]
+    names = name if isinstance(name, list) else [name or package(pack)]     # (several: Install all packs)
+    args = ["--percent-lines", what, *names]
     if environ.get("SONA_STUDIO_SONA"):
         return [sona, *args]
     if sudo_ok is None:
@@ -200,5 +202,5 @@ def found_words(pack, new):
                 "Sona Studio.")
     names = [(sounds.plain_effect(p) or (p["name"],))[0] for p in new]
     some = ", ".join(names[:6]) + (", and more" if len(names) > 6 else "")
-    return (f"{pack['title']} is installed. {len(new)} new effect{'s' if len(new) != 1 else ''} "
+    return (f"{pack['title']} {'are' if pack.get('many') else 'is'} installed. {len(new)} new effect{'s' if len(new) != 1 else ''} "
             f"in the list of effects to add: {some}.")

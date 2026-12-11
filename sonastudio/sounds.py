@@ -48,6 +48,8 @@ from . import drums, kits, library, loops, samples
 # The plugins Sona Studio knows by name.
 GM_SYNTH = "LV2:http://gareus.org/oss/lv2/gmsynth"
 AVL_KITS = "LV2:http://gareus.org/oss/lv2/avldrums#"
+# The General MIDI Synth playing another soundfont (instrumentpacks.py).
+GM_SETS_PREFIX = "LV2:urn:sona-studio:gmsynth:"
 SURGE = "Surge XT"
 
 GM_FAMILIES = ["Piano", "Chromatic percussion", "Organ", "Guitar", "Bass", "Strings", "Ensemble", "Brass",
@@ -291,6 +293,14 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
         if state is None:
             return loops.engine_sound(track_sound, drums_dir, surge_patches)
         return {"kind": "plugin", "plugin": kits.GEONKICK, "name": "Geonkick", "state": state}
+    elif kind == "plugin" and isinstance(instrument.get("helm"), str):
+        # One of Helm's own sounds (instrumentpacks.py): given as its state,
+        # made anew each time from its file.
+        from . import instrumentpacks
+        state = instrumentpacks.helm_state(instrument["helm"])
+        if state is None:
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
+        return {"kind": "plugin", "plugin": instrumentpacks.HELM, "name": "Helm", "state": state}
     elif kind == "plugin" and samples.is_sampled(instrument):
         path = samples.full_path(instrument["sfz"])
         if path is None:
@@ -298,7 +308,11 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
             return loops.engine_sound(track_sound, drums_dir, surge_patches)
         sound = {"kind": "plugin", "plugin": samples.SFIZZ, "name": samples.SFIZZ, "sfz": path}
     elif kind == "plugin":
-        sound = {"kind": "plugin", "plugin": instrument.get("plugin", ""),
+        # (A Real instruments' sound set that is not on this computer is
+        # played by the General MIDI Synth that comes with Sona Studio:
+        # instrumentpacks.py.)
+        from . import instrumentpacks
+        sound = {"kind": "plugin", "plugin": instrumentpacks.engine_plugin(instrument.get("plugin", "")),
                  "name": instrument.get("plugin_name") or instrument.get("name") or ""}
         for key in ("program", "midi_program", "midi_bank"):
             if isinstance(instrument.get(key), int):
@@ -488,6 +502,8 @@ def other_instruments(plugins, track_family):
         key = p.get("key", "")
         if (p["name"] == SURGE and not p.get("windows")) or key == GM_SYNTH:
             continue
+        if key.startswith(GM_SETS_PREFIX):
+            continue    # another sound set of Real instruments (instrumentpacks.py)
         if p["name"].lower() in (samples.SFIZZ, samples.SFIZZ + "-multi") and not p.get("windows"):
             continue    # under "Sampled instruments", each with its file
         if key.startswith(AVL_KITS):
@@ -602,11 +618,13 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
                         "instrument": inst})
         add("Sona Studio's own sounds", own)
         if has_plugin(plugins, GM_SYNTH):
+            # From the sound set chosen (instrumentpacks.py): GeneralUser GS,
+            # which comes with Sona Studio, unless another was chosen.
+            from . import instrumentpacks
+            gm_set = instrumentpacks.chosen_set(plugins)
             for i, fam_name in enumerate(GM_FAMILIES):
                 add(f"Real instruments: {fam_name}",
-                    [{"label": GM_NAMES[n],
-                      "instrument": {"kind": "plugin", "plugin": GM_SYNTH, "name": GM_NAMES[n],
-                                     "plugin_name": "General MIDI Synth", "midi_program": n}}
+                    [{"label": GM_NAMES[n], "instrument": instrumentpacks.gm_instrument(n, gm_set)}
                      for n in range(i * 8, i * 8 + 8)])
         for fam_name in samples.FAMILIES:
             here = [s for s in sampled if s["family"] == fam_name and not s.get("drums")]
@@ -620,11 +638,15 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
                     [{"label": p["name"] + (f", by {p['author']}" if p["author"] else ""),
                       "instrument": {"kind": "surge", "patch": p["patch"], "name": p["name"]}}
                      for p in patches if p["category"] == category])
+    from . import instrumentpacks
     for p in other_instruments(plugins, fam):
-        add(offered_name(p),
-            [{"label": f"{offered_name(p)}, as it comes",
-              "instrument": {"kind": "plugin", "plugin": p["key"], "name": p["name"], "plugin_name": p["name"]}}]
-            + preset_sounds(p, offered_name(p), preset_folders),
+        label = instrumentpacks.plain_name(p)       # "TAL-NoiseMaker" for "Noize Mak3r"
+        add(label,
+            [{"label": f"{label}, as it comes",
+              "instrument": {"kind": "plugin", "plugin": p["key"], "plugin_name": p["name"],
+                             "name": p["name"] if p.get("windows") else label}}]
+            + preset_sounds(p, label, preset_folders)
+            + instrumentpacks.helm_sounds(p, label),        # Helm's own sounds (instrumentpacks.py)
             plugin=p)
     if fam != "audio":
         add(GET_SAMPLES, get_lines(sampled, getting))
@@ -659,17 +681,25 @@ def with_programs(kind, programs):
     what they are)."""
     p = kind["plugin"]
     first = kind["sounds"][:1]
-    presets = [s for s in kind["sounds"] if s["instrument"] and s["instrument"].get("preset")]
+    presets = [s for s in kind["sounds"] if s["instrument"] and (s["instrument"].get("preset")
+                                                                 or s["instrument"].get("helm"))]
     # (Names end up in sentences: "Brassy is now Say Again.")
     more = []
+    from . import instrumentpacks
+    hidden = instrumentpacks.HIDDEN_PROGRAMS.get(p["name"], set())
     for pr in programs:
-        name, group = program_name(pr["name"])
+        if str(pr["name"]).strip() in hidden:
+            continue
+        plain = instrumentpacks.plain_program(p["name"], pr["name"])
+        name, group = plain or program_name(pr["name"])
         inst = {"kind": "plugin", "plugin": p["key"], "name": name.rstrip("."), "plugin_name": p["name"],
                 "program": int(pr["n"]), "program_name": str(pr["name"]).strip()}
         if group:
             inst["group"] = group
         more.append({"label": name + (f", {group}" if group else ""), "kind_label": kind["label"],
                      "instrument": inst})
+    if any(instrumentpacks.plain_program(p["name"], pr["name"]) for pr in programs[:1]):
+        more = instrumentpacks.order_by_kind(more)      # basses together, then leads, pads...
     kind["sounds"] = first + more + presets
     kind["loaded"] = True
     return kind
@@ -726,7 +756,7 @@ def same_instrument(a, b):
         if not i:
             return None
         return {k: i.get(k) for k in ("kind", "sound", "patch", "plugin", "program", "midi_program", "midi_bank",
-                                      "sfz", "preset", "drumgizmo", "geonkick")}
+                                      "sfz", "preset", "drumgizmo", "geonkick", "helm")}
     return core(a) == core(b)
 
 
@@ -761,7 +791,7 @@ def measure_key(sound, track_sound):
     """What a measurement is kept under: the sound, and the notes it was
     measured with."""
     core = {k: v for k, v in sound.items() if k != "state"}
-    if sound.get("plugin") in (kits.DRUMGIZMO, kits.GEONKICK) and sound.get("state"):
+    if sound.get("plugin") in (kits.DRUMGIZMO, kits.GEONKICK, "LV2:http://tytel.org/helm") and sound.get("state"):
         # Their kit is in their state, made anew from the kit (kits.py), so
         # one kit's state is always the same: without it every kit would
         # share one measurement.
@@ -978,7 +1008,7 @@ def read_instrument(data):
         # A sampled instrument (samples.py), a recorded or synthesized drum
         # kit (kits.py), a .vstpreset; the group a program is in (for its
         # demo, demos.py).
-        for key in ("sfz", "pack", "preset", "drumgizmo", "midimap", "geonkick", "group", "program_name"):
+        for key in ("sfz", "pack", "preset", "drumgizmo", "midimap", "geonkick", "helm", "group", "program_name"):
             if isinstance(data.get(key), str) and data[key]:
                 inst[key] = data[key]
     if isinstance(data.get("gain_db"), (int, float)) and not isinstance(data.get("gain_db"), bool):

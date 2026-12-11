@@ -282,6 +282,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         break
 
 from sonastudio import a11y, clips, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
+from sonastudio import instrumentpacks  # noqa: E402
 from sonastudio import tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
 from sonastudio.ui_midi import MidiUI  # noqa: E402
@@ -1902,6 +1903,9 @@ def run_gui():
                          + ("Get the loop library to hear them. " if from_library and not self.library else "")
                          + "The rest of the song plays, and nothing is lost when it is saved.")
             gone = samples.missing_words(song)          # sampled instruments (samples.py)
+            if gone:
+                self.say(gone)
+            gone = instrumentpacks.missing_sets_words(song)     # sound sets of Real instruments
             if gone:
                 self.say(gone)
 
