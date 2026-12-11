@@ -71,8 +71,18 @@ inline void gainsFor (float place, float& left, float& right) noexcept
 class TrackPan  : public te::Plugin
 {
 public:
-    TrackPan (te::PluginCreationInfo info) : te::Plugin (info) {}
+    TrackPan (te::PluginCreationInfo info) : te::Plugin (info)
+    {
+        // mix.h: the place can be automated. Its curve, when it has one,
+        // counts instead of the place set with set().
+        place = addParam ("place", "Pan", { -1.0f, 1.0f },
+                          [] (float v)               { return juce::String (juce::roundToInt (v * 100.0f)); },
+                          [] (const juce::String& s) { return s.getFloatValue() / 100.0f; });
+    }
+
     ~TrackPan() override   { notifyListenersOfDeletion(); }
+
+    te::AutomatableParameter::Ptr place;
 
     static const char* getPluginName()      { return "Track pan"; }
     static inline const char* xmlTypeName = "sonaTrackPan";
@@ -95,7 +105,7 @@ public:
         // to its place, once. Every other time (a song that is opened,
         // a sound file being made) it is at its place from the start.
         if (! glideIn.exchange (false))
-            gainsFor (target.load(), l, r);
+            gainsFor (where(), l, r);
 
         left.reset (sampleRate, 0.02);
         right.reset (sampleRate, 0.02);
@@ -109,7 +119,7 @@ public:
             return;
 
         float l = 1.0f, r = 1.0f;
-        gainsFor (target.load(), l, r);
+        gainsFor (where(), l, r);
         left.setTargetValue (l);
         right.setTargetValue (r);
 
@@ -126,6 +136,12 @@ public:
     float get() const               { return target.load(); }
     void glideFromCentre()          { glideIn = true; }
 
+    /* Where it is now: by its automation while it has some (mix.h). */
+    float where() const
+    {
+        return place != nullptr && place->getCurve().getNumPoints() > 0 ? place->getCurrentValue() : target.load();
+    }
+
 private:
     std::atomic<float> target { 0.0f };
     std::atomic<bool> glideIn { false };
@@ -138,13 +154,15 @@ private:
    track's TrackPan, made here the first time the track leaves the centre
    and kept from then on: after that only a number changes, so a song goes
    on playing while someone moves a track about. */
-inline void setTrackPan (te::Edit& edit, te::AudioTrack& track, te::Plugin::Ptr& panner, double place)
+inline void setTrackPan (te::Edit& edit, te::AudioTrack& track, te::Plugin::Ptr& panner, double place,
+                         bool needed = false)
 {
     const float wanted = (float) juce::jlimit (-1.0, 1.0, place);
 
     if (panner == nullptr)
     {
-        if (std::abs (wanted) < 0.0005f)
+        // (needed: its place is automated, mix.h)
+        if (std::abs (wanted) < 0.0005f && ! needed)
             return;
 
         panner = edit.getPluginCache().createNewPlugin (TrackPan::xmlTypeName, {});

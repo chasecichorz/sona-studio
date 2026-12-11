@@ -51,7 +51,7 @@ value.
 import copy
 import math
 
-from . import markers as marks, meter as meters
+from . import automation, markers as marks, meter as meters
 from . import tempo as tempos
 
 BEATS_PER_BAR = 4       # a loop's own bars (four-four); the song's follow its time signatures
@@ -270,6 +270,7 @@ def _make_room(song, at, beats):
     # Tempo changes and markers move with what they are at.
     song.tempos.insert(at, beats)
     marks.insert(song, at, beats)
+    automation.shift(song, at, beats)       # automation's points move with the song (automation.py)
     return split, moved
 
 
@@ -427,6 +428,7 @@ def delete(song, beat, bars):
     names = _delete_sections(song, a, b, end)
     song.tempos.delete(a, b)        # the tempo after the gap stays as it was (tempo.py)
     marks.delete(song, a, b)
+    automation.shift(song, a, -shift)       # and automation's points (automation.py)
     m.delete(bar, count)            # the bars after keep their own time signatures
     _note_moved(song, "delete", a, shift)
     them = "them" if count != 1 else "it"
