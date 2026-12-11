@@ -1639,6 +1639,23 @@ Places are beats from the start (beat 0 is bar 1; four beats a bar).
   "kind": "plugin", "plugin"}`, with `"on"` and `"state"`.
 - `audition_stop` with `forget`: true also lets go of the instruments that
   were only loaded to be heard (not Surge XT and the drum kit).
+- `preview` (as `audition`, with `step` "bar" or "beat", `until` a beat,
+  and for a recorded loop `audio` as it is pasted): while the song plays,
+  the loop WITH the song, in time (sonastudio/preview.py, ui_preview.py).
+  It is placed on the song's timeline as clips on a track of its own, from
+  the next bar line (or counted beat) at least 0.25 s ahead, round and
+  round from there, cut where the tempo changes and stretched to each
+  tempo as pasted loops are, to `until` or, while the song goes round
+  marked bars, all round them (the bars before where it began are filled
+  once it has begun, `tickPreview`). A preview asked for while one plays
+  takes over on its own next bar line; the one before is cut there, a
+  recorded loop fading out over the last 8 ms, so the two never sound
+  together. Answers the state with `at`, the beat it begins on; fails with
+  `not_playing` when the song is not playing (the window then uses
+  `audition`) and `too_late` at the very end of the song. `preview_stop`
+  ends it (fading out within 30 ms); the song plays on. `play`, `stop`,
+  recording, `audition`, `render` and a tempo change end it at once.
+  `state` has `previewing`.
 - `measure` `sound` `notes` `length`: the sound alone, rendered with no
   effects and before the song's volume; answers `rms_db` (while the notes
   last) and `peak_db`. Stops what is playing.

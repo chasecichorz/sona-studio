@@ -32,8 +32,14 @@ Keys:
   In Loops
     Up, Down            hear each loop: a recorded loop as it was recorded,
                         at its own speed and key; it follows the song's
-                        tempo and key once it is pasted
-    Enter, Space        hear it again; Space or Escape stops it
+                        tempo and key once it is pasted. While the song
+                        plays, each loop plays along with it, in time, from
+                        its next bar line (or beat), as it would pasted
+    Enter, Space        hear it again; Space or Escape stops it (while the
+                        song plays, Space stops the song too, Escape only
+                        the loop)
+    P                   preview with the song, on or off (on at first)
+    Control+Up, Control+Down  previews with the song louder, quieter
     Control+C           copy the loop
     I                   about this loop: who made it, its licence, its style
     More loops          the last line of a long list: Enter shows the next ones

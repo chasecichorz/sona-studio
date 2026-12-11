@@ -47,6 +47,9 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#preview-with-song">loops previewed with
+  the song</a>: while the song plays, each loop you come to in Loops plays
+  along with it, in time (<kbd>P</kbd> switches it off).</li>
   <li>December 11, 2026: <a href="#timing-check">the loop library's timing
   checked</a>: loops that came in late, early or at the wrong tempo now land
   on the click; and <a href="#micro-edits">micro edits</a>, moving a clip,
@@ -305,6 +308,47 @@ and key exactly.</p>
   style.</li>
   <li>A long list shows 200 loops at a time. Its last line, "More loops",
   shows the next ones when you press <kbd>Enter</kbd>.</li>
+</ul>
+<p>That is with the song stopped. While the song plays, loops are heard
+with it: see the next part.</p>
+
+<h3 id="preview-with-song">Hearing loops with the song, in time</h3>
+
+<p>Start the song (<kbd>Space</kbd> in Song), then go to Loops
+(<kbd>Shift+Tab</kbd> or <kbd>Alt+L</kbd>) and move through the loops with
+<kbd>Up</kbd> and <kbd>Down</kbd>. Each loop you come to plays along with
+the song, in time, the way it would sound pasted in: so you can hear at
+once whether a bass line fits your drums. This is how Logic's loop browser
+works. It is on at first.</p>
+<ul>
+  <li>Where it begins: a loop of a bar or more begins on the next bar line
+  of the song; a shorter one on the next beat. It then goes round and
+  round with the song, at the song's tempo at each place, through tempo
+  changes too, and all round the bars you marked when the song loops
+  them.</li>
+  <li>A recorded loop is heard as it will be once pasted: at the song's
+  tempo, with the timing check's corrections, and in the song's key when
+  <kbd>K</kbd> is on. (With the song stopped it is still heard as it was
+  recorded.)</li>
+  <li>Moving to another loop changes over on its next bar line (or beat):
+  the one before stops right there, so the two are never heard
+  together.</li>
+  <li>How loud: a little under the song. Sona Studio looks at how many
+  tracks play there and how loud each is set, and puts the loop about 4
+  decibels under them. <kbd>Control+Up</kbd> and <kbd>Control+Down</kbd>
+  in Loops make previews 3 decibels louder or quieter; Sona Studio keeps
+  that for next time.</li>
+  <li><kbd>Escape</kbd>, or leaving Loops, stops the loop; the song plays
+  on. <kbd>Space</kbd> in Loops stops the song and the loop.</li>
+  <li>Grooves (in Loop kinds) are heard with the song the same way, on the
+  groove's own instrument.</li>
+  <li><kbd>P</kbd> in Loops switches this off (and on again): then a loop
+  you come to stops the song and plays on its own, as before. The Song
+  menu (<kbd>F10</kbd>) has the same switch, the level, and "Previews
+  follow the song's key", which you can switch off to hear recorded loops
+  in their own key while the song plays.</li>
+  <li>Nothing more is said as you move through the loops; only a switch
+  or the level says what it became.</li>
 </ul>
 
 <h3 id="library">The loop library: about 8,000 recorded loops</h3>
@@ -1846,7 +1890,7 @@ field such as Search.</p>
   <li><kbd>Tab</kbd>, <kbd>Shift+Tab</kbd>: the next or the previous part
   of the window</li>
   <li><kbd>Space</kbd>: play from the playhead, or stop (in Loops: hear
-  the loop, or stop it)</li>
+  the loop, or stop it; while the song plays, stop both)</li>
   <li><kbd>Shift+Space</kbd>: while playing, stop and leave the playhead
   there</li>
   <li><kbd>Escape</kbd>: stop the loop you hear, or the song</li>
@@ -1915,9 +1959,16 @@ field such as Search.</p>
 <h3 id="keys-loops">In Loop kinds and Loops</h3>
 <ul>
   <li><kbd>Up</kbd>, <kbd>Down</kbd>: in Loop kinds, the next or previous
-  kind; in Loops, hear each loop</li>
+  kind; in Loops, hear each loop (while the song plays: with the song, in
+  time, from its next bar line)</li>
   <li><kbd>Enter</kbd>, <kbd>Space</kbd>: hear the loop again</li>
-  <li><kbd>Space</kbd>, <kbd>Escape</kbd>: stop it</li>
+  <li><kbd>Space</kbd>, <kbd>Escape</kbd>: stop it (while the song plays,
+  <kbd>Space</kbd> stops the song too; <kbd>Escape</kbd> only the
+  loop)</li>
+  <li><kbd>P</kbd>: <a href="#preview-with-song">preview with the song</a>,
+  on or off</li>
+  <li><kbd>Control+Up</kbd>, <kbd>Control+Down</kbd>: previews with the
+  song louder, quieter</li>
   <li><kbd>Control+C</kbd>: copy the loop</li>
   <li><kbd>I</kbd>: about this loop</li>
   <li><kbd>Enter</kbd> on "Get the loop library": start or stop the
