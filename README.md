@@ -127,6 +127,22 @@ Build and try it with:
     its shortcut, which screen readers read), what each command does
     (the same as its key), View, the access keys, Alt pressed alone, and
     Find a command (F3).
+  - `keys.py`: the person's own keys over the commands' own
+    (`XDG_CONFIG_HOME/sona-studio/keys.json`), keys as pressed and as
+    written, which command a key is where, clashes, and the keys no
+    command may have (the screen reader's, the Sona desktop's from
+    `/etc/sona/keys`, the window's). `macros.py`: macros
+    (`macros.json`), recording them, their steps, one undo for a macro.
+    `scripts.py`: the scripts folder (`XDG_DATA_HOME/sona-studio/scripts`
+    and `example-scripts/`), running one in a Python of its own on a
+    pickled copy of the song, checking and applying what it gave back;
+    `scriptapi.py`: what a script sees (`studio`). `verbosity.py`: how
+    much is said. `surface.py`: Mackie Control read and answered, with a
+    host the window gives it. No window in any of them.
+  - `ui_power.py`: the window's side of those: the person's keys first
+    for every key, the Keys, Macros and Undo history windows, running
+    macros and scripts, a control surface (the engine's "surface" news and
+    "surface_send"), MPE on a track.
   - `ui_edit.py`: the window's side of those three: Page Down and Up,
     Shift and the arrows, Control+K, Shift+Enter (the clip's menu),
     Shift+Space, Control+L, and the whole song's lines in the track's menu for how loud,
@@ -142,7 +158,13 @@ Build and try it with:
   `midi.h` (which it includes too) is MIDI keyboards, playing a track
   live and recording; `pan.h` is a track's place between left and right
   and the Auto pan effect; `controls.h` is the knobs and buttons of a
-  MIDI controller that were given a job; `audioin.h` is recording from a
+  MIDI controller that were given a job (an endless knob's "mode": its
+  clicks, counted from where the setting is); "surface" makes a MIDI
+  device a control surface whose messages go to the window as they
+  come, and "surface_send" answers it; a track's "mpe" keeps each note's
+  channel (`midi.h`) and tells its instrument with the MPE Configuration
+  Message, one controller a block apart (Vitalium: its own MPE Enabled
+  and Pitch Bend Range); `audioin.h` is recording from a
   microphone; `guard.h` is what makes a plugin that crashes say its
   name; `levels.h` measures a sound file: its loudest sample and where it
   is, and its loudness in LUFS (ITU-R BS.1770), for "render" with

@@ -252,6 +252,11 @@ public:
             releaseAll();
             target = id;
             toldNoInstrument = false;
+
+            // MPE: the instrument is told again that it plays MPE (it may
+            // not have been ready to hear it when the song was sent).
+            if (target.isNotEmpty() && mpeFor != nullptr && mpeFor (target) && onMpeTarget != nullptr)
+                onMpeTarget (target);
         }
 
         // Armed tracks of notes (other than this one) play along.
@@ -502,6 +507,12 @@ public:
        played, and the window moves it again when it plays the part. */
     std::function<bool (const juce::MidiMessage&, double, const juce::String&)> intercept;
     std::function<int (const juce::String&)> transposeFor;
+    /* Whether a track plays an MPE controller as MPE (the window's switch,
+       "mpe" in the song): its notes keep their own channels, with each
+       note's own pitch bend, pressure and slide (controller 74), instead
+       of all coming on channel 1. */
+    std::function<bool (const juce::String&)> mpeFor;
+    std::function<void (const juce::String&)> onMpeTarget;
 
     /* The note that sounds for a key on a track moved by so many
        semitones. One that would leave the range stays in the highest (or
@@ -748,7 +759,11 @@ private:
         if (! passesOn (m))
             return;
 
-        m.setChannel (1);
+        const bool mpe = target.isNotEmpty() && mpeFor != nullptr && mpeFor (target);
+
+        if (! mpe)
+            m.setChannel (1);
+
         const bool noteOn = m.isNoteOn();           // (a note-on with no velocity is a note-off)
         const bool noteOff = m.isNoteOff();
         const int pitch = m.isNoteOnOrOff() ? m.getNoteNumber() : -1;
@@ -822,7 +837,8 @@ private:
         else if (m.isAftertouch())
         {
             if (auto found = held.find (m.getNoteNumber()); found != held.end())
-                m = juce::MidiMessage::aftertouchChange (1, found->second.back(), m.getAfterTouchValue());
+                m = juce::MidiMessage::aftertouchChange (mpe ? m.getChannel() : 1, found->second.back(),
+                                                         m.getAfterTouchValue());
         }
 
         track->injectLiveMidiMessage (m, sourceID);
@@ -879,6 +895,11 @@ private:
 
             if (sustained)
                 track->injectLiveMidiMessage (juce::MidiMessage::controllerEvent (1, 64, 0), sourceID);
+
+            // MPE: notes were on channels of their own, each let go there.
+            if (mpeFor != nullptr && mpeFor (target))
+                for (int ch = 2; ch <= 16; ++ch)
+                    track->injectLiveMidiMessage (juce::MidiMessage::allNotesOff (ch), sourceID);
         }
 
         held.clear();

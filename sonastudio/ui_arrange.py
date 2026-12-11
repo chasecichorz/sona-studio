@@ -205,7 +205,9 @@ class ArrangeUI:
         win.volume_changed()        # one side gets louder: "too loud" is listened for anew
         if win.mix.record_pan(direction, fine):
             return                  # written as automation (ui_mix.py)
-        win.changed(pan.step(win.song, win.track_index, direction, fine))
+        from . import verbosity
+        name = win.song.tracks[win.track_index]["name"] if 0 <= win.track_index < len(win.song.tracks) else ""
+        win.changed(verbosity.track_change(pan.step(win.song, win.track_index, direction, fine), name))
 
     def pan_centre(self):
         win = self.win

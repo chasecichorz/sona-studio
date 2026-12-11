@@ -281,6 +281,20 @@ class Song:
         self.changed = True
         return f"Redid: {words}."
 
+    def history(self):
+        """What was done, oldest first, as (words, done): the steps that
+        can be undone (done), then the ones undone that can be redone (not
+        done), the next to redo first. The Undo history window lists them."""
+        done = [(words, True) for words, _snap in self.undo_stack]
+        undone = [(words, False) for words, _snap in reversed(self.redo_stack)]
+        return done + undone
+
+    def steps_to(self, place):
+        """How to get to the song as it was after step "place" of history()
+        (0: before the first): negative, that many undos; positive, redos."""
+        place = max(0, min(place, len(self.undo_stack) + len(self.redo_stack)))
+        return place - len(self.undo_stack)
+
     def new_track(self, sound):
         name = sound_name(sound)
         names = {t["name"] for t in self.tracks}
@@ -591,6 +605,26 @@ class Song:
             return musical.change(track["name"], old, new)     # 'Drum kit: louder, now forte.'
         return f"{track['name']}: {volume_words(new)}."
 
+    def set_volume(self, track_index, db):
+        """This track at a volume given in decibels (a fader of a control
+        surface); None for the whole song. Steps in a row undo as one."""
+        if track_index is None:
+            old = self.volume
+            new = max(SONG_VOLUME[0], min(SONG_VOLUME[1], int(round(db))))
+            if new != old:
+                self._volume_step("song", "the whole song", old, new)
+                self.volume = new
+            return f"The whole song: {volume_words(new)}."
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        old = int(track.get("volume", 0))
+        new = max(TRACK_VOLUME[0], min(TRACK_VOLUME[1], int(round(db))))
+        if new != old:
+            self._volume_step(track["id"], track["name"], old, new)
+            track["volume"] = new
+        return f"{track['name']}: {volume_words(new)}."
+
     def step_song_volume(self, step):
         """The whole song louder or quieter."""
         old = self.volume
@@ -662,6 +696,24 @@ class Song:
         return (library.needs_credit(self.audio_loops()) or samples.needs_credit(self.sampled())
                 or kits.geonkick_needs_credit(self.instruments()) or playedgrooves.uses(self))
 
+    def toggle_mpe(self, track_index):
+        """An MPE controller plays this track as MPE, or not: each note
+        with its own bend, pressure and slide (an instrument that knows
+        MPE: Surge XT, Vitalium). Kept with the song; undone."""
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        if mixing.is_bus(track) or sounds.family(track.get("sound")) == "audio":
+            return f"{track['name']} has no instrument to play."
+        on = not track.get("mpe")
+        self.change(f"MPE {'on' if on else 'off'} for {track['name']}")
+        if on:
+            track["mpe"] = True
+            return (f"MPE on for {track['name']}: an MPE controller plays each note with its own bend, pressure "
+                    f"and slide, on an instrument that knows MPE, such as Surge XT and Vitalium.")
+        track.pop("mpe", None)
+        return f"MPE off for {track['name']}: every note comes on one channel, as from any keyboard."
+
     def toggle(self, track_index, what):
         """Mute or solo (not undone: they are for listening, not the song)."""
         track = self.tracks[track_index]
@@ -729,6 +781,8 @@ class Song:
             if octave.of(track):
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
+            if track.get("mpe"):
+                out[-1]["mpe"] = True       # an MPE controller plays it as MPE (the track's menu)
             mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
             lanes = automation.engine_lanes(self, track, gain,
                                             overrides=overrides)
@@ -768,6 +822,8 @@ class Song:
                 out["pan"] = pan.of(t)      # only when it is not in the centre
             if octave.of(t):
                 out["octave"] = octave.of(t)
+            if t.get("mpe"):
+                out["mpe"] = True
             if t.get("controls"):
                 # MIDI knobs that turn the instrument's settings (controls.py);
                 # those of an effect are written with the effect.
@@ -870,6 +926,8 @@ class Song:
                 controls.read_effects(track["effects"], t.get("effects"))
                 if sounds.family(sound) != "audio" and controls.read_list(t.get("controls")):
                     track["controls"] = controls.read_list(t.get("controls"))
+                if t.get("mpe") is True and sounds.family(sound) != "audio":
+                    track["mpe"] = True
                 if octave.read(t.get("octave"), sound):
                     track["octave"] = octave.read(t.get("octave"), sound)
                 if recsetup.read_rec(t.get("rec")):

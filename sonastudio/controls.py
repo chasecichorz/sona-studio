@@ -71,6 +71,39 @@ def read_source(data, kinds=("cc", "note")):
     return source
 
 
+MODES = ("endless", "endless-64")
+
+
+def knob_kind(values):
+    """What a knob sent while it was being learned (the engine keeps what
+    it sends for a moment): "" for a knob that turns to a place, "endless"
+    or "endless-64" for an endless one (a rotary encoder), which sends how
+    far it was turned: the same small numbers again and again (1, 1, 2 one
+    way and 127 or 65 the other), or numbers just over and under 64. A
+    knob that turns to a place sends each place once, one after another."""
+    vals = [v for v in values or [] if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 127]
+    if not vals:
+        return ""
+    repeats = any(a == b for a, b in zip(vals, vals[1:]))
+    low = all(1 <= v <= 15 or v >= 113 for v in vals)
+    centred = all(49 <= v <= 79 and v != 64 for v in vals)
+    signed = all(1 <= v <= 15 or 65 <= v <= 79 for v in vals)
+    steady = len(vals) >= 3 and (all(a < b for a, b in zip(vals, vals[1:])) or
+                                 all(a > b for a, b in zip(vals, vals[1:])))
+    if len(vals) == 1:
+        # One click alone: only the numbers endless knobs send for a click.
+        return "endless" if vals[0] in (1, 127) else "endless-64" if vals[0] in (63, 65) else ""
+    if not repeats and steady:
+        return ""
+    if low or (signed and not centred):
+        return "endless"
+    if centred:
+        return "endless-64"
+    if repeats and all(v < 64 for v in vals):
+        return "endless"
+    return ""
+
+
 def same(a, b):
     """Whether two controls are the same one (whatever they were learned on)."""
     return bool(a and b) and all(a.get(k) == b.get(k) for k in ("kind", "channel", "number"))
@@ -82,7 +115,7 @@ def control_words(source, button=False, capital=False, device=False):
     if source["kind"] == "note":
         words = f"the key {notes.note_name(source['number'])}"
     else:
-        words = f"{'button' if button else 'knob'} {source['number']}"
+        words = f"{'button' if button else ('endless knob' if source.get('mode') in MODES else 'knob')} {source['number']}"
     if source.get("channel", 1) != 1:
         words += f", channel {source['channel']},"
     if device and source.get("device"):
@@ -104,6 +137,8 @@ def read_list(data):
             continue
         source["param"] = item["param"]
         source["name"] = str(item.get("name") or "a setting")
+        if item.get("mode") in MODES:
+            source["mode"] = item["mode"]
         out.append(source)
     return out
 
@@ -197,6 +232,8 @@ def bind(song, where, param, source):
            "param": str(param["id"]), "name": name}
     if source.get("device"):
         new["device"] = source["device"]
+    if source.get("mode") in MODES:
+        new["mode"] = source["mode"]
     before = find_source(song, source)
     same_job = before is not None and before[0] == where and before[1]["param"] == new["param"]
     left = "" if before is None or same_job else f" It no longer turns {setting_words(song, *before)}."
@@ -308,6 +345,8 @@ def engine_bindings(song, program=None):
         if any(same(b, t) for t in taken) or switched_off(song, where):
             continue
         entry = {"kind": "cc", "channel": b["channel"], "number": b["number"], "param": b["param"]}
+        if b.get("mode") in MODES:
+            entry["mode"] = b["mode"]
         if where[1] is not None:
             entry["track"] = song.tracks[where[1]]["id"]
         if where[0] == "effect":
