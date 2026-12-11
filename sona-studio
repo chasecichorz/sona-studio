@@ -2078,12 +2078,14 @@ def run_gui():
                     try:
                         with open(cpath, "w", encoding="utf-8") as f:
                             f.write(credits)
+                        from sonastudio import playedgrooves
                         what = " and ".join(w for w, used in (("the recorded loops", self.song.audio_loops()),
-                                                               ("the sampled instruments", self.song.sampled()))
-                                            if used)
+                                                               ("the sampled instruments", self.song.sampled()),
+                                                               ("the played grooves", playedgrooves.uses(self.song)))
+                                            if used) or "the sounds"
                         words += f" Credits for {what} were written to {os.path.basename(cpath)}."
                         if self.song.needs_credit():
-                            words += " Loops and instruments under CC BY must be credited if you share the song."
+                            words += " Loops, grooves and instruments under CC BY must be credited if you share the song."
                         else:
                             words += " Nothing in it needs credit, but it is kind to give it."
                     except OSError as e:

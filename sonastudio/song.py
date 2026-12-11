@@ -640,6 +640,9 @@ class Song:
         if sampled:
             parts.append(sampled if parts[0] else f"{self.name}: " + sampled[0].lower() + sampled[1:])
         parts.append(kits.geonkick_credits_text(self.instruments()))
+        from . import playedgrooves     # (it reads MIDI files, which need this module)
+        if playedgrooves.uses(self):
+            parts.append(playedgrooves.credits_text())
         parts = [p for p in parts if p]
         return "\n".join(parts) if parts else None
 
@@ -648,8 +651,9 @@ class Song:
         return [t["instrument"] for t in self.tracks if t.get("instrument")]
 
     def needs_credit(self):
+        from . import playedgrooves
         return (library.needs_credit(self.audio_loops()) or samples.needs_credit(self.sampled())
-                or kits.geonkick_needs_credit(self.instruments()))
+                or kits.geonkick_needs_credit(self.instruments()) or playedgrooves.uses(self))
 
     def toggle(self, track_index, what):
         """Mute or solo (not undone: they are for listening, not the song)."""

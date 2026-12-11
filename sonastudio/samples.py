@@ -780,6 +780,31 @@ COLLECTIONS = [
 ]
 
 
+# Played grooves (playedgrooves.py): drummers' performances kept as notes,
+# not instruments. Got by the same jobs as the collections above (room,
+# progress, going on, several at once), shown in Grooves, not in the
+# Sounds window; "kind": "grooves".
+GROOVE_COLLECTIONS = [
+    {
+        "id": "played-grooves",
+        "kind": "grooves",
+        "name": "Played grooves",
+        "about": "about 1,150 drum grooves and fills by ten drummers, recorded as notes on an electronic drum kit "
+                 "(Magenta's Groove MIDI Dataset)",
+        "packs": [
+        {"id": "gmd", "name": "Groove MIDI Dataset", "family": "Grooves", "grooves": True,
+         "url": "https://storage.googleapis.com/magentadata/datasets/groove/groove-v1.0.0-midionly.zip",
+         "ext": ".zip", "size": 3260318,
+         "sha256": "651cbc524ffb891be1a3e46d89dc82a1cecb09a57c748c7b45b844c4841dcc1e", "bytes": 5479882,
+         "license": "CC BY 4.0",
+         "by": "Google LLC (Magenta): Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck and David Bamman",
+         "page": "https://magenta.tensorflow.org/datasets/groove"}]},
+]
+
+
+def is_grooves(coll):
+    return bool(coll) and coll.get("kind") == "grooves"
+
 
 # ----- folders -----
 
@@ -798,7 +823,13 @@ def collections():
     if path:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
-    return COLLECTIONS
+    return COLLECTIONS + GROOVE_COLLECTIONS
+
+
+def instrument_collections():
+    """The collections of sampled instruments: what the Sounds window and
+    Get everything offer (not the played grooves)."""
+    return [c for c in collections() if not is_grooves(c)]
 
 
 def collection(cid):
@@ -916,6 +947,11 @@ def find_instruments(cid, pack, folder=None, progress=None, cancel=None):
     out = []
     if pack.get("drumgizmo"):
         return drumgizmo_instruments(cid, pack, base, progress, cancel)
+    if pack.get("grooves"):
+        # Not instruments: the index of played grooves (playedgrooves.py).
+        from . import playedgrooves
+        playedgrooves.build(top, base, progress, cancel)
+        return []
     for where, dirs, files in os.walk(top):
         dirs.sort()
         for f in sorted(files):
@@ -1356,6 +1392,12 @@ class Job:
                     if os.path.exists(p):
                         os.remove(p)
         n = len(instruments)
+        if is_grooves(coll):
+            from . import playedgrooves
+            got = playedgrooves.all_phrases(playedgrooves.load(self.folder))
+            self.say(f"{coll['name']} are ready: {len(got):,} grooves and fills in {len(playedgrooves.styles(got))} "
+                     "styles. They are in Grooves, in the Library: the last line of the genres, Played grooves.")
+            return True
         if n and all(i.get("drumgizmo") for i in instruments):
             self.say(f"{coll['name']} is ready. It is a drum kit for drum tracks: in the Sounds window, under "
                      "Drum kits.")

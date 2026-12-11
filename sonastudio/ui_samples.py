@@ -92,6 +92,11 @@ def get_or_stop(win, cid):
     if problem:
         win.say(problem)
         return
+    if samples.is_grooves(coll):
+        if win.ask_choice(grooves_question(coll, job), [("Cancel", False), ("Get them", True)]) is True:
+            enqueue(win, cid)
+            pump(win, said=f"Getting {coll['name']}.")
+        return
     licences = sorted({p["license"] for p in coll["packs"]})
     credit = any(lc != "CC0" for lc in licences)
     question = (f"Get {coll['name']}? {coll['about'][0].upper()}{coll['about'][1:]}. "
@@ -110,11 +115,21 @@ def get_or_stop(win, cid):
         pump(win, said=f"Getting {coll['name']}.")
 
 
+def grooves_question(coll, job=None):
+    """What is asked before the played grooves are got."""
+    pack = coll["packs"][0]
+    return (f"Get {coll['name']}? {coll['about'][0].upper()}{coll['about'][1:]}. The download is "
+            f"{samples.size_words(samples.download_bytes(coll))}, from {pack['by'].split(':')[0]}; about "
+            f"{samples.size_words(samples.kept_bytes(coll))} stays. They are free to use in any music, shared or "
+            f"sold, with a credit ({pack['license']}): Sona Studio writes it into the credits file when you export. "
+            "You can go on making music meanwhile.")
+
+
 def everything_words(folder=None, busy=()):
     """(collections not here, what Get everything says before it asks).
     It says the whole size and the room there is, and warns plainly when
     it will not fit; it does not refuse. busy: those being got already."""
-    wanted = [c for c in samples.collections() if not samples.has(c["id"], folder) and c["id"] not in busy]
+    wanted = [c for c in samples.instrument_collections() if not samples.has(c["id"], folder) and c["id"] not in busy]
     if not wanted:
         return wanted, ("Every collection of sampled instruments is here already, or being got." if busy else
                         "Every collection of sampled instruments is here already.")
@@ -293,7 +308,9 @@ def on_done(win, cid, ok):
 def changed(win):
     """The Sounds window, if it is open, shows what there is now."""
     if getattr(win, "kind", None) == ("instruments", None):
-        win.instruments.show()      # Instruments in Loop kinds (ui_instruments.py)
+        win.instruments.show()      # Instruments in the Library (ui_instruments.py)
+    if getattr(win, "kind", None) == ("grooves", None):
+        win.grooves.downloads_changed()     # Played grooves (ui_grooves.py)
     dialog = getattr(win, "sounds_dialog", None)
     if dialog is not None and dialog.get_visible():
         dialog.samples_changed()

@@ -680,7 +680,7 @@ def get_lines(sampled, getting=None):
     here = {s["collection"] for s in sampled if s.get("collection")}
     lines = []
     left = []
-    for c in samples.collections():
+    for c in samples.instrument_collections():      # (played grooves are got in Grooves)
         if c["id"] in here:
             continue
         pct = getting.get(c["id"], "no")
