@@ -11,6 +11,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
 from . import midifile, sounds  # noqa: E402
+from . import tempo as tempos  # noqa: E402
 from .song import Song  # noqa: E402
 
 ENDINGS = (".mid", ".midi")
@@ -100,7 +101,8 @@ def import_file(win, folder, path=None):
     take = empty
     tempo = midifile.song_tempo(midi)
     if not empty and tempo is not None and tempo != song.tempo:
-        answer = win.ask_choice(f"{name} is at {tempo} beats a minute, and the song is at {song.tempo}. Keep the "
+        answer = win.ask_choice(f"{name} is at {tempos.number(tempo)} beats a minute, and the song is at "
+                                f"{tempos.number(song.tempo)}. Keep the "
                                 f"song's tempo, or take the file's? Either way the notes keep their places in "
                                 f"the bars.",
                                 [("Cancel", None), ("Take the file's tempo", True), ("Keep the song's tempo", False)])

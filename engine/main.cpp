@@ -798,8 +798,18 @@ private:
     std::set<juce::String> stretchedInUse, songStretches, auditionStretches;
     juce::File stretchFolder;
 
+    /* The tempo a recorded loop is stretched to: its own piece's tempo
+       ("song_bpm", when the song's tempo changes: tempo.py cuts the clip
+       where it does), else the song's one tempo. */
+    static double bpmFor (const juce::var& a, double songBpm)
+    {
+        const double own = static_cast<double> (a.getProperty ("song_bpm", 0.0));
+        return own >= 5.0 && own <= 1000.0 ? own : songBpm;
+    }
+
     static juce::String stretchKey (const juce::var& a, double songBpm)
     {
+        songBpm = bpmFor (a, songBpm);
         return a["file"].toString() + "|" + juce::String (static_cast<double> (a["bpm"]), 4) + "|"
              + juce::String (static_cast<double> (a["beats"]), 3) + "|" + juce::String (songBpm, 4) + "|"
              + juce::String (static_cast<double> (a.getProperty ("semitones", 0.0)), 2);
@@ -807,6 +817,7 @@ private:
 
     static bool needsStretch (const juce::var& a, double songBpm)
     {
+        songBpm = bpmFor (a, songBpm);
         const bool stretch = static_cast<bool> (a.getProperty ("stretch", true));
         const double bpm = static_cast<double> (a.getProperty ("bpm", 0.0));
         const double semitones = static_cast<double> (a.getProperty ("semitones", 0.0));
@@ -959,7 +970,7 @@ private:
             job.source = file;
             job.bpm = static_cast<bool> (a.getProperty ("stretch", true)) ? static_cast<double> (a["bpm"]) : 0.0;
             job.beats = static_cast<double> (a.getProperty ("beats", 0.0));
-            job.songBpm = songBpm;
+            job.songBpm = bpmFor (a, songBpm);
             job.semitones = juce::jlimit (-12.0, 12.0, static_cast<double> (a.getProperty ("semitones", 0.0)));
             job.result = folderForStretches().getChildFile (juce::String::toHexString (key.hashCode64()) + ".wav");
             jobs.push_back (job);
@@ -1042,7 +1053,7 @@ private:
             return {};
         }
 
-        const double songBpm = edit->tempoSequence.getTempo (0)->getBpm();
+        const double songBpm = bpmFor (a, edit->tempoSequence.getTempo (0)->getBpm());
         const bool stretch = static_cast<bool> (a.getProperty ("stretch", true))
                              && static_cast<double> (a.getProperty ("bpm", 0.0)) >= 20.0
                              && static_cast<double> (a.getProperty ("beats", 0.0)) > 0;
@@ -1169,7 +1180,7 @@ private:
     int setClips (Slot& slot, const juce::var& clips, juce::StringArray& problems, std::set<juce::String>& inUse)
     {
         auto& track = *slot.track;
-        const auto tempo = juce::String (edit->tempoSequence.getTempo (0)->getBpm(), 4) + "|";
+        const auto tempo = tempoKey + "|";      // (with tempo changes, every clip is placed anew)
         juce::StringArray keys;
         juce::Array<juce::var> wanted;
 
@@ -1315,7 +1326,72 @@ private:
     }
 
     //==============================================================================
-    /* The whole song: {"bpm": 120, "master_db": -6, "effects": [...],
+    /* The song's tempo: "bpm", its first, and "tempos", [[beat, bpm]], the
+       steps it goes in when it changes (tempo.py: a change at once is one
+       step, a gradual one a step every quarter of a beat). Without
+       "tempos", one tempo for the whole song. Each step is a tempo of the
+       Edit's tempo sequence with the curve 1 (a step, not a slope of
+       Tracktion's own), so the engine counts time exactly as the window
+       does. The values are written straight into the tempo settings:
+       Tracktion's setBpm would stop at 300 and move the clips, which are
+       placed anew after this anyway. Nothing is touched when nothing
+       changed. */
+    juce::String tempoKey { "110" };
+
+    void setTempos (const juce::var& msg)
+    {
+        std::vector<std::pair<double, double>> steps;
+        const double first = juce::jlimit (20.0, 400.0, static_cast<double> (msg.getProperty ("bpm", 110.0)));
+        steps.push_back ({ 0.0, first });
+
+        if (auto* list = msg["tempos"].getArray())
+        {
+            for (auto& step : *list)
+            {
+                if (! step.isArray() || step.size() < 2)
+                    continue;
+
+                const double beat = static_cast<double> (step[0]);
+                const double bpm = juce::jlimit (20.0, 400.0, static_cast<double> (step[1]));
+
+                if (beat <= 1.0e-9)
+                    steps[0].second = bpm;
+                else if (beat > steps.back().first + 1.0e-9 && steps.size() < 20000)
+                    steps.push_back ({ beat, bpm });
+            }
+        }
+
+        juce::String key;
+
+        for (auto& [beat, bpm] : steps)
+            key << juce::String (beat, 6) << ":" << juce::String (bpm, 6) << ";";
+
+        if (key == tempoKey && edit->tempoSequence.getNumTempos() == (int) steps.size())
+            return;
+
+        tempoKey = key;
+        auto& ts = edit->tempoSequence;
+
+        for (int i = ts.getNumTempos(); --i > 0;)
+            ts.removeTempo (i, false);
+
+        auto setOne = [] (te::TempoSetting& t, double bpm)
+        {
+            t.state.setProperty (te::IDs::bpm, bpm, nullptr);
+            t.state.setProperty (te::IDs::curve, 1.0f, nullptr);
+        };
+
+        setOne (*ts.getTempo (0), steps[0].second);
+
+        for (size_t i = 1; i < steps.size(); ++i)
+            if (auto t = ts.insertTempo (te::BeatPosition::fromBeats (steps[i].first), steps[i].second, 1.0f))
+                setOne (*t, steps[i].second);
+
+        (void) ts.toTime (te::BeatPosition());       // (the sequence is made again now, not later)
+    }
+
+    //==============================================================================
+    /* The whole song: {"bpm": 120, "tempos": [[beat, bpm]], "master_db": -6, "effects": [...],
        "tracks": [{"id", "sound", "gain_db", "audible", "effects", "clips",
        "transpose"}]}. "transpose" is how many semitones the notes played
        live on the track are moved (its octave; the clips' notes come moved
@@ -1329,8 +1405,8 @@ private:
        every change, even while the song plays. */
     juce::var song (const juce::var& msg)
     {
-        if (msg.hasProperty ("bpm"))
-            edit->tempoSequence.getTempo (0)->setBpm (juce::jlimit (30.0, 300.0, static_cast<double> (msg["bpm"])));
+        if (msg.hasProperty ("bpm") || msg.hasProperty ("tempos"))
+            setTempos (msg);
 
         pan::songBpm = edit->tempoSequence.getTempo (0)->getBpm();     // pan.h: Auto pan keeps time with it
 
@@ -1776,7 +1852,7 @@ private:
         auto reply = Reply().set ("ok", true)
                             .set ("playing", transport.isPlaying())
                             .set ("auditioning", auditioning.isNotEmpty() && transport.isPlaying())
-                            .set ("bpm", edit->tempoSequence.getTempo (0)->getBpm())
+                            .set ("bpm", edit->tempoSequence.getInternalSequence().getBpmAt (pos))
                             .set ("beat", beats)
                             .set ("bar", meter->barOf (beats))
                             .set ("seconds", pos.inSeconds())
