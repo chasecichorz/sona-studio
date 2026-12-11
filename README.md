@@ -1273,6 +1273,11 @@ Engine (`audioin.h`, `main.cpp`, `midi.h`):
   (`Unwrap`): each jump back adds the loop's length. Notes too
   (`MidiRig::unwrapped`); each recorded note has the `device` it came
   from ("" the computer's keys).
+- Channels chosen by number are opened from PipeWire unmixed
+  (`stream.dont-remix`), so channel 3 is the interface's third input.
+  PipeWire hands over as many channels as are asked for, silent past the
+  ones the input has: the window refuses a channel past the count pactl
+  gives (`ui_mic.begin`).
 - `record` takes `preroll` and `loop` too.
 - `monitor` {`tracks`: [{`track`, `input`, `channels`}]}: those inputs are
   heard through their tracks: `InputMonitor`, a plugin first in the

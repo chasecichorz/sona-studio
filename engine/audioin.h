@@ -87,7 +87,7 @@ public:
        PipeWire source; or "alsa:NAME" for an ALSA device by its own name
        (a computer without PipeWire). wantedRate: the rate asked for. */
     static std::unique_ptr<AlsaInput> open (const juce::String& id, double wantedRate, InputTaker& taker, juce::String& problem,
-                                            int wantChannels = 2)
+                                            int wantChannels = 2, bool asTheyAre = false)
     {
         juce::String device = "default";
 
@@ -120,8 +120,12 @@ public:
         const char* was = getenv ("PIPEWIRE_ALSA");
         const std::string kept = was != nullptr ? was : "";
 
+        // asTheyAre: channels were chosen by number (the third input of a
+        // sound interface), so each channel is given as the input has it,
+        // not mixed into left and right ("stream.dont-remix").
         if (named)
-            setenv ("PIPEWIRE_ALSA", (kept + " node.dont-fallback=true node.dont-move=true").c_str(), 1);
+            setenv ("PIPEWIRE_ALSA", (kept + " node.dont-fallback=true node.dont-move=true"
+                                      + (asTheyAre ? " stream.dont-remix=true" : "")).c_str(), 1);
 
         snd_pcm_t* handle = nullptr;
         int err = snd_pcm_open (&handle, device.toRawUTF8(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
@@ -1722,7 +1726,7 @@ private:
         }
 
         juce::String problem;
-        alsa = AlsaInput::open (id, deviceRate, *this, problem, juce::jmax (2, most));
+        alsa = AlsaInput::open (id, deviceRate, *this, problem, juce::jmax (2, most), ! pick.empty());
 
         if (alsa == nullptr)
             return problem;

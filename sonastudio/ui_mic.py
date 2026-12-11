@@ -140,6 +140,12 @@ class MicUI:
                         win.say(f"{track['name']}: {r['input_name'] or r['input']} is not connected. Plug it in, "
                                 f"or choose another input with Shift+I.")
                         return
+                    row = next((row for row in rows or [] if row["id"] == r["input"]), {})
+                    if r["channels"] and row.get("channels") and max(r["channels"]) > row["channels"]:
+                        # (PipeWire would give channels it does not have, silent.)
+                        win.say(f"{track['name']}: {r['input_name'] or r['input']} has {row['channels']} channels, "
+                                f"so it has no channel {max(r['channels'])}. Shift+I chooses others.")
+                        return
                 else:
                     gone = recordings.gone_words(rows, choice)
                     if gone:
