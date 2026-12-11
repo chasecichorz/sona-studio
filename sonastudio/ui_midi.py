@@ -20,7 +20,9 @@ SAY_AFTER_MS = 150      # notes are said this long after the last key went down:
 
 NOTES_HELP = ("Up and Down: the notes, each played as you come to it. Left and Right: earlier and later, by a "
               "sixteenth note. U and D: up and down a semitone; with Shift, an octave. L and S: longer and "
-              "shorter. Plus and Minus: louder and softer. A: add a note after this one; a key played on a "
+              "shorter. With Shift, Left, Right, L and S go by the nudge amount (Alt+Comma and Alt+Period change it); "
+              "G puts the note at a place typed as bar.beat.tick; Slash says its exact place. "
+              "Plus and Minus: louder and softer. A: add a note after this one; a key played on a "
               "MIDI keyboard adds that note. Delete: remove the note. Space: hear it again. Escape: done.")
 
 
@@ -613,6 +615,14 @@ class NotesWindow:
         if hear:
             self.hear()
 
+    def refresh_lines(self):
+        """Every line said anew (positions as bars, beats and ticks)."""
+        for row in self.list.get_children():
+            if row.note is not None:
+                text = self.win.words(self.edit.line(row.note))
+                row.get_child().set_text(text)
+                row.get_accessible().set_name(text)
+
     def added(self, said):
         """After a note was added: its line, and the person is on it."""
         placeholder = self.row_of(None)
@@ -633,11 +643,19 @@ class NotesWindow:
     def on_key(self, _dialog, event):
         Gdk = self.ui.Gdk
         key = Gdk.keyval_name(event.keyval)
-        if event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
             return False
         if not self.win.inside(self.dialog.get_focus(), self.list):
             return False                    # on the Done button
         shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+        # By the nudge amount, the exact place, ticks (ui_nudge.py).
+        if self.win.nudge.notes_key(self, key, shift, bool(event.state & Gdk.ModifierType.MOD1_MASK)):
+            return True
+        if event.state & Gdk.ModifierType.MOD1_MASK:
+            return False
+        if key in ("g", "G") and not shift:
+            self.win.nudge.ask_place(self)
+            return True
         if TESTING and self.ui.test_key(key, shift):
             return True
         lower = key.lower() if len(key) == 1 else key

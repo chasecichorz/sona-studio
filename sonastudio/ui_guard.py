@@ -70,7 +70,7 @@ def gone(win):
     lost = bool(win.midi.recording)
     mic_recording = win.mic.recording
     win.mic.recording = win.mic.starting = False
-    win.playing = win.auditioning = False
+    win.playing = win.auditioning = win.previewing = False
     win.stop_polling()
     win.midi.recording = False
     win.midi.down.clear()

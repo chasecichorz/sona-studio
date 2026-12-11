@@ -18,6 +18,9 @@ An older Sona Studio plays such a clip as it came (it does not know
 Places are beats, as everywhere in song.py.
 """
 
+import copy
+import math
+
 from . import bars, meter
 
 BEATS_PER_BAR = 4
@@ -327,3 +330,278 @@ def engine_clip(clip, item, tempo):
             audio[which] = max(seconds, 0.004 if had is True else 0.0)
     return clip
 
+
+
+# ----- micro edits: the nudge amount (ticks.py) -----
+#
+# Moving a clip, slipping what is inside it, and trimming its ends, each by
+# the nudge amount (a beat down to a tick). Places are kept to the nearest
+# tick. What is inside a clip ("slip") is:
+#   a recorded loop that follows the tempo: where in its time round it
+#       begins ("cut": {"round", "from"}, as bars.piece makes it); it goes
+#       round, so it can be slipped either way as far as you like
+#   a sound played as it is (a recording, one of My loops without a
+#       tempo): how far into the sound it begins ("cut": {"from_seconds"});
+#       it can be slipped earlier, and back to where its sound begins
+#   notes (a part, one of Sona Studio's own loops): the notes move, and
+#       those that go past one end come round to the other.
+
+def _kind(loop):
+    if is_sound(loop):
+        cut = loop.get("cut") if isinstance(loop.get("cut"), dict) else {}
+        return "round" if (bars._follows_tempo(loop) or "round" in cut) else "once"
+    return "notes"
+
+
+def _snap(x):
+    from . import ticks
+    return ticks.snap(x)
+
+
+def _in_the_way(song, track, item, start, length):
+    for other in track["items"]:
+        if other is item:
+            continue
+        o_end = other["start"] + _song().loop_beats(other["loop"])
+        if other["start"] < start + length - EPS and o_end > start + EPS:
+            return other
+    return None
+
+
+def _set_length(loop, length):
+    """A clip's length in beats (not what goes round: see _keep_round)."""
+    length = _snap(length)
+    if is_sound(loop):
+        loop["beats"] = length
+        if "bars" in loop:
+            loop["bars"] = length / BEATS_PER_BAR
+        return
+    whole = length / BEATS_PER_BAR
+    if abs(whole - round(whole)) < EPS and round(whole) >= 1:
+        loop["bars"] = int(round(whole))
+        loop.pop("beats", None)
+    else:
+        loop["bars"] = max(1, math.ceil(whole - EPS))
+        loop["beats"] = length
+
+
+def _keep_round(loop):
+    """Before a recorded loop that goes round changes its length: how long
+    once round is, and where in it the clip begins, are written down."""
+    cut = dict(loop.get("cut") or {})
+    cut.setdefault("round", _song().loop_beats(loop))
+    cut.setdefault("from", 0)
+    loop["cut"] = cut
+    return cut
+
+
+def _tidy_cut(loop):
+    cut = loop.get("cut")
+    if not isinstance(cut, dict):
+        return
+    if "from" in cut:
+        cut["from"] = _snap(cut["from"])
+        if abs(cut["from"]) < EPS and "round" in cut and abs(cut["round"] - _song().loop_beats(loop)) < EPS:
+            cut.pop("from")
+            cut.pop("round")
+    if "from_seconds" in cut and abs(cut["from_seconds"]) < 1e-6:
+        cut.pop("from_seconds")
+    if not cut:
+        loop.pop("cut", None)
+
+
+def _shift_content(song, item, beats):
+    """What is inside the clip, later (beats > 0) or earlier. Returns
+    None, or why it can't be."""
+    loop = item["loop"]
+    kind = _kind(loop)
+    length = _song().loop_beats(loop)
+    if kind == "round":
+        cut = _keep_round(loop)
+        cut["from"] = (float(cut["from"]) - beats) % float(cut["round"])
+    elif kind == "once":
+        from . import tempo as tempos
+        cut = dict(loop.get("cut") or {})
+        seconds = tempos.span(song.tempos, item["start"], 0, abs(beats))
+        begin = float(cut.get("from_seconds", 0.0))
+        if beats > 0:
+            if begin < 1e-6:
+                return f"{loop['name']} begins where its sound begins: it can't come later inside the clip."
+            seconds = min(seconds, begin)
+            cut["from_seconds"] = round(begin - seconds, 6)
+            if loop.get("seconds"):
+                loop["seconds"] = round(float(loop["seconds"]) + seconds, 6)
+        else:
+            if loop.get("seconds") and float(loop["seconds"]) - seconds < 0.01:
+                return f"{loop['name']} has no sound left to come earlier."
+            cut["from_seconds"] = round(begin + seconds, 6)
+            if loop.get("seconds"):
+                loop["seconds"] = round(float(loop["seconds"]) - seconds, 6)
+        loop["cut"] = cut
+    else:
+        notes = []
+        for n in loop.get("notes", []):
+            m = dict(n)
+            m["beat"] = _snap((float(n["beat"]) + beats) % length)
+            if m["beat"] >= length - EPS:
+                m["beat"] = 0
+            m["length"] = _snap(max(1.0 / 960, min(float(n["length"]), length - m["beat"])))
+            notes.append(m)
+        notes.sort(key=lambda n: (n["beat"], n.get("pitch", n.get("step", 0))))
+        loop["notes"] = notes
+    _tidy_cut(loop)
+    return None
+
+
+def move_by(song, track_index, beat, direction):
+    """Moves the clip at the beat by the nudge amount, earlier (-1) or
+    later (1). (new playhead or None, words)."""
+    from . import ticks
+    track, item = at(song, track_index, beat)
+    if track is None:
+        return None, "The song is empty."
+    if item is None:
+        return None, f"Nothing on {track['name']} here to move."
+    amount = ticks.nudge_beats()
+    beats = amount * direction
+    name = item["loop"]["name"]
+    length = _song().loop_beats(item["loop"])
+    start = _snap(item["start"] + beats)
+    how = f"{ticks.amount_words(amount)} {'later' if beats > 0 else 'earlier'}"
+    if start < -EPS:
+        return None, f"{name} is at the start of the song: it can't go earlier."
+    if start + length > song.limit() + EPS:
+        return None, f"{name} can't go later: that is past the last bar."
+    other = _in_the_way(song, track, item, start, length)
+    if other is not None:
+        return None, f"{name} can't go {how}: {other['loop']['name']} is in the way."
+    song.change(f"move {name} {how}")
+    moved = start - item["start"]
+    item["start"] = start
+    track["items"].sort(key=lambda i: i["start"])
+    return _snap(beat + moved), f"{name} {how}, now at {ticks.fine_words(start, m=song.meter)}."
+
+
+def slip(song, track_index, beat, direction):
+    """What is inside the clip at the beat, earlier (-1) or later (1) by
+    the nudge amount; the clip stays where it is. (words)."""
+    from . import ticks
+    track, item = at(song, track_index, beat)
+    if track is None:
+        return "The song is empty."
+    if item is None:
+        return f"Nothing on {track['name']} here to slip."
+    amount = ticks.nudge_beats()
+    name = item["loop"]["name"]
+    how = f"{ticks.amount_words(amount)} {'later' if direction > 0 else 'earlier'}"
+    trial = {"start": item["start"], "loop": copy.deepcopy(item["loop"])}
+    why = _shift_content(song, trial, amount * direction)
+    if why:
+        return why
+    song.change(f"slip {name} {how}")
+    item["loop"] = trial["loop"]
+    return f"Inside {name}: {how}. The clip stays at {ticks.fine_words(item['start'], m=song.meter)}."
+
+
+def slip_words(loop, tempo=None, start=0.0):
+    """How far what is inside a clip is slipped, for I: '' when it is not."""
+    from . import ticks
+    cut = loop.get("cut") if isinstance(loop.get("cut"), dict) else {}
+    if _kind(loop) == "round" and cut.get("from"):
+        return f" It begins {ticks.amount_words(float(cut['from']))} into its loop."
+    if _kind(loop) == "once" and cut.get("from_seconds"):
+        return f" It begins {round(float(cut['from_seconds']) * 1000)} milliseconds into its sound."
+    return ""
+
+
+def trim(song, track_index, beat, end, direction):
+    """Trims the clip at the beat: its start ("start") or its end ("end")
+    earlier (-1) or later (1) by the nudge amount. What is heard stays
+    where it is in the song. (new playhead or None, words)."""
+    from . import ticks
+    track, item = at(song, track_index, beat)
+    if track is None:
+        return None, "The song is empty."
+    if item is None:
+        return None, f"Nothing on {track['name']} here to trim."
+    amount = ticks.nudge_beats()
+    loop = item["loop"]
+    name = loop["name"]
+    length = _song().loop_beats(loop)
+    start = item["start"]
+    kind = _kind(loop)
+    which = "start" if end == "start" else "end"
+    how = f"its {which} {ticks.amount_words(amount)} {'later' if direction > 0 else 'earlier'}"
+    shorter = (end == "start") == (direction > 0)
+    if shorter and length - amount < 1.0 / ticks.PPQ - EPS:
+        return None, f"{name} is as short as it goes."
+    new = copy.deepcopy(loop)
+    new_start = start
+    if shorter:
+        a, b = (amount, length) if end == "start" else (0, length - amount)
+        if kind == "round":
+            _keep_round(new)
+        piece = bars.piece(new, a, b, song.tempos, start)
+        if piece is None:
+            return None, f"{name} has no sound left there."
+        new = piece
+        if end == "start":
+            new_start = _snap(start + amount)
+    else:
+        if end == "start":
+            new_start = _snap(start - amount)
+            if new_start < -EPS:
+                return None, f"{name} is at the start of the song: it can't begin earlier."
+            if kind == "once":
+                cut = dict(new.get("cut") or {})
+                begin = float(cut.get("from_seconds", 0.0))
+                from . import tempo as tempos
+                seconds = tempos.span(song.tempos, new_start, 0, amount)
+                if begin < seconds - 1e-6:
+                    return None, f"{name} begins where its sound begins: it can't begin earlier."
+                cut["from_seconds"] = round(begin - seconds, 6)
+                if new.get("seconds"):
+                    new["seconds"] = round(float(new["seconds"]) + seconds, 6)
+                new["cut"] = cut
+                _set_length(new, length + amount)
+            elif kind == "round":
+                cut = _keep_round(new)
+                cut["from"] = (float(cut["from"]) - amount) % float(cut["round"])
+                _set_length(new, length + amount)
+            else:
+                for n in new.get("notes", []):
+                    n["beat"] = _snap(float(n["beat"]) + amount)
+                _set_length(new, length + amount)
+        else:
+            if kind == "once" and isinstance(new.get("cut"), dict) and new["cut"].get("end"):
+                return None, f"{name} was cut there: the rest of its sound is not in this clip."
+            if kind == "round":
+                _keep_round(new)
+            _set_length(new, length + amount)
+        _tidy_cut(new)
+    new_length = _song().loop_beats(new)
+    if new_start + new_length > song.limit() + EPS:
+        return None, f"{name} can't go later: that is past the last bar."
+    other = _in_the_way(song, track, item, new_start, new_length)
+    if other is not None:
+        return None, f"{name} can't be longer there: {other['loop']['name']} is in the way."
+    song.change(f"trim {name}, {how}")
+    item["start"], item["loop"] = new_start, new
+    track["items"].sort(key=lambda i: i["start"])
+    end_at = new_start + new_length
+    playhead = min(max(beat, new_start), _snap(end_at - 1.0 / ticks.PPQ))
+    where = ticks.fine_words(new_start if end == "start" else end_at, m=song.meter)
+    return playhead, f"{name}: {how}, it {'begins' if end == 'start' else 'ends'} at {where}."
+
+
+def exact_words(song, track_index, beat):
+    """The playhead and the clip at it, exactly, with the nudge amount:
+    the Slash key."""
+    from . import ticks
+    words = f"Playhead at {ticks.fine_words(beat, m=song.meter)}. Nudge: {ticks.nudge_words()}."
+    track, item = at(song, track_index, beat)
+    if item is not None:
+        end = item["start"] + _song().loop_beats(item["loop"])
+        words += (f" {item['loop']['name']} begins at {ticks.fine_words(item['start'], m=song.meter)} and ends at "
+                  f"{ticks.fine_words(end, m=song.meter)}.{slip_words(item['loop'])}")
+    return words

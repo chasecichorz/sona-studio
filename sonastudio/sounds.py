@@ -152,6 +152,11 @@ PACK_EFFECTS = {
     "Calf Phaser": ("Calf Phaser", "a slow swirling sound"),
     "Calf Flanger": ("Calf Flanger", "a sweeping, jet plane sound"),
     "Calf Envelope Filter": ("Calf Auto wah", "a filter that opens the harder you play"),
+    # Effects that listen to another track (a sidechain, mixing.py): in
+    # their Effects window, "Listens to" chooses the track.
+    "Calf Sidechain Compressor": ("Calf Sidechain compressor", "turns this track down while another track plays (choose it with Listens to)"),
+    "Calf Sidechain Gate": ("Calf Sidechain gate", "lets this track through only while another track plays"),
+    "Calf Sidechain Limiter": ("Calf Sidechain limiter", "a limiter that another track sets off"),
     # Studio effects: x42
     "x42-eq - Parametric Equalizer Stereo": ("x42 Equalizer", "turns up or down the bass, middle or treble, exactly where you choose"),
     "x42-dpl - Digital Peak Limiter Stereo": ("x42 Peak limiter", "keeps the song under a ceiling; good as the last effect of the whole song"),
@@ -208,11 +213,12 @@ PACK_EFFECTS = {
 }
 
 # Effects that are found, but that do nothing useful in Sona Studio: they
-# show something in a window of their own, or they need a second sound
-# (side chain) or more outputs than a track has. Not offered.
+# show something in a window of their own, or they need more outputs than
+# a track has. Not offered. (Those that need a second sound, a sidechain,
+# are offered since a track can give them one: PACK_EFFECTS.)
 HIDDEN_EFFECTS = {
     "Calf Analyzer", "Calf Vocoder", "Calf X-Over 2 Band", "Calf X-Over 3 Band", "Calf X-Over 4 Band",
-    "Calf Compensation Delay Line", "Calf Sidechain Compressor", "Calf Sidechain Gate", "Calf Sidechain Limiter",
+    "Calf Compensation Delay Line",
 }
 
 # Surge XT folders that hold no sounds to play from loops.
@@ -228,9 +234,11 @@ GAIN_LIMITS = (-30.0, 24.0)
 # ----- what kind of track -----
 
 def family(track_sound):
-    """'drums', 'audio' (recorded loops) or 'notes'."""
+    """'drums', 'audio' (recorded loops), 'bus' (mixing.py) or 'notes'."""
     if track_sound == "drums":
         return "drums"
+    if track_sound == "bus":
+        return "bus"
     if track_sound in library.AUDIO_SOUNDS:
         return "audio"
     return "notes"

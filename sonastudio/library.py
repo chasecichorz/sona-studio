@@ -412,6 +412,8 @@ def details(loop):
             words.append(f"Key {kw}{'' if loop.get('key_sure') else ', not sure, so it is not moved'}.")
         if not loop.get("clean_cut", True):
             words.append("It is not cut exactly on a beat, so it may not loop smoothly.")
+        if timing_words(loop):
+            words.append(timing_words(loop))
         words.append(f"Freesound: {loop.get('url')}.")
     else:
         words.append(f"Your own loop: {loop.get('file')}.")
@@ -790,9 +792,96 @@ def build(dataset_zip, annotations_zip, out_dir, progress=None, cancel=None, wor
 
 # ----- the library, for the window -----
 
+# ----- the timing check (tools/loop-timing.py) -----
+
+TIMING_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "loop-timing.json")
+_timing = None
+
+
+def timing_table(path=None):
+    """The timing check of the loop library, as Sona Studio has it: {"ok":
+    set of Freesound ids, "uncertain": set, "fixed": {id: {"file_bpm",
+    "beats", "start", "was"}}}. Empty when the file is missing."""
+    global _timing
+    if path is None and _timing is not None:
+        return _timing
+    try:
+        with open(path or TIMING_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    table = {"ok": set(data.get("ok") or ()), "uncertain": set(data.get("uncertain") or ()),
+             "fixed": {int(k): v for k, v in (data.get("fixed") or {}).items() if isinstance(v, dict)}}
+    if path is None:
+        _timing = table
+    return table
+
+
+def apply_timing(loop, table=None):
+    """A loop of the library as the timing check found it: "timing" is
+    "checked" (on the beat as it is), "fixed" (its tempo, length or start
+    were put right) or "uncertain" (no clear beat; left as it is). A fixed
+    loop gets the tempo that fits its file ("file_bpm"), its length in
+    beats and "start": the seconds into its file where its first beat is
+    (less than 0: that many seconds before the file ends, for a loop that
+    comes in early). The tempo it was given stays in "bpm_given" when it
+    was off. Loops not in the table are left alone. Returns the loop."""
+    if loop.get("source", "library") != "library" or "timing" in loop:
+        return loop
+    table = table or timing_table()
+    try:
+        fs_id = int(loop.get("fs_id") or str(loop.get("id", "")).replace("fsl-", ""))
+    except ValueError:
+        return loop
+    fix = table["fixed"].get(fs_id)
+    if fix:
+        try:
+            file_bpm, beats, start = float(fix["file_bpm"]), int(fix["beats"]), float(fix.get("start", 0.0))
+        except (KeyError, TypeError, ValueError):
+            return loop
+        if not (20 <= file_bpm <= 400 and beats >= 1 and abs(start) < 1.0):
+            return loop
+        if fix.get("was") == "tempo" and loop.get("bpm") and abs(file_bpm / loop["bpm"] - 1) > 0.005:
+            loop["bpm_given"] = loop["bpm"]
+            loop["bpm"] = round(file_bpm, 1)
+        loop.update(file_bpm=file_bpm, beats=beats, clean_cut=True, timing="fixed")
+        if start:
+            loop["start"] = start
+        else:
+            loop.pop("start", None)
+    elif fs_id in table["ok"]:
+        loop["timing"] = "checked"
+    elif fs_id in table["uncertain"]:
+        loop["timing"] = "uncertain"
+    return loop
+
+
+def timing_words(loop):
+    """What the timing check says of a loop, for I: '' when it was not
+    checked (your own loops)."""
+    t = loop.get("timing")
+    if t == "checked":
+        return "Timing checked: it is on the beat."
+    if t == "fixed":
+        parts = []
+        if loop.get("bpm_given"):
+            parts.append(f"its tempo is {loop['bpm']:g}, not {loop['bpm_given']:g} as it was given")
+        start = float(loop.get("start") or 0)
+        if abs(start) >= 0.001:
+            parts.append(f"it came in {round(abs(start) * 1000)} milliseconds {'late' if start > 0 else 'early'}")
+        if not parts:
+            parts.append("its tempo was a little off")
+        return "Timing checked and put right: " + ", and ".join(parts) + ". It now lands on the click."
+    if t == "uncertain":
+        return "Timing uncertain: it has no clear beat, so it plays as it came."
+    return ""
+
+
 def _ready(loop, source_name):
     loop["kind"] = "audio"
     loop["source"] = source_name
+    if source_name == "library":
+        apply_timing(loop)
     loop["sound"] = SOUND_OF_CATEGORY.get(loop.get("category"), "audio-other")
     loop["bars"] = (loop.get("beats") or 4) / 4
     loop.setdefault("stretch", True)
@@ -919,8 +1008,14 @@ def engine_audio(loop, path, root, mode, follow_key=True):
     engine/main.cpp)."""
     stretch = bool(loop.get("stretch", True) and loop.get("file_bpm") and loop.get("beats"))
     semitones = shift_to(loop.get("key"), root, mode) if follow_key and follows_key(loop) else 0
-    return {"file": path, "stretch": stretch, "bpm": loop.get("file_bpm") or 0,
-            "beats": loop.get("beats") or 0, "semitones": semitones, "gain_db": gain_for(loop)}
+    audio = {"file": path, "stretch": stretch, "bpm": loop.get("file_bpm") or 0,
+             "beats": loop.get("beats") or 0, "semitones": semitones, "gain_db": gain_for(loop)}
+    start = loop.get("start")
+    if stretch and isinstance(start, (int, float)) and abs(start) > 1e-4:
+        # The timing check: its first beat is this far into the file (or
+        # before its end); one time round the loop begins there.
+        audio["start"] = round(float(start), 5)
+    return audio
 
 
 # ----- finding loops -----
@@ -943,15 +1038,17 @@ TEMPO_CHOICES = [
 ]
 _TEMPO_RANGES = {"slow": (0, 90), "medium": (90, 110), "upbeat": (110, 130), "fast": (130, 150),
                  "very-fast": (150, 1000)}
+TIMING_CHOICES = [("any", "Any timing"), ("checked", "Timing checked only")]
 SORT_CHOICES = [("name", "Sort by name"), ("tempo", "Sort by tempo"), ("length", "Sort by length"),
                 ("popular", "Most downloaded first"), ("rating", "Best rated first")]
 
 
 def find(loops, category=None, style=None, tempo="any", key=None, words="", sort="name", song_tempo=120,
-         song_key=None):
+         song_key=None, timing="any"):
     """The loops that match, sorted. key: None (any), "none" (loops with no
     key), "song" (in the song's key or its relative, without moving), or
-    (root, mode)."""
+    (root, mode). timing "checked": only the library's loops whose timing
+    was checked (your own loops are always shown)."""
     words = [w for w in re.split(r"\s+", words.lower().strip()) if w]
     lo_hi = _TEMPO_RANGES.get(tempo)
     out = []
@@ -977,6 +1074,8 @@ def find(loops, category=None, style=None, tempo="any", key=None, words="", sort
             k = lp.get("key")
             if not k or (k["root"], k.get("mode")) != tuple(key):
                 continue
+        if timing == "checked" and lp.get("source") == "library" and lp.get("timing") not in ("checked", "fixed"):
+            continue
         if not matches(lp, words):
             continue
         out.append(lp)

@@ -53,6 +53,24 @@ explains it.</p>
   <a href="#sampled">five more collections of sampled instruments</a>,
   several got at the same time, or all of them with "Get
   everything".</li>
+  <li>December 11, 2026: <a href="#preview-with-song">loops previewed with
+  the song</a>: while the song plays, each loop you come to in Loops plays
+  along with it, in time (<kbd>P</kbd> switches it off).</li>
+  <li>December 11, 2026: <a href="#timing-check">the loop library's timing
+  checked</a>: loops that came in late, early or at the wrong tempo now land
+  on the click; and <a href="#micro-edits">micro edits</a>, moving a clip,
+  slipping what is inside it and trimming its ends by as little as a tick
+  (<kbd>Comma</kbd>, <kbd>Period</kbd>), and <a href="#micro-edits">positions
+  as bars, beats and ticks</a>.</li>
+  <li>December 11, 2026: the middle of a real studio:
+  <a href="#automation">automation</a> (volume, pan, mute, sends and any
+  setting moving by itself, as lists of points, or recorded while the
+  song plays), <a href="#buses">buses and sends</a> (one reverb for many
+  tracks, a drums bus), <a href="#sidechain">sidechain</a> (a kick that
+  ducks the bass), <a href="#export-choices">export as FLAC, MP3, Ogg or
+  Opus</a> at the rate, bits and loudness you choose,
+  <a href="#autosave">autosave and backups</a>, and
+  <a href="#rename-move">renaming and moving tracks</a>.</li>
   <li>December 11, 2026: <a href="#tempo-changes">tempo changes</a>, at
   once or gradually, with decimals, 20 to 400 (<kbd>Shift+T</kbd>);
   <a href="#markers">markers</a> at any beat (<kbd>Control+J</kbd>); and
@@ -105,7 +123,7 @@ explains it.</p>
   <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
   <li><a href="#listening">Playing and listening</a></li>
   <li><a href="#arranging">Arranging: bars, sections, time signatures and clips</a> (and <a href="#tempo-changes">tempo changes</a> and <a href="#markers">markers</a>)</li>
-  <li><a href="#mixing">Mixing: volume, left and right, octave</a></li>
+  <li><a href="#mixing">Mixing: volume, left and right, octave, buses, sends, sidechain and automation</a></li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
   <li><a href="#playing-notes">Playing notes: a MIDI keyboard or the computer's keys</a></li>
@@ -297,6 +315,47 @@ and key exactly.</p>
   <li>A long list shows 200 loops at a time. Its last line, "More loops",
   shows the next ones when you press <kbd>Enter</kbd>.</li>
 </ul>
+<p>That is with the song stopped. While the song plays, loops are heard
+with it: see the next part.</p>
+
+<h3 id="preview-with-song">Hearing loops with the song, in time</h3>
+
+<p>Start the song (<kbd>Space</kbd> in Song), then go to Loops
+(<kbd>Shift+Tab</kbd> or <kbd>Alt+L</kbd>) and move through the loops with
+<kbd>Up</kbd> and <kbd>Down</kbd>. Each loop you come to plays along with
+the song, in time, the way it would sound pasted in: so you can hear at
+once whether a bass line fits your drums. This is how Logic's loop browser
+works. It is on at first.</p>
+<ul>
+  <li>Where it begins: a loop of a bar or more begins on the next bar line
+  of the song; a shorter one on the next beat. It then goes round and
+  round with the song, at the song's tempo at each place, through tempo
+  changes too, and all round the bars you marked when the song loops
+  them.</li>
+  <li>A recorded loop is heard as it will be once pasted: at the song's
+  tempo, with the timing check's corrections, and in the song's key when
+  <kbd>K</kbd> is on. (With the song stopped it is still heard as it was
+  recorded.)</li>
+  <li>Moving to another loop changes over on its next bar line (or beat):
+  the one before stops right there, so the two are never heard
+  together.</li>
+  <li>How loud: a little under the song. Sona Studio looks at how many
+  tracks play there and how loud each is set, and puts the loop about 4
+  decibels under them. <kbd>Control+Up</kbd> and <kbd>Control+Down</kbd>
+  in Loops make previews 3 decibels louder or quieter; Sona Studio keeps
+  that for next time.</li>
+  <li><kbd>Escape</kbd>, or leaving Loops, stops the loop; the song plays
+  on. <kbd>Space</kbd> in Loops stops the song and the loop.</li>
+  <li>Grooves (in Loop kinds) are heard with the song the same way, on the
+  groove's own instrument.</li>
+  <li><kbd>P</kbd> in Loops switches this off (and on again): then a loop
+  you come to stops the song and plays on its own, as before. The Song
+  menu (<kbd>F10</kbd>) has the same switch, the level, and "Previews
+  follow the song's key", which you can switch off to hear recorded loops
+  in their own key while the song plays.</li>
+  <li>Nothing more is said as you move through the loops; only a switch
+  or the level says what it became.</li>
+</ul>
 
 <h3 id="library">The loop library: about 8,000 recorded loops</h3>
 
@@ -335,15 +394,42 @@ guitar riff, Guitar, 96 beats a minute, A minor, 2 bars".</p>
   <a href="#credits">Credits</a>.</li>
 </ul>
 
+<h3 id="timing-check">The timing check: loops that land on the click</h3>
+<p>Some loops of the library were not quite on the beat: a moment of
+silence before the first beat, so they came in late; a tempo that was a
+little off, so they drifted away from the click within each time round;
+or a file with a tail after the last bar, so they went round after an odd
+number of beats. Sona checked every loop of the library by listening to
+it, and Sona Studio puts right the ones it is sure of. Nothing has to be
+done: a loop that was put right simply lands on the click.</p>
+<ul>
+  <li><kbd>I</kbd> on a loop says what the check found: "Timing checked:
+  it is on the beat", "Timing checked and put right: it came in 40
+  milliseconds late", or "Timing uncertain": it has no clear beat (pads,
+  sounds that swell, speech) or its beats are too loose to say, so it
+  plays as it came.</li>
+  <li>Of about 8,000 loops, about 3,400 were on the beat already, about
+  620 were put right, and about 4,000 are uncertain. A loop is only
+  changed when the check is sure; a loop that seems to be in half or
+  double time is never changed.</li>
+  <li>The Timing filter (after Sort) can show only the loops whose timing
+  was checked. It is "Any timing" at first. Your own loops are always
+  shown.</li>
+  <li>Songs saved before get the corrections too when they are opened, as
+  long as no loop changes its length in the song.</li>
+</ul>
+
 <h3 id="search">Search and filters</h3>
-<p>For recorded loops and My loops, Search, Style, Tempo, Key and Sort
-come between Loop kinds and Loops.</p>
+<p>For recorded loops and My loops, Search, Style, Tempo, Key, Sort and
+Timing come between Loop kinds and Loops.</p>
 <ul>
   <li>Type words in Search: a name, an instrument, a style, or who made
   it. <kbd>Down</kbd> or <kbd>Enter</kbd> goes to the loops found.</li>
   <li>Style, Tempo and Key narrow the list. Tempo can be "Near the song's
   tempo", which is often what you want.</li>
   <li>Sort puts the list in order.</li>
+  <li>Timing: "Timing checked only" hides the loops whose
+  <a href="#timing-check">timing is uncertain</a>.</li>
 </ul>
 
 <h3 id="my-loops">Your own loops</h3>
@@ -663,6 +749,44 @@ of them; the track's menu has it too, as its line "The clip here".</p>
   recording, or take a part out of a loop.</li>
 </ul>
 
+<h3 id="micro-edits">Micro edits: by a beat, a sixteenth, or a tick</h3>
+<p>For the finest timing there is one setting, the nudge amount, and
+every nudge key uses it: a beat, half a beat, a quarter of a beat (a
+sixteenth note; this is how it starts), an eighth or a sixteenth of a
+beat, 10 ticks, or 1 tick. A tick is a 960th of a quarter note, as in Pro
+Tools, Logic and Cakewalk. The nudge amount is yours: chosen once, it is
+kept for every song.</p>
+<ul>
+  <li><kbd>Alt+Comma</kbd> and <kbd>Alt+Period</kbd> make the nudge amount
+  coarser and finer, and say it. It is in the Song menu (<kbd>F10</kbd>)
+  too, as "Nudge amount".</li>
+  <li><kbd>Comma</kbd> and <kbd>Period</kbd> move the clip at the playhead
+  earlier and later by the nudge amount, and say exactly where it is now:
+  "Pop bass 1 tick later, now at bar 3, beat 2, plus 12 ticks".</li>
+  <li><kbd>Shift+Comma</kbd> and <kbd>Shift+Period</kbd> slip: what is
+  inside the clip moves earlier or later, and the clip stays where it is.
+  A recorded loop goes round, so the end of it comes in at the start; the
+  notes of a part or loop come round the same way; a recording can be
+  slipped earlier, and back to where its sound begins.</li>
+  <li><kbd>Control+Comma</kbd> and <kbd>Control+Period</kbd> trim the
+  clip's start earlier or later; <kbd>Control+Shift+Comma</kbd> and
+  <kbd>Control+Shift+Period</kbd> its end. What you hear stays where it is
+  in the song: only where the clip begins or ends changes.</li>
+  <li><kbd>Slash</kbd> says where exactly the playhead is, the clip there,
+  where it begins and ends, and the nudge amount.</li>
+  <li>Each of these is undone with <kbd>Control+Z</kbd>. They are in the
+  clip's menu (<kbd>Shift+Enter</kbd>) too.</li>
+</ul>
+<p><strong>Positions as bars, beats and ticks.</strong> <kbd>Alt+Slash</kbd>
+(or the Song menu) turns it on and off; it is off at first and kept for
+every song. With it on, every place is said as three numbers, the way
+Pro Tools, Logic and Cakewalk show them: "5, 2, 480" is bar 5, beat 2,
+480 ticks into the beat. The beat is the time signature's bottom note: a
+quarter in four-four, an eighth in six-eight. It is used by
+<kbd>T</kbd>, the playhead, the nudges, the Notes list and markers. With
+it off, places are said in your words as before, and a place between the
+beats adds its ticks: "bar 3, beat 2, plus 12 ticks".</p>
+
 <!-- ================================================================ -->
 <h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
 
@@ -744,6 +868,132 @@ notes (<kbd>F2</kbd>) change how it sounds.</p>
 
 <p>Volume, pan and octave are heard at once, saved with the song, in the
 sound file you export, and undone with <kbd>Control+Z</kbd>.</p>
+
+<h3 id="rename-move">Renaming and moving tracks</h3>
+<ul>
+  <li><kbd>Shift+F2</kbd> on a track gives it another name: "Kick",
+  "Lead vocal". Two tracks can't have the same name.</li>
+  <li><kbd>Alt+Shift+Up</kbd> and <kbd>Alt+Shift+Down</kbd> move the
+  track up or down in Song, so that the order is yours: drums first, or
+  the vocal on top. Buses move the same way.</li>
+  <li>Both are in the track's menu (<kbd>Enter</kbd>) too, and
+  <kbd>Control+Z</kbd> undoes them.</li>
+</ul>
+
+<h3 id="buses">Buses and sends: one reverb for many tracks</h3>
+<p>A bus is a track of its own kind. It plays no loops: it mixes what
+tracks send to it. Song says it with the word "bus", for example "Reverb
+bus, bus, 3 tracks send here". A bus has what a track has for the mix:
+effects (<kbd>E</kbd>), volume, pan, mute and solo, and automation.</p>
+<ul>
+  <li><kbd>Shift+B</kbd> makes a new bus, after the track you are on. It
+  asks for a name; Enter takes "Reverb bus" (then "Echo bus", "Drums
+  bus"...).</li>
+  <li><kbd>B</kbd> on a track opens its Sends window. <kbd>A</kbd> or
+  <kbd>Insert</kbd> adds a send: choose the bus (or make a new one). The
+  track keeps going to the whole song, and also sends some of its sound
+  to the bus, at minus 10 decibels to begin with.</li>
+  <li>In Sends, <kbd>Left</kbd> and <kbd>Right</kbd> make the send a
+  decibel quieter or louder; <kbd>Enter</kbd> types a level;
+  <kbd>P</kbd> takes it before the track's volume (pre-fader: the send
+  stays as it is when you turn the track down) or after it (the
+  default: it follows the track); <kbd>Delete</kbd> takes it away.</li>
+  <li>The last line of Sends is the track's output. <kbd>Enter</kbd>
+  there chooses where its sound goes: to the whole song, or into a bus.
+  Send all your drum tracks into a "Drums bus", and that bus's volume
+  turns all of them up or down together, with its effects on all of
+  them. A bus can go into another bus, never round in a circle.</li>
+  <li>To use a reverb this way: make a Reverb bus, give it a reverb
+  (<kbd>E</kbd> on the bus, and set the reverb's mix all the way wet),
+  and send each track to it as much as you like.</li>
+  <li>Buses are solo-safe: when you solo a track (<kbd>S</kbd>), the
+  buses are still heard, so you hear the track with its reverb. Solo a
+  bus, and the tracks that go into it are heard with it.</li>
+</ul>
+
+<h3 id="sidechain">Sidechain: one track sets off an effect on another</h3>
+<p>Some effects can listen to a second sound. A compressor that listens
+to the kick turns the bass down a little each time the kick plays, so the
+two do not cover each other (in dance music, the "pumping" sound). Sona
+Studio's own Compressor can, and so can the Calf Sidechain compressor,
+gate and limiter of the Calf pack, and other plugins with a second
+input.</p>
+<ul>
+  <li>Add the effect to the track that is to be turned down (the bass),
+  and open its settings (<kbd>Enter</kbd> in Effects).</li>
+  <li>The first line is "Listens to: its own sound". <kbd>Enter</kbd> on
+  it lists the other tracks and buses: choose the kick.</li>
+  <li>Set the compressor's threshold low and its ratio high to hear it
+  clearly. "Listens to" is kept with the song, and undone with
+  <kbd>Control+Z</kbd>.</li>
+  <li>The track it listens to must be playing for it to work: a muted
+  kick sets nothing off.</li>
+</ul>
+
+<h3 id="automation">Automation: settings that move by themselves</h3>
+<p>Automation makes a setting change over time as the song plays: the
+volume rising into the chorus, a track moving from left to right, a
+filter opening over eight bars, a send to the reverb only on the last
+note. Each setting that moves has points: at each point, a place in the
+song and a value. Between two points it goes in a straight line, a smooth
+curve, or holds and jumps.</p>
+<ul>
+  <li><kbd>A</kbd> on a track opens its Automation window
+  (<kbd>Shift+A</kbd>: the whole song's volume and its effects). The
+  list on the left has what can move: Volume, Pan, Mute, a Send to each
+  bus the track sends to, and the settings you added. Each line says how
+  many points it has. Its last line adds a setting of the track's sound
+  or of one of its effects: choose whose, then which.</li>
+  <li><kbd>Tab</kbd> (or <kbd>Enter</kbd>) goes to the Points of the
+  setting: one line each, for example "Bar 9: 3 decibels quieter,
+  straight line to the next point, 2 of 4". Up and Down go from point to
+  point, and the playhead goes with them.</li>
+  <li><kbd>Insert</kbd> or <kbd>A</kbd> adds a point at the playhead,
+  at the value the setting has there. <kbd>Left</kbd> and
+  <kbd>Right</kbd> change it (a decibel, 5 percent of pan, one step of a
+  setting); <kbd>Page Up</kbd> and <kbd>Page Down</kbd> five times as
+  much. <kbd>Enter</kbd> types a value: "minus 6" for volume, "left" or
+  "-40" for pan, "muted" or "heard" for mute, and a plugin's setting in
+  its own words, "1200 Hz".</li>
+  <li><kbd>Shift+Left</kbd> and <kbd>Shift+Right</kbd> move the point a
+  beat earlier or later; with <kbd>Control</kbd> too, a bar. A point
+  never passes the points beside it.</li>
+  <li><kbd>C</kbd> changes how the point goes on to the next: a straight
+  line, a smooth curve (slow at both ends), or a jump (it stays, and
+  jumps at the next point). Mute always jumps.</li>
+  <li><kbd>Delete</kbd> takes the point away; in the left list, all the
+  points of that setting.</li>
+  <li><kbd>Control+C</kbd> copies the points of the bars marked with
+  <kbd>[</kbd> and <kbd>]</kbd> (all of them when none are marked);
+  <kbd>Control+V</kbd> pastes them at the playhead, for example the same
+  swell in every chorus.</li>
+  <li><kbd>Space</kbd> plays the song, so you hear it; <kbd>Escape</kbd>
+  closes. In Song, the track's line says what is automated, and
+  <kbd>T</kbd> says the automated values at the playhead.</li>
+  <li>With classical words a rising volume is said as a crescendo and a
+  falling one as a diminuendo.</li>
+  <li>Points move with bars you insert or delete
+  (<kbd>Control+I</kbd>, <kbd>Control+D</kbd>).</li>
+</ul>
+<p>Recording automation: <kbd>Control+Shift+A</kbd> turns it on (and
+off). While it is on and the song plays, what you move is written as
+points: the volume (<kbd>Control+Up</kbd>, <kbd>Control+Down</kbd>), the
+pan (<kbd>Alt+Left</kbd>, <kbd>Alt+Right</kbd>), mute (<kbd>M</kbd>), the
+whole song's volume, a setting in the Settings window (<kbd>P</kbd>), and
+a knob of a MIDI controller you gave the setting to (MIDI learn). The
+track's own volume and pan stay as they were set: what you move becomes
+automation. How it writes, chosen in the Song menu or with <kbd>R</kbd>
+in the Automation window:</p>
+<ul>
+  <li>Touch (the first choice): written while you move it; a moment
+  after you stop moving, the setting goes back to what was there.</li>
+  <li>Latch: written from the first move until you stop the song; the
+  last value holds.</li>
+  <li>Write: everything from where you started playing until you stop
+  is written anew.</li>
+</ul>
+<p>When the song stops, the moves become points, as one thing to undo
+("Recorded automation: Volume of Bass").</p>
 
 <!-- ================================================================ -->
 <h2 id="sounds">8. Sounds, settings and effects</h2>
@@ -1391,11 +1641,16 @@ bar 1 beat 2, a quarter note, loud".</p>
   played as you come to it. <kbd>Space</kbd> or <kbd>Enter</kbd> plays it
   again.</li>
   <li><kbd>Left</kbd> and <kbd>Right</kbd> move the note earlier and
-  later by a sixteenth note.</li>
+  later by a sixteenth note. With <kbd>Shift</kbd>, by the
+  <a href="#micro-edits">nudge amount</a>, down to a tick.</li>
+  <li><kbd>G</kbd> puts the note at a place you type as bar.beat.tick,
+  like 5.2.480 (bar 5, beat 2, 480 ticks). <kbd>Slash</kbd> says exactly
+  where it is.</li>
   <li><kbd>U</kbd> and <kbd>D</kbd> move it up and down a semitone; with
   <kbd>Shift</kbd>, an octave. On the drum track they change the
   drum.</li>
-  <li><kbd>L</kbd> and <kbd>S</kbd> make it longer and shorter.</li>
+  <li><kbd>L</kbd> and <kbd>S</kbd> make it longer and shorter; with
+  <kbd>Shift</kbd>, by the nudge amount.</li>
   <li><kbd>Plus</kbd> and <kbd>Minus</kbd> make it louder and
   softer.</li>
   <li><kbd>A</kbd> or <kbd>Insert</kbd> adds a note after the one you
@@ -1557,16 +1812,18 @@ gradual change.</p>
   <li><kbd>Control+O</kbd> opens a song, or a MIDI file as a new
   song.</li>
   <li><kbd>Control+N</kbd> starts a new song.</li>
-  <li><kbd>Control+E</kbd> exports the whole song as a sound file (WAV),
-  to share or to play anywhere.</li>
+  <li><kbd>Control+E</kbd> exports the whole song as a sound file, to
+  share or to play anywhere: a WAV file at first, or as you chose with
+  <kbd>Control+Shift+F</kbd> (below).</li>
   <li>In the Song menu (<kbd>F10</kbd>): Export the marked bars, the bars
   marked with <kbd>[</kbd> and <kbd>]</kbd>, as a sound file of their
   own ("SONG, bars 9 to 16.wav").</li>
-  <li>In the Song menu: Export each track as a sound file of its own.
-  They go in a folder "SONG tracks", numbered, each as long as the song,
-  so that they line up when someone mixes them in another program. Muted
-  tracks are left out. Each has the song's own effects and volume on
-  it.</li>
+  <li>In the Song menu: Export each track and bus as a sound file of its
+  own (stems). They go in a folder "SONG tracks", numbered, each as long
+  as the song, so that they line up when someone mixes them in another
+  program. Muted tracks are left out. Each track is as it sounds itself
+  (its effects, volume and pan, without its sends and not through a bus);
+  each bus has what is sent to it and goes into it.</li>
   <li><kbd>Control+Q</kbd> quits. Sona Studio asks first if there are
   changes not saved.</li>
 </ul>
@@ -1579,6 +1836,56 @@ gradual change.</p>
   <li>Music, Sona Studio, Recordings: microphone recordings, a folder for
   each song.</li>
   <li>Music, Sona Studio, Templates: your templates.</li>
+</ul>
+
+<h3 id="export-choices">Export choices: FLAC, MP3, Ogg, Opus, quality and loudness</h3>
+<p><kbd>Control+Shift+F</kbd> (or Export choices in the Song menu) opens
+a short window of choices, each a list with its access key. The choices
+are kept with the song, so the next <kbd>Control+E</kbd> exports the same
+way.</p>
+<ul>
+  <li>What (<kbd>Alt+W</kbd>): the song as one file, or each track and
+  bus as files of their own.</li>
+  <li>Part (<kbd>Alt+P</kbd>): the whole song, the marked bars, or
+  between two markers ("From Verse to Chorus").</li>
+  <li>Kind of file (<kbd>Alt+K</kbd>): WAV (uncompressed, works
+  everywhere), FLAC (lossless, about half the size), MP3 (small, plays
+  everywhere), Ogg Vorbis (small and free) or Opus (the smallest for its
+  quality).</li>
+  <li>Sample rate (<kbd>Alt+S</kbd>): 44.1 kHz as on a CD, 48 kHz as for
+  video, 96 kHz. Opus is always 48 kHz.</li>
+  <li>Bits (<kbd>Alt+B</kbd>), for WAV and FLAC: 16 as on a CD, 24 for
+  more mixing or mastering, 32-bit floating point (WAV only), which is
+  never cut off however loud.</li>
+  <li>Dither (<kbd>Alt+D</kbd>): a faint noise that keeps quiet endings
+  smooth when going down to 16 or 24 bits.</li>
+  <li>Quality (<kbd>Alt+Q</kbd>), for MP3, Ogg and Opus: high, medium,
+  or the smallest file.</li>
+  <li>Loudness (<kbd>Alt+L</kbd>): as it is, or brought to minus 14 LUFS
+  (streaming services), minus 16 (podcasts and Apple Music), minus 9
+  (loud, as many CDs) or minus 23 (broadcast). The loudest moment is
+  always kept a decibel under the top, so a song that can't get that loud
+  without going over stays a little quieter, and Sona Studio says
+  so.</li>
+  <li><kbd>Alt+E</kbd> or <kbd>Enter</kbd> exports; <kbd>Escape</kbd>
+  exports nothing.</li>
+</ul>
+
+<h3 id="autosave">Autosave and backups</h3>
+<ul>
+  <li>Every 2 minutes, a song with changes that are not saved is saved
+  to a file of its own, never over your song. If Sona Studio, or the
+  computer, stops before you save, the next time Sona Studio starts it
+  asks: "Sona Studio stopped without saving SONG. It was autosaved at
+  ... Bring it back?" Bring it back opens it as it was, not saved yet:
+  <kbd>Control+S</kbd> then saves it to its own file. Not now keeps it
+  for next time; Throw it away lets it go.</li>
+  <li>Each time you save a song over its file, the file as it was is
+  kept in Music, Sona Studio, Backups, SONG, named with the date and
+  time. The last 5 are kept. In the Song menu, Open a backup of this song
+  lists them.</li>
+  <li>In the Song menu, choose autosave every 1, 2, 5 or 10 minutes or
+  off, and how many backups to keep (none, 3, 5, 10 or 20).</li>
 </ul>
 
 <h3 id="templates">Templates: starting a song with your own tracks</h3>
@@ -1670,6 +1977,8 @@ Jump to:</p>
   <li><a href="#keys-sounds">In Sounds</a></li>
   <li><a href="#keys-settings">In Settings</a></li>
   <li><a href="#keys-effects">In Effects</a></li>
+  <li><a href="#keys-automation">In Automation</a></li>
+  <li><a href="#keys-sends">In Sends</a></li>
   <li><a href="#keys-windows">In Windows plugins</a></li>
   <li><a href="#keys-notes">In the Notes list</a></li>
   <li><a href="#keys-sections">In Sections</a></li>
@@ -1685,7 +1994,7 @@ field such as Search.</p>
   <li><kbd>Tab</kbd>, <kbd>Shift+Tab</kbd>: the next or the previous part
   of the window</li>
   <li><kbd>Space</kbd>: play from the playhead, or stop (in Loops: hear
-  the loop, or stop it)</li>
+  the loop, or stop it; while the song plays, stop both)</li>
   <li><kbd>Shift+Space</kbd>: while playing, stop and leave the playhead
   there</li>
   <li><kbd>Escape</kbd>: stop the loop you hear, or the song</li>
@@ -1727,7 +2036,11 @@ field such as Search.</p>
   song</li>
   <li><kbd>Control+N</kbd>: a new song</li>
   <li><kbd>Control+Shift+N</kbd>: a new song from a genre</li>
-  <li><kbd>Control+E</kbd>: export the song as a sound file (WAV)</li>
+  <li><kbd>Control+E</kbd>: export the song as a sound file (WAV, or as
+  chosen with <kbd>Control+Shift+F</kbd>)</li>
+  <li><kbd>Control+Shift+F</kbd>: export choices: kind of file, quality,
+  loudness, part, stems</li>
+  <li><kbd>Control+Shift+A</kbd>: record automation, on or off</li>
   <li><kbd>Control+Shift+O</kbd>: import a MIDI file into this song</li>
   <li><kbd>Control+Shift+E</kbd>: export the notes as a MIDI file</li>
   <li><kbd>F1</kbd>: this guide, in the web browser</li>
@@ -1750,9 +2063,16 @@ field such as Search.</p>
 <h3 id="keys-loops">In Loop kinds and Loops</h3>
 <ul>
   <li><kbd>Up</kbd>, <kbd>Down</kbd>: in Loop kinds, the next or previous
-  kind; in Loops, hear each loop</li>
+  kind; in Loops, hear each loop (while the song plays: with the song, in
+  time, from its next bar line)</li>
   <li><kbd>Enter</kbd>, <kbd>Space</kbd>: hear the loop again</li>
-  <li><kbd>Space</kbd>, <kbd>Escape</kbd>: stop it</li>
+  <li><kbd>Space</kbd>, <kbd>Escape</kbd>: stop it (while the song plays,
+  <kbd>Space</kbd> stops the song too; <kbd>Escape</kbd> only the
+  loop)</li>
+  <li><kbd>P</kbd>: <a href="#preview-with-song">preview with the song</a>,
+  on or off</li>
+  <li><kbd>Control+Up</kbd>, <kbd>Control+Down</kbd>: previews with the
+  song louder, quieter</li>
   <li><kbd>Control+C</kbd>: copy the loop</li>
   <li><kbd>I</kbd>: about this loop</li>
   <li><kbd>Enter</kbd> on "Get the loop library": start or stop the
@@ -1805,6 +2125,13 @@ field such as Search.</p>
   track, the one before</li>
   <li><kbd>I</kbd>: about the loop, part or recording at the
   playhead</li>
+  <li><kbd>A</kbd>: automation of this track; <kbd>Shift+A</kbd>: of the
+  whole song</li>
+  <li><kbd>B</kbd>: sends and output of this track; <kbd>Shift+B</kbd>: a
+  new bus</li>
+  <li><kbd>Shift+F2</kbd>: rename this track or bus</li>
+  <li><kbd>Alt+Shift+Up</kbd>, <kbd>Alt+Shift+Down</kbd>: move this track
+  up or down</li>
 </ul>
 <p>The clip at the playhead:</p>
 <ul>
@@ -1814,6 +2141,18 @@ field such as Search.</p>
   later</li>
   <li><kbd>Control+Shift+Left</kbd>, <kbd>Control+Shift+Right</kbd>: a
   bar earlier, later</li>
+  <li><kbd>Comma</kbd>, <kbd>Period</kbd>: earlier, later by the nudge
+  amount</li>
+  <li><kbd>Shift+Comma</kbd>, <kbd>Shift+Period</kbd>: slip what is inside
+  it earlier, later</li>
+  <li><kbd>Control+Comma</kbd>, <kbd>Control+Period</kbd>: its start
+  earlier, later</li>
+  <li><kbd>Control+Shift+Comma</kbd>, <kbd>Control+Shift+Period</kbd>: its
+  end earlier, later</li>
+  <li><kbd>Alt+Comma</kbd>, <kbd>Alt+Period</kbd>: the nudge amount
+  coarser, finer</li>
+  <li><kbd>Slash</kbd>: where exactly; <kbd>Alt+Slash</kbd>: positions as
+  bars, beats and ticks, on or off</li>
   <li><kbd>Control+K</kbd>: split it in two here</li>
   <li><kbd>Control+C</kbd>: copy it</li>
   <li><kbd>Delete</kbd>: remove it</li>
@@ -1924,6 +2263,8 @@ field such as Search.</p>
   starts</li>
   <li><kbd>L</kbd>: learn a knob of a MIDI controller for it</li>
   <li><kbd>Shift+Delete</kbd>: take the knob away</li>
+  <li><kbd>Enter</kbd> on "Listens to" (the first line, for an effect
+  that can listen to another track): choose the track</li>
   <li><kbd>Space</kbd>: play the song, or stop</li>
   <li><kbd>F5</kbd>: read the settings again</li>
   <li><kbd>Escape</kbd>: close (or stop learning a knob)</li>
@@ -1942,6 +2283,41 @@ field such as Search.</p>
   <li><kbd>F5</kbd>, <kbd>Shift+F5</kbd>: look for new plugins</li>
   <li><kbd>Escape</kbd>: close</li>
   <li><kbd>F1</kbd>: say these keys</li>
+</ul>
+
+<h3 id="keys-automation">In Automation (A, Shift+A)</h3>
+<ul>
+  <li><kbd>Tab</kbd>: between Settings and Points</li>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: what moves; or the points (the
+  playhead goes with them)</li>
+  <li><kbd>Insert</kbd>, <kbd>A</kbd>: a point at the playhead</li>
+  <li><kbd>Left</kbd>, <kbd>Right</kbd>: the value down, up
+  (<kbd>Page Down</kbd>, <kbd>Page Up</kbd>: more)</li>
+  <li><kbd>Enter</kbd>: type a value</li>
+  <li><kbd>Shift+Left</kbd>, <kbd>Shift+Right</kbd>: the point a beat
+  earlier, later (with <kbd>Control</kbd>: a bar)</li>
+  <li><kbd>C</kbd>: straight line, smooth curve or jump to the next
+  point</li>
+  <li><kbd>Delete</kbd>: take the point away (in Settings: all its
+  points)</li>
+  <li><kbd>Control+C</kbd>, <kbd>Control+V</kbd>: copy the points of the
+  marked bars, paste them at the playhead</li>
+  <li><kbd>R</kbd>: how recording writes: touch, latch or write</li>
+  <li><kbd>Space</kbd>: play the song, or stop</li>
+  <li><kbd>Escape</kbd>: close; <kbd>F1</kbd>: say these keys</li>
+</ul>
+
+<h3 id="keys-sends">In Sends (B)</h3>
+<ul>
+  <li><kbd>Up</kbd>, <kbd>Down</kbd>: the sends, then the output</li>
+  <li><kbd>A</kbd>, <kbd>Insert</kbd>: add a send to a bus</li>
+  <li><kbd>Left</kbd>, <kbd>Right</kbd>: a decibel quieter, louder</li>
+  <li><kbd>Enter</kbd>: type a level; on the output, choose where the
+  sound goes</li>
+  <li><kbd>P</kbd>: before or after the track's volume</li>
+  <li><kbd>Delete</kbd>: take the send away</li>
+  <li><kbd>Space</kbd>: play the song, or stop</li>
+  <li><kbd>Escape</kbd>: close; <kbd>F1</kbd>: say these keys</li>
 </ul>
 
 <h3 id="keys-windows">In Windows plugins</h3>
@@ -1963,6 +2339,11 @@ field such as Search.</p>
   the drum track)</li>
   <li><kbd>Shift+U</kbd>, <kbd>Shift+D</kbd>: an octave up, down</li>
   <li><kbd>L</kbd>, <kbd>S</kbd>: longer, shorter</li>
+  <li><kbd>Shift+Left</kbd>, <kbd>Shift+Right</kbd>, <kbd>Shift+L</kbd>,
+  <kbd>Shift+S</kbd>: the same by the nudge amount</li>
+  <li><kbd>G</kbd>: put the note at a place typed as bar.beat.tick</li>
+  <li><kbd>Slash</kbd>: its exact place; <kbd>Alt+Comma</kbd>,
+  <kbd>Alt+Period</kbd>, <kbd>Alt+Slash</kbd>: as in Song</li>
   <li><kbd>Plus</kbd>, <kbd>Minus</kbd>: louder, softer</li>
   <li><kbd>A</kbd>, <kbd>Insert</kbd>: add a note</li>
   <li><kbd>Delete</kbd>: remove the note</li>
