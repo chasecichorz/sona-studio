@@ -445,7 +445,7 @@ def run_gui():
             self.recordings_dir = recordings.recordings_folder(studio_folder())
             self.resolve = recordings.resolver(self.resolve, self.recordings_dir)
             self.job = None
-            self.samples_job = None      # getting sampled instruments (ui_samples.py)
+            self.samples_jobs = {}       # getting sampled instruments, several at once (ui_samples.py)
             self.hear_choice = demos.load_choice()     # sounds heard with the track's notes, or a demo (D)
             self.copied_instrument_once = False
             self.sounds_dialog = None

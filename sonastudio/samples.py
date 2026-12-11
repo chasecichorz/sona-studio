@@ -1105,12 +1105,25 @@ def needs_credit(instruments):
 class Job:
     """Get one collection: check room, download every pack (or go on),
     check each, unpack it, find its instruments, write the index. Runs on
-    a thread; say(words) every 5 percent of the download, status(words)
-    more often. A state file lets it go on after Sona Studio was closed."""
+    a thread; say(words) every 5 percent of the download (or, given
+    on_percent, on_percent(percent) instead, so that the window can say
+    several downloads in one sentence), status(words) more often. A state
+    file for each collection lets it go on after Sona Studio was closed.
+
+    Several collections can be got at the same time, each by a Job of its
+    own (December 11, 2026: one at a time was too slow for getting them
+    all); each keeps its own files in the download folder, its own state
+    file and its own lock, so one collection is never got twice at once.
+    force: go on when the room looks too small (Get everything warned
+    already; a full disk stops the download, which can go on later)."""
 
     WORKERS = 4         # files downloaded at once, for collections of many small files
 
-    def __init__(self, cid, say, status=None, done=None, folder=None, sevenzip="7zz"):
+    def __init__(self, cid, say, status=None, done=None, folder=None, sevenzip="7zz", on_percent=None,
+                 force=False):
+        self.on_percent = on_percent
+        self.force = force
+        self.percent = None         # how far the download is, once it has begun
         self.cid = cid
         self.coll = collection(cid)
         self.say = say
@@ -1124,26 +1137,58 @@ class Job:
         self.thread = None
 
     @staticmethod
-    def state_path(folder=None):
-        return os.path.join(folder or samples_dir(), "download", "state.json")
+    def state_path(folder=None, cid=None):
+        """The state file of a collection's getting. (Without cid: the one
+        file of Sona Studio before December 11, 2026, still read.)"""
+        name = f"state-{cid}.json" if cid else "state.json"
+        return os.path.join(folder or samples_dir(), "download", name)
 
     @classmethod
     def unfinished(cls, folder=None):
-        """The collection whose getting was started and not finished or
-        stopped (so it should go on), or None."""
+        """The collections whose getting was started, or asked for (Get
+        everything), and not finished or stopped, so they should go on:
+        [id], the oldest first."""
+        top = os.path.join(folder or samples_dir(), "download")
         try:
-            with open(cls.state_path(folder), encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return None
-        if data.get("stage") == "download" and collection(data.get("collection", "")):
-            return data["collection"]
-        return None
+            names = os.listdir(top)
+        except OSError:
+            return []
+        found = []
+        for name in names:
+            if not (name == "state.json" or (name.startswith("state-") and name.endswith(".json"))):
+                continue
+            try:
+                with open(os.path.join(top, name), encoding="utf-8") as f:
+                    data = json.load(f)
+            except (OSError, ValueError):
+                continue
+            cid = data.get("collection", "")
+            if data.get("stage") in ("download", "queued") and collection(cid) and not has(cid, folder) \
+                    and cid not in [c for _w, c in found]:
+                found.append((str(data.get("when", "")), cid))
+        return [c for _w, c in sorted(found)]
 
     def _stage(self, stage):
         os.makedirs(self.downloads, exist_ok=True)
-        with open(self.state_path(self.folder), "w", encoding="utf-8") as f:
-            json.dump({"collection": self.cid, "stage": stage, "when": time.strftime("%Y-%m-%d %H:%M")}, f)
+        old = self.state_path(self.folder)
+        try:
+            with open(old, encoding="utf-8") as f:
+                if json.load(f).get("collection") == self.cid:
+                    os.remove(old)      # (the older single state file, now this one's own)
+        except (OSError, ValueError, AttributeError):
+            pass
+        path = self.state_path(self.folder, self.cid)
+        if stage == "done":
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"collection": self.cid, "stage": stage, "when": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
+
+    def queued(self):
+        """Asked for, waiting its turn (Get everything): goes on after a
+        restart too."""
+        self._stage("queued")
 
     def _pack_dir(self, pack):
         return os.path.join(self.folder, self.cid, pack["id"])
@@ -1204,14 +1249,15 @@ class Job:
         return self.thread is not None and self.thread.is_alive()
 
     def run(self):
-        # One window at a time: two would write into the same files.
+        # One collection is got by one window at a time: two would write
+        # into the same files. (Other collections may be got meanwhile.)
         import fcntl
         try:
             os.makedirs(self.downloads, exist_ok=True)
-            self._lock = open(os.path.join(self.downloads, "lock"), "w")
+            self._lock = open(os.path.join(self.downloads, f"lock-{self.cid}"), "w")
             fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            self.say("Sampled instruments are already being got by another Sona Studio window. It goes on there.")
+            self.say(f"{self.coll['name']} are already being got by another Sona Studio window. It goes on there.")
             self.done(False)
             return
         ok = False
@@ -1230,6 +1276,11 @@ class Job:
             self.say(f"Getting {self.coll['name']} went wrong: {e}")
         finally:
             self._lock.close()
+            if ok:
+                try:
+                    os.remove(os.path.join(self.downloads, f"lock-{self.cid}"))
+                except OSError:
+                    pass
         self.done(ok)
 
     @staticmethod
@@ -1249,7 +1300,7 @@ class Job:
     def _run(self):
         coll = self.coll
         problem = self.check_space()
-        if problem:
+        if problem and not self.force:
             self.say(problem)
             return False
         self._stage("download")
@@ -1266,7 +1317,11 @@ class Job:
                 if pct != last[0] and now - last[1] > 1:
                     self.status(f"Downloading {coll['name']}: {pct} percent, {size_words(before[0])} "
                                 f"of {size_words(total)}.")
-                if pct // 5 != last[0] // 5:
+                self.percent = pct
+                if self.on_percent is not None:
+                    if pct != last[0]:
+                        self.on_percent(pct)
+                elif pct // 5 != last[0] // 5:
                     self.say(f"{coll['name']}: {pct} percent downloaded.")
                 if pct != last[0]:
                     last[0], last[1] = pct, now
@@ -1293,11 +1348,13 @@ class Job:
             instruments += find_instruments(self.cid, pack, self.folder, mixing, self.cancel)
         write_index(coll, instruments, self.folder)
         self._stage("done")
-        if os.path.isdir(self.downloads):
-            for name in os.listdir(self.downloads):
-                if name not in ("lock", "state.json"):
-                    p = os.path.join(self.downloads, name)
-                    shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        # Only this collection's own downloads go (others may be under way).
+        for pack in coll["packs"]:
+            if pack.get("ext"):
+                for p in (os.path.join(self.downloads, pack["id"] + pack["ext"]),
+                          os.path.join(self.downloads, pack["id"] + pack["ext"] + ".part")):
+                    if os.path.exists(p):
+                        os.remove(p)
         n = len(instruments)
         if n and all(i.get("drumgizmo") for i in instruments):
             self.say(f"{coll['name']} is ready. It is a drum kit for drum tracks: in the Sounds window, under "

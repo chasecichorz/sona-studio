@@ -661,18 +661,37 @@ GEONKICK_KICKS = "Synthesized kicks, made by Geonkick (play only the kick drum)"
 
 def get_lines(sampled, getting=None):
     """The collections of sampled instruments that are not here, one line
-    each, with what it is and how big; Enter gets it (or stops it)."""
+    each, with what it is and how big; Enter gets it (or stops it).
+    getting: the collection being got, or {collection: percent, None
+    before its download has begun, or "waiting" for its turn}
+    (ui_samples.getting). With two or more not here, a last line gets
+    them all ("Get everything")."""
+    if isinstance(getting, str):
+        getting = {getting: None}
+    getting = getting or {}
     here = {s["collection"] for s in sampled if s.get("collection")}
     lines = []
+    left = []
     for c in samples.collections():
         if c["id"] in here:
             continue
-        if c["id"] == getting:
+        pct = getting.get(c["id"], "no")
+        if pct == "waiting":
+            label = f"{c['name']}: waiting its turn to be got. Enter to take it off the list."
+        elif pct is None:
             label = f"{c['name']}: being got now. Enter to stop."
+        elif pct != "no":
+            label = f"{c['name']}: being got now, {pct} percent. Enter to stop."
         else:
+            left.append(c)
             label = (f"{c['name']}: {c['about']}. A {samples.size_words(samples.download_bytes(c))} download; "
                      f"about {samples.size_words(samples.kept_bytes(c))} stays. Enter to get it.")
         lines.append({"label": label, "instrument": None, "action": "samples", "collection": c["id"]})
+    if len(left) >= 2:
+        size = samples.size_words(sum(samples.download_bytes(c) for c in left))
+        lines.append({"label": f"Get everything: the {len(left)} collections above that are not here yet, "
+                               f"{size} to download in all. Enter says how much room they need, then gets them all.",
+                      "instrument": None, "action": "samples", "collection": "*"})
     return lines
 
 
