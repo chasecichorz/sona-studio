@@ -128,9 +128,9 @@ class PadView(Gtk.DrawingArea):
         cr.rectangle(3, 3, w - 6, h - 6)
         cr.fill()
         if self.has_focus():
-            cr.set_source_rgb(1, 1, 1)
-            cr.set_line_width(3)
-            cr.rectangle(4.5, 4.5, w - 9, h - 9)
+            cr.set_source_rgb(1, 0.85, 0.2)
+            cr.set_line_width(5)
+            cr.rectangle(5.5, 5.5, w - 11, h - 11)
             cr.stroke()
         cr.set_source_rgb(1, 1, 1)
         words = self.surface.pads[self.k][1].split(" (")[0]
