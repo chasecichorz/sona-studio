@@ -1255,6 +1255,344 @@ genre("minuet", "Classical: minuet, three four", "a minuet: three beats a bar, s
       ], key=(2, "major"), group="Classical", names={"Verse": "Minuet", "Chorus": "Trio"})
 
 
+# =====================================================================
+# More patterns for every player (December 11, 2026)
+# =====================================================================
+#
+# Each player gets more to choose from: ten drum grooves and three more
+# fills (a hi-hat roll among them), eight bass lines, eight chord
+# patterns, six arpeggios, four held-chord patterns and six tunes. The
+# genre's own patterns stay first, in their places, so a new song from a
+# genre is as it was; the rest come after them. Drum grooves are the
+# genre's own with one thing changed (open hi-hats, ghost notes on the
+# snare, the ride, a shaker...), so they keep the style's feel; the
+# others are common building blocks in the genre's time.
+
+GROW = {"drums": 10, "bass": 8, "chords": 8, "pad": 4, "arp": 6, "lead": 6}
+ROLL_LEVELS = "--oooxxX"         # how hard each hit of a roll is struck, rising
+
+POOL_BASS = {
+    4: [("Root and fifth", "the root, then the fifth below", B_ROOT_FIFTH),
+        ("Half notes", "the root, then the fifth, two to a bar", B_HALF),
+        ("Root eighths", "the root in straight eighth notes", B_EIGHTHS),
+        ("Octaves", "the root and its octave in eighths", B_OCTAVES),
+        ("Pushing eighths", "leaning into the next chord", B_POP_PUSH),
+        ("Soul line", "a root, a fifth and a walk up", B_SOUL),
+        ("Staccato roots", "short roots on each beat", "R:0:0.4:x R:1:0.4:o R:2:0.4:x R:3:0.4:o"),
+        ("Syncopated", "the root pushed off the beat",
+         "R:0:0.75:x R:0.75:0.75:o 5:1.5:0.5:- R:2.5:0.5:o 8:3:0.5:x 5:3.5:0.5:o"),
+        ("Walking up", "root, third, fifth, sixth", "R:0:1:x 3:1:1:o 5:2:1:o 6:3:1:o"),
+        ("Off the beat", "the root between the beats", B_OFFBEAT),
+        ("Pulse", "the root on one and three, short", B_PULSE),
+        ("Held roots", "one long note for each chord", B_ROOTS)],
+    3: [("Held roots", "one long note for each chord", B_ROOTS),
+        ("On one", "the root on one", B_WALTZ),
+        ("Root, then fifth", "the root one bar, the fifth below the next", B_WALTZ_FIFTH),
+        ("Root, fifth, octave", "up through the chord, a note a beat", "R:0:1:x 5:1:1:o 8:2:1:o"),
+        ("Root and fifth", "the root held, the fifth on three", "R:0:2:x 5:2:1:o"),
+        ("Three beats", "root, third, fifth", "R:0:1:o 3:1:1:- 5:2:1:-"),
+        ("Pulse", "the root, short, on each beat", "R:0:0.5:x R:1:0.5:o R:2:0.5:o"),
+        ("Rocking", "the root, then the fifth, in two halves", B_68),
+        ("Down and up", "root, the fifth below, the third", "R:0:1:x 5_:1:1:o 3:2:1:o"),
+        ("Eighths", "the root in eighth notes",
+         "R:0:0.5:x R:0.5:0.5:- R:1:0.5:o R:1.5:0.5:- R:2:0.5:o R:2.5:0.5:-")],
+}
+POOL_CHORDS = {
+    4: [("chords", "Held", "a chord for each chord, held", C_HELD),
+        ("chords", "Half notes", "the chord on one and three", C_HALF),
+        ("chords", "On each beat", "the chord on every beat", C_QUARTERS),
+        ("chords", "Pulsing eighths", "the chord in eighth notes", C_EIGHTHS),
+        ("chords", "Pushed", "on one and the and of two", C_POP_PUSH),
+        ("chords", "Stabs", "short stabs", C_STABS),
+        ("chords", "On the backbeat", "on two and four", C_BACKBEAT),
+        ("chords", "Long and short", "a long chord, a short one", C_SOUL_EP),
+        ("chords", "Strummed", "a strumming rhythm", C_STRUM),
+        ("chords", "Off-beat skank", "short chords between the beats", C_SKANK_8),
+        ("arp", "Broken chords", "the chord one note at a time, in eighths", A_UP_8),
+        ("arp", "Alberti", "low, high, middle, high", A_ALBERTI),
+        ("arp", "Sixteenth arpeggio", "the chord in sixteenths", A_SIXTEENTHS),
+        ("arp", "Slow arpeggio", "a note a beat", A_BALLAD),
+        ("arp", "Plucked", "a plucked, uneven pattern", A_PLUCK),
+        ("arp", "Harp", "up the chord, held at the top", A_HARP)],
+    3: [("chords", "Held", "a chord for each bar", C_WALTZ_HELD),
+        ("chords", "On two and three", "chords after the bass", C_OOM_PAH),
+        ("chords", "Every beat", "the chord on each beat", "C:0:1:o C:1:1:- C:2:1:-"),
+        ("chords", "Two halves", "the chord twice a bar", C_68),
+        ("chords", "Pulsing", "the chord in eighth notes", C_68_PULSE),
+        ("chords", "On one and three", "the chord on one, again on three", "C:0:1:o C:2:1:-"),
+        ("chords", "Swaying", "long on one, short on three", "C:0:2:o C:2:1:-"),
+        ("arp", "Broken chords", "one note a beat", A_WALTZ),
+        ("arp", "Rolling", "the chord in eighths, up and back", A_68),
+        ("arp", "Waltz arpeggio", "low, then the chord's notes on two and three",
+         "[0]:0:1:x [2]:1:0.5 [3]:1.5:0.5 [1]:2:1")],
+}
+POOL_TUNES = {
+    4: [("Simple tune", "long notes, two-bar phrases", "long"), ("Busier tune", "eighth notes", "busy"),
+        ("Call and answer", "a short call, then an answer", "answer"), ("Sparse", "few, long notes", "sparse"),
+        ("Syncopated", "notes pushed off the beat", "syncopated"), ("Dotted rhythm", "long, short, long", "dotted"),
+        ("With a pickup", "starting before the bar", "pickup"), ("Short riff", "a short figure, again", "riff"),
+        ("Flowing eighths", "a line of eighth notes", "flowing"), ("Long high notes", "held notes", "held high")],
+    3: [("Waltz tune", "two-bar phrases", "waltz"), ("Busier", "more notes", "waltz busy"),
+        ("Long notes", "a held note a bar", "waltz long"), ("Question and answer", "a call, then an answer",
+                                                             "waltz answer"),
+        ("Flowing eighths", "a line of eighth notes", "waltz flowing"), ("Dotted rhythm", "long, short", "waltz dotted"),
+        ("Rocking", "in two halves", "six eight")],
+}
+
+
+def _steps_per_beat(text, beats):
+    return len(grooves._steps(text)) / float(beats)
+
+
+def _set(text, i, c):
+    steps = grooves._steps(text)
+    if 0 <= i < len(steps):
+        steps[i] = c
+    return "".join(steps)
+
+
+def _each_page(groove, name, fn):
+    """Changes one line of a groove, page by page."""
+    if name not in groove:
+        return groove
+    out = dict(groove)
+    out[name] = "|".join(fn(p) for p in groove[name].split("|"))
+    return out
+
+
+def _pages(text):
+    return text.split("|")
+
+
+def _derive_drums(groove, beats, how):
+    """The groove with one thing changed, or None when it does not apply."""
+    g = {k: v for k, v in groove.items() if not k.startswith("_")}
+    lines = [k for k in g]
+    first = _pages(next(iter(g.values())))[0]
+    spb = _steps_per_beat(first, beats)
+    whole = abs(spb - round(spb)) < 1e-6 and spb >= 1
+    hat = "hat" if "hat" in g else None
+    if how == "open" and hat and whole and spb >= 2 and int(beats) >= 2:
+        n = int(round(spb))
+        spots = [b * n + n // 2 for b in range(1, int(beats), 2)]
+        g = _each_page(g, "hat", lambda t: "".join("." if i in spots else c for i, c in enumerate(grooves._steps(t))))
+        g["open"] = "|".join("".join("o" if i in spots else "." for i in range(len(grooves._steps(t))))
+                             for t in _pages(g["hat"]))
+        return g
+    if how == "ghost" and "snare" in g and whole and spb >= 2:
+        n = int(round(spb))
+
+        def ghosts(t):
+            steps = grooves._steps(t)
+            for b in range(1, int(beats)):
+                i = b * n - 1
+                if 0 <= i < len(steps) and steps[i] == ".":
+                    steps[i] = "g"
+            return "".join(steps)
+        new = _each_page(g, "snare", ghosts)
+        return new if new != g else None
+    if how == "kick" and "kick" in g and whole and spb >= 2:
+        n = int(round(spb))
+        spots = [n + n // 2, int(beats) * n - 1]
+        new = _each_page(g, "kick", lambda t: "".join("o" if i in spots and c == "." else c
+                                                       for i, c in enumerate(grooves._steps(t))))
+        return new if new != g else None
+    if how == "ride":
+        if hat and "ride" not in g:
+            g["ride"] = g.pop("hat")
+            return g
+        if "ride" in g and "hat" not in g:
+            g["hat"] = g.pop("ride")
+            return g
+        return None
+    if how == "sparse" and whole and ("kick" in g or "snare" in g):
+        n = int(round(spb))
+        out = {}
+        for k in lines:
+            if k == "kick":
+                out[k] = "|".join("".join(c if i == 0 or (i == 2 * n and beats >= 4) else "."
+                                          for i, c in enumerate(grooves._steps(t))) for t in _pages(g[k]))
+            elif k in ("snare", "rim", "clap"):
+                out[k] = g[k]
+            elif k in ("hat", "ride", "pedal"):
+                out[k] = "|".join("".join("x" if i % n == 0 else "." for i in range(len(grooves._steps(t))))
+                                  for t in _pages(g[k]))
+        return out if out and out != g else None
+    if how == "busy-hats" and hat and whole and spb >= 2:
+        n = int(round(spb))
+        busy = all(c != "." for c in grooves._steps(_pages(g[hat])[0]))
+        if busy:
+            g[hat] = "|".join("".join(("x" if i % n == 0 else "o") if i % max(1, n // 2) == 0 else "."
+                                      for i in range(len(grooves._steps(t)))) for t in _pages(g[hat]))
+        else:
+            g[hat] = "|".join("".join("x" if i % n == 0 else ("o" if i % 2 == 0 else "-")
+                                      for i in range(len(grooves._steps(t)))) for t in _pages(g[hat]))
+        return g
+    if how == "shaker" and "shaker" not in g:
+        g["shaker"] = "".join("o" if i % 2 else "-" for i in range(len(grooves._steps(first))))
+        return g
+    if how == "tamb" and "snare" in g and "tamb" not in g:
+        g["tamb"] = g["snare"].replace("g", ".").replace("X", "o").replace("x", "o")
+        return g
+    if how == "clap" and "snare" in g and "clap" not in g:
+        g["clap"] = g["snare"].replace("g", ".")
+        return g
+    if how == "half" and abs(beats - 4) < 1e-6 and "snare" in g and whole:
+        n = int(round(spb))
+        g = _each_page(g, "snare", lambda t: "".join(("x" if i == 2 * n else ".") for i in range(len(grooves._steps(t)))))
+        return g
+    if how == "four" and "kick" in g and whole:
+        n = int(round(spb))
+        new = _each_page(g, "kick", lambda t: "".join("x" if i % n == 0 else c for i, c in enumerate(grooves._steps(t))))
+        return new if new != g else None
+    if how == "claves" and "claves" not in g and whole and abs(beats - 4) < 1e-6 and len(grooves._steps(first)) == 16:
+        g["claves"] = "x..x..x...x.x..."            # the son clave, three-two
+        return g
+    if how == "crash" and "crash" not in g:
+        g["crash"] = "x" + "." * (len(grooves._steps(first)) - 1)
+        return g
+    if how == "softer":
+        soft = {"X": "x", "x": "o", "o": "-", "-": "g"}
+        return {k: "".join(soft.get(c, c) for c in v) for k, v in g.items()}
+    if how == "accents" and whole:
+        n = int(round(spb))
+        return {k: "|".join("".join("X" if c in "xo" and i % n == 0 else c for i, c in enumerate(grooves._steps(t)))
+                            for t in _pages(v)) for k, v in g.items()}
+    if how == "cowbell" and "cowbell" not in g and whole:
+        n = int(round(spb))
+        g["cowbell"] = "".join("o" if i % n == 0 else "." for i in range(len(grooves._steps(first))))
+        return g
+    return None
+
+
+DRUM_CHANGES = [
+    ("open", "open hi-hats", "the hi-hat opens on the and of two and four"),
+    ("ghost", "ghost notes", "soft snare notes before the backbeat"),
+    ("kick", "busier kick", "two more kicks, pushing"),
+    ("ride", "on the ride", "the ride cymbal takes the hi-hat's part"),
+    ("busy-hats", "other hi-hats", "the hi-hat busier, or calmer"),
+    ("sparse", "sparse", "kick, snare and a cymbal on each beat only"),
+    ("shaker", "with a shaker", "a shaker in sixteenths over it"),
+    ("tamb", "tambourine on the backbeat", "a tambourine with the snare"),
+    ("clap", "with claps", "a clap with the snare"),
+    ("half", "half time", "the snare only on three"),
+    ("cowbell", "with a cowbell", "a cowbell on each beat"),
+    ("four", "kick on every beat", "the kick four on the floor"),
+    ("claves", "with claves", "the son clave over it"),
+    ("crash", "crash on one", "a crash cymbal at the start of each bar"),
+    ("softer", "softer", "everything played lighter"),
+    ("accents", "accented", "the hits on the beat played hard"),
+]
+
+
+def _roll_fill(groove, beats, which):
+    """A fill on the last beat: a hi-hat roll in thirty-seconds, a snare
+    roll, or a build-up of snare sixteenths over the last two beats. Each
+    line keeps its own steps; the rolling one is made finer."""
+    g = {k: v for k, v in groove.items() if not k.startswith("_")}
+    drum = "hat" if which == "hat" else "snare"
+    clear = ("hat", "open", "pedal", "ride") if which == "hat" else ("snare", "rim", "clap")
+    span_beats = 2 if which == "buildup" else 1
+    if beats < span_beats + 1:
+        return None
+
+    def cleared(t):
+        steps = grooves._steps(t)
+        n = len(steps) / float(beats)
+        start = int(round(len(steps) - n * span_beats))
+        return "".join("." if i >= start else c for i, c in enumerate(steps))
+    for k in list(g):
+        if k in clear and k != drum:
+            g[k] = "|".join(cleared(t) for t in _pages(g[k]))
+    base = _pages(g.get(drum) or next(iter(g.values())))
+    out = []
+    for t in base:
+        steps = grooves._steps(t) if drum in g else ["."] * len(grooves._steps(t))
+        n = len(steps) / float(beats)
+        if abs(n - round(n)) > 1e-6 or n < 1:
+            return None
+        n = int(round(n))
+        fine = 8 if which != "buildup" else 4          # thirty-seconds, or sixteenths
+        per = max(1, fine // n) if fine >= n else 1
+        steps = [c for x in steps for c in [x] + ["."] * (per - 1)]
+        n *= per
+        span = n * span_beats
+        start = len(steps) - span
+        for k in range(span):
+            steps[start + k] = ROLL_LEVELS[min(len(ROLL_LEVELS) - 1, k * len(ROLL_LEVELS) // span)]
+        out.append("".join(steps))
+    g[drum] = "|".join(out)
+    return g
+
+
+ROLL_FILLS = [
+    ("hat", "Hi-hat roll fill", "a hi-hat roll in thirty-seconds on the last beat, rising"),
+    ("snare", "Snare roll fill", "a snare roll in thirty-seconds on the last beat, rising"),
+    ("buildup", "Build-up fill", "the snare in sixteenths over the last two beats, rising"),
+]
+
+
+def _grow(g):
+    beats = g["write_beats"]
+    family = 3 if abs(beats - 3) < 1e-6 else 4
+    for spec in g["band"]:
+        role = spec["role"]
+        pats = spec["patterns"]
+        names = {p["name"] for p in pats}
+        want = GROW.get(role, 0)
+
+        def add(p):
+            if p["name"] not in names:
+                pats.append(p)
+                names.add(p["name"])
+
+        if role == "drums" and any("groove" in p for p in pats):
+            bases = [p for p in pats if "groove" in p and not p.get("fill")]
+            texts = {repr(sorted(p["groove"].items())) for p in pats if "groove" in p}
+            for rnd in range(len(bases)):
+                for how, words, about in DRUM_CHANGES:
+                    for base in bases[rnd:] + bases[:rnd]:
+                        if len([p for p in pats if not p.get("fill")]) >= want:
+                            break
+                        new = _derive_drums(base["groove"], beats, how)
+                        if new is None or repr(sorted(new.items())) in texts \
+                                or f"{base['name']}, {words}" in names:
+                            continue
+                        texts.add(repr(sorted(new.items())))
+                        add(drums(f"{base['name']}, {words}", f"{base['about']}; {about}", new))
+                        break
+            for which, name, about in ROLL_FILLS:
+                new = _roll_fill(bases[0]["groove"], beats, which)
+                if new is not None:
+                    add(fill(name, about, new))
+        elif role == "bass":
+            have = {p.get("line") for p in pats}
+            for name, about, text in POOL_BASS[family]:
+                if len(pats) >= want:
+                    break
+                if text not in have:
+                    add(line(name, about, text))
+        elif role in ("chords", "pad", "arp"):
+            have = {p.get("chords") or p.get("arp") for p in pats}
+            for kind, name, about, text in POOL_CHORDS[family]:
+                if len(pats) >= want:
+                    break
+                if text in have or (role == "arp" and kind != "arp") or (role == "pad" and kind != "chords"):
+                    continue
+                add(arp(name, about, text) if kind == "arp" else chords(name, about, text))
+        elif role == "lead":
+            have = {p.get("melody") for p in pats}
+            for name, about, rhythm in POOL_TUNES[family]:
+                if len(pats) >= want:
+                    break
+                if rhythm not in have:
+                    add(tune(name, about, rhythm))
+
+
+for _g in GENRES:
+    _grow(_g)
+
+
 BY_ID = {g["id"]: g for g in GENRES}
 
 ROLE_WORDS = {"drums": "Drums", "bass": "Bass", "chords": "Chords", "pad": "Held chords", "lead": "Melody",
