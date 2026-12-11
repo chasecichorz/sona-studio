@@ -57,6 +57,7 @@ In Sona Studio itself, <kbd>F1</kbd> opens this guide and
   <li><a href="#keys">Every key, by where you are</a></li>
   <li><a href="#words">Words musicians use</a></li>
   <li><a href="#musicians-words">Words: producer, classical or jazz</a></li>
+  <li><a href="#genres">Any style: a band and grooves from a genre</a></li>
 </ol>
 </nav>
 
@@ -1210,6 +1211,7 @@ song is opened, plays the rest, and loses nothing when you save.</p>
   a new name</li>
   <li><kbd>Control+O</kbd>: open a song or a MIDI file</li>
   <li><kbd>Control+N</kbd>: a new song</li>
+  <li><kbd>Control+Shift+N</kbd>: a new song from a genre</li>
   <li><kbd>Control+E</kbd>: export as a sound file</li>
   <li><kbd>Control+Shift+O</kbd>: import a MIDI file into this song</li>
   <li><kbd>Control+Shift+E</kbd>: export the notes as a MIDI file</li>
@@ -1470,6 +1472,85 @@ no band equivalent: loops, the playhead (the place you are at), pan (left and
 right), mute and solo, effects, plugins and their settings, MIDI, and how
 loud the whole song is measured (LUFS, in Control+L). A recording's own
 volume (Shift+Enter on it) stays in decibels too.</p>
+
+<p><a href="#contents">Back to the contents</a></p>
+
+<!-- ================================================================ -->
+<h2 id="genres">20. Any style: a band and grooves from a genre</h2>
+
+<p>The loop library is mostly electronic music. To make any other kind,
+start from a genre. Sona Studio knows 31 styles and
+variants: Pop, Rock, Metal, Blues, Blues: slow, twelve eight, Jazz, Jazz: waltz, three four, Swing and big band, Funk, Soul and R and B, Soul: ballad, six eight, Gospel, Gospel: ballad, twelve eight, Country, Country: waltz, three four, Bluegrass, Folk, Latin: salsa, Latin: bossa nova, Latin: cumbia, Latin: reggaeton, Reggae, Hip hop, Hip hop: trap, Electronic: house, Electronic: techno, Electronic: drum and bass, Ambient, Orchestral and film, Classical: string quartet, Classical: minuet, three four. For each it knows the usual tempo, the feel (straight,
+swing, shuffle, the clave, the one drop), the time (four beats a bar,
+three for a waltz or a minuet, six eight, twelve eight), the usual key,
+the chords such music uses, and the band that plays it, with real
+instruments: the General MIDI Synth's piano, basses, guitars, strings,
+brass and saxophones, the AVL drum kits of real recorded drums, and
+Buskman's Holiday percussion (congas, claves, cowbell, cajon, shakers)
+for Latin music and folk. Electronic styles use Sona Studio's own
+synthesizers and drum kit. Bluegrass and the classical styles have no
+drums, as they have none; the orchestra has timpani.</p>
+
+<p>Everything is written as notes, new each time, in the song's key and
+at its tempo: nothing is a recording and nothing is anyone's song. The
+same choice always writes the same notes.</p>
+
+<h3 id="genre-new-song">A new song from a genre</h3>
+<ol>
+  <li>Press <kbd>Control+Shift+N</kbd> (or <kbd>F10</kbd>, then
+  <strong>New song from a genre</strong>; <kbd>G</kbd> is its access
+  key).</li>
+  <li><strong>Genre</strong>: Up and Down choose one, and Sona Studio
+  says what it is, its usual tempo and its time. The answers below
+  change to the genre's own.</li>
+  <li><kbd>Tab</kbd> to <strong>Tempo</strong>, <strong>Key</strong> and
+  <strong>Length</strong> if you want others: 8, 16 or 32 bars (a blues
+  is 12, 24 or 36, its twelve-bar form once, twice or three times).</li>
+  <li>Press <kbd>Alt+M</kbd>, <strong>Make the song</strong> (or Tab to
+  the button and press Enter). <kbd>Escape</kbd> makes nothing.</li>
+</ol>
+<p>Sona Studio makes the band's tracks, each with its instrument,
+volume and place between left and right, and a calm, simple first
+arrangement in named sections: 16 bars are a Verse and a Chorus; 32 bars
+are an Intro, Verse, Chorus, Verse 2 and Outro (jazz calls them Head and
+Solos). The intro is only chords; the melody comes in the chorus; the
+drums play a fill before each new section and a crash at its start; and
+everyone ends together on the last chord. Press <kbd>Space</kbd> to hear
+it. Each part on a track is named for its section and pattern, for
+example "Verse: Root eighths". Change it as you like: paste other
+grooves, record your own, change sounds with <kbd>O</kbd>.</p>
+<p>A style in three (a waltz, a minuet, a six eight ballad) is written in
+its own bars of three beats. Sona Studio counts bars in fours, so four
+bars of the waltz are three of Sona Studio's bars, and its sections start
+where both meet: 16 bars of a waltz are 12 of Sona Studio's. The click
+(<kbd>C</kbd>) still clicks in fours.</p>
+
+<h3 id="grooves">Grooves: one pattern at a time</h3>
+<ol>
+  <li>In <strong>Loop kinds</strong>, choose <strong>Grooves</strong>,
+  then <kbd>Tab</kbd> to Loops: the genres.</li>
+  <li><kbd>Enter</kbd> on a genre shows its players (drums, bass, chords,
+  held chords, melody, picking) and a line <strong>New song from this
+  genre</strong>.</li>
+  <li><kbd>Enter</kbd> on a player shows its patterns: for drums three
+  grooves and a fill; for the others each way of playing over each of the
+  genre's chord progressions, with the chords named in the song's key,
+  for example "Root eighths: the root in straight eighth notes. Over E,
+  D, A, E".</li>
+  <li><kbd>Up</kbd> and <kbd>Down</kbd> play each pattern with the
+  band's instrument, at the song's tempo; <kbd>Enter</kbd> or
+  <kbd>Space</kbd> plays it again, <kbd>Space</kbd> or
+  <kbd>Escape</kbd> stops it. <kbd>I</kbd> says what it is.
+  <kbd>Backspace</kbd> goes back.</li>
+  <li><kbd>Control+C</kbd> copies it. In Song, <kbd>Control+V</kbd>
+  pastes it on the track you are on, after what is there (a drum groove
+  is moved to the drums of that track's kit), and <kbd>Control+T</kbd> on
+  a new track with the band's instrument.</li>
+</ol>
+<p>A pasted groove is a part: its notes stay as they are when the song's
+key changes later. To have it in another key, change the key first, then
+copy it again. With jazz words, chords are named as jazz players say
+them: "G 7", "D minor 7".</p>
 
 <p><a href="#contents">Back to the contents</a></p>
 
