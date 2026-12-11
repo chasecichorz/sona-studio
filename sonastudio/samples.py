@@ -795,7 +795,7 @@ GROOVE_COLLECTIONS = [
         {"id": "gmd", "name": "Groove MIDI Dataset", "family": "Grooves", "grooves": True,
          "url": "https://storage.googleapis.com/magentadata/datasets/groove/groove-v1.0.0-midionly.zip",
          "ext": ".zip", "size": 3260318,
-         "sha256": "651cbc524ffb891be1a3e46d89dc82a1cecb09a57c748c7b45b844c4841dcc1e", "bytes": 5479882,
+         "sha256": "651cbc524ffb891be1a3e46d89dc82a1cecb09a57c748c7b45b844c4841dcc1e", "bytes": 9200000,
          "license": "CC BY 4.0",
          "by": "Google LLC (Magenta): Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck and David Bamman",
          "page": "https://magenta.tensorflow.org/datasets/groove"}]},

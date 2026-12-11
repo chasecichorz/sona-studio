@@ -1459,7 +1459,7 @@ Magenta gives it), but not offered in the Sounds window or Get everything
 calls `playedgrooves.build`, which writes
 `samples_dir()/played-grooves/grooves.json`: each performance's file,
 style, drummer, tempo, kind, time signature, bars and phrases (1 second
-for the whole dataset). The real dataset gives 7,970 phrases: beats cut
+for the whole dataset). The real dataset gives 7,990 phrases (7,343 beats and 647 fills): beats cut
 at bar lines into 1, 2, 4 and 8 bars (at most 4, 4, 8 and 4 of them from
 one performance; those with fewer than two hits a bar are left out), and
 647 fills whole.
