@@ -21,6 +21,7 @@ of each style (a backbeat, a walking bass, a clave), not anyone's song.
 """
 
 from . import grooves, loops, sounds
+from . import words as musical
 
 GM_SYNTH = sounds.GM_SYNTH
 AVL = sounds.AVL_KITS
@@ -1525,7 +1526,7 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
             part = parts.make(f"{name}: {what}", base, notes, n * bar_beats)
             track["items"].append({"start": float(start * bar_beats), "loop": part})
     song.name = "New song"
-    song.changed = True
+    song.changed = False        # as a new song from a template: nothing of the person's to lose yet
     song.undo_stack.clear()
     song.redo_stack.clear()
     n = len(song.tracks)
@@ -1534,8 +1535,8 @@ def new_song(gid, tempo=None, key=None, bars=None, have=None, sampled=None):
     counted = f"{bars} bars"
     if bar_beats == 3:
         counted = f"{bars} bars of three ({bars * 3 // 4} of Sona Studio's bars of four)"
-    words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {song.tempo} beats a minute, "
-             f"{loops.key_name(song.root, song.mode)}, {counted}: {shape}. Space plays it.")
+    words = (f"A new song, {g['name']}: {n} track{'s' if n != 1 else ''} ({names}), {musical.tempo(song.tempo)}, "
+             f"{musical.key(loops.key_name(song.root, song.mode))}, {counted}: {shape}. Space plays it.")
     return song, words
 
 

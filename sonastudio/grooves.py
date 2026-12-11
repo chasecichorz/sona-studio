@@ -208,11 +208,19 @@ def chord_at(prog, beat):
     return chord, turn * total + start, turn * total + start + length
 
 
+# A chord as a jazz player says it (words.py, jazz words): 'G 7', 'D minor 7'.
+JAZZ_QUALITY_WORDS = dict(QUALITY_WORDS, **{
+    "7": " 7", "maj7": " major 7", "m7": " minor 7", "m7b5": " half-diminished", "dim7": " diminished 7",
+    "6": " 6", "m6": " minor 6", "9": " 9", "m9": " minor 9", "maj9": " major 9", "mmaj7": " minor major 7",
+    "sus4": " sus 4", "sus2": " sus 2", "add9": " add 9"})
+
+
 def chord_words(chord, root, flats=False):
-    """'G seventh', 'A minor' for a chord in a key."""
-    from . import notes as note_words
+    """'G seventh', 'A minor' for a chord in a key ('G 7' with jazz words)."""
+    from . import notes as note_words, words as musical
     step, quality = chord
-    return note_words.pitch_name((root + step) % 12, flats) + QUALITY_WORDS[quality]
+    table = JAZZ_QUALITY_WORDS if musical.jazz() else QUALITY_WORDS
+    return note_words.pitch_name((root + step) % 12, flats) + table[quality]
 
 
 def progression_words(prog, root, flats=False):

@@ -11,8 +11,10 @@ Keys:
   In Loop kinds
     Up, Down            Sona Studio's own loops, then the loop library's
                         recorded loops by instrument, My loops,
-                        Instruments (every sound a track can have), and
-                        Get the loop library (Enter starts or stops it)
+                        Instruments (every sound a track can have),
+                        Grooves (drums, bass, chords and melodies for any
+                        style), and Get the loop library (Enter starts or
+                        stops it)
 
   Search and filters (for recorded loops and My loops)
     Search              type words: a name, an instrument, a style, a maker;
@@ -36,6 +38,18 @@ Keys:
     Control+C           copy the instrument. In Song, Control+V gives the
                         track you are on its sound, and Control+T makes a new
                         track with it (drum kits go on drum tracks)
+
+  In Loops, when Grooves is chosen in Loop kinds
+    Up, Down            the genres; Enter goes into one: its players, and
+                        "New song from this genre"; Enter on a player shows
+                        its patterns. Up and Down play each, in the song's
+                        key and tempo; Backspace goes back
+    Enter, Space        hear it again; Space or Escape stops it
+    I                   about the genre, player or pattern
+    Control+C           copy the pattern. In Song, Control+V pastes it on
+                        the track you are on (a drum groove moves to that
+                        track's kit); Control+T on a new track, with the
+                        band's instrument
 
   In Song (the tracks)
     Up, Down            the tracks; each says what it has at the playhead
@@ -127,6 +141,10 @@ Keys:
     Control+S           save the song (Control+Shift+S: under a new name)
     Control+O, Control+N  open a song (or a MIDI file, as a new song), start
                         a new one
+    Control+Shift+N     new song from a genre: choose pop, rock, jazz, blues,
+                        salsa, reggae, orchestral and many more, the tempo,
+                        key and length; the band's tracks are made, with
+                        real instruments and a calm first arrangement
     Control+E           export the song as a sound file (WAV)
     Control+Shift+O     import a MIDI file (.mid) into this song, from the
                         bar of the playhead: a track for each of its tracks
@@ -307,6 +325,7 @@ def run_gui():
     from sonastudio import ui_midifile     # MIDI files: import, open, export
     from sonastudio import ui_samples      # getting sampled instruments
     from sonastudio import ui_instruments  # Instruments in Loop kinds
+    from sonastudio import ui_grooves      # Grooves in Loop kinds, New song from a genre
     from sonastudio import ui_edit         # clips, how loud, exporting tracks, templates
 
     def cycle_focus(win, stops, event):
@@ -465,6 +484,7 @@ def run_gui():
             self.stops = [self.kind_list, self.search, self.style_combo, self.tempo_combo, self.keyf_combo,
                           self.sort_combo, self.loop_list, self.track_list, self.tempo_spin, self.key_combo, self.log]
             self.instruments = ui_instruments.Browser(self)     # Instruments in Loop kinds
+            self.grooves = ui_grooves.Grooves(self)             # Grooves in Loop kinds (genres.py)
             self.midi = MidiUI(self, Gtk, Gdk, GLib)    # MIDI keyboards, playing notes, recording
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
@@ -764,6 +784,7 @@ def run_gui():
             n = len(self.mine)
             rows.append((("mine", None), f"My loops, {n}" if n else "My loops, none yet"))
             rows.append((ui_instruments.KIND, ui_instruments.LINE))
+            rows.append((ui_grooves.KIND, ui_grooves.LINE))
             if self.job is not None and self.job.running():
                 rows.append((("get", None), "Getting the loop library. Enter to stop."))
             elif not self.library:
@@ -803,6 +824,8 @@ def run_gui():
                 self.instruments.stop()
             elif kind == ui_instruments.KIND and kind != self.kind:
                 self.instruments.plugins = None         # (asked again: new ones may have been found)
+            if self.kind == ui_grooves.KIND and kind != self.kind:
+                self.grooves.stop()
             self.kind = kind
             self.filters.set_visible(self.recorded() or kind == ui_instruments.KIND)
             for combo in (self.style_combo, self.tempo_combo, self.keyf_combo, self.sort_combo):
@@ -811,6 +834,9 @@ def run_gui():
                                                   else "Search loops")
             if kind == ui_instruments.KIND:
                 self.instruments.show()
+                return
+            if kind == ui_grooves.KIND:
+                self.grooves.show()
                 return
             if self.recorded():
                 self.refilter(announce=False)
@@ -932,6 +958,9 @@ def run_gui():
             if self.kind == ui_instruments.KIND:
                 self.instruments.selected()
                 return
+            if self.kind == ui_grooves.KIND:
+                self.grooves.selected()
+                return
             if self.audition_timer:
                 GLib.source_remove(self.audition_timer)
                 self.audition_timer = 0
@@ -947,6 +976,9 @@ def run_gui():
             if self.kind == ui_instruments.KIND:
                 self.instruments.activated()
                 return
+            if self.kind == ui_grooves.KIND:
+                self.grooves.activated()
+                return
             if row.item == "more":
                 self.show_more()
             elif row.item == ("get", None):
@@ -960,6 +992,8 @@ def run_gui():
                 return False
             if self.kind == ui_instruments.KIND:
                 return self.instruments.key(key)
+            if self.kind == ui_grooves.KIND:
+                return self.grooves.key(key)
             if key in ("i", "I"):
                 loop = self.current_loop()
                 if loop is None:
@@ -1129,6 +1163,9 @@ def run_gui():
             if self.kind == ui_instruments.KIND:
                 self.instruments.copy()
                 return
+            if self.kind == ui_grooves.KIND:
+                self.grooves.copy()
+                return
             loop = self.current_loop()
             if loop is None:
                 self.say("Choose a loop in Loops first.")
@@ -1242,6 +1279,9 @@ def run_gui():
                 return
             if ui_instruments.is_instrument(self.clipboard):
                 ui_instruments.paste(self, new_track)       # a sound, from Instruments
+                return
+            if ui_grooves.is_groove(self.clipboard):
+                ui_grooves.paste(self, times, new_track)    # a pattern, from Grooves
                 return
             index, words = self.song.paste(self.clipboard, self.playhead, self.track_index, times,
                                            new_track=new_track)
@@ -1940,6 +1980,9 @@ def run_gui():
             if ctrl:
                 if typing and lower in ("c", "v", "x", "a", "z", "y"):
                     return False
+                if lower == "n" and shift:
+                    self.grooves.new_song()         # New song from a genre
+                    return True
                 actions = {
                     "q": self.on_close, "e": self.export, "g": self.go_to_bar,
                     "o": self.open_song, "n": self.new_song,

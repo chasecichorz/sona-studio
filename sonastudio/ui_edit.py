@@ -350,6 +350,9 @@ class EditUI:
         item("Export the marked bars", self.export_marked)
         item("Export each track as a sound file of its own", self.export_tracks)
         menu.append(Gtk.SeparatorMenuItem())
+        genre = Gtk.MenuItem.new_with_mnemonic("New song from a _genre... (Control+Shift+N)")    # ui_grooves.py
+        genre.connect("activate", lambda _m: win.grooves.new_song())
+        menu.append(genre)
         item("Save as a template...", self.save_template)
         names = templates.names(self.studio_folder())
         if not names:
