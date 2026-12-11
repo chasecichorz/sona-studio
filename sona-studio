@@ -442,6 +442,8 @@ def run_gui():
     from sonastudio import ui_time         # tempo changes, markers, quantize and humanize
     from sonastudio import ui_nudge        # the nudge amount, slip, trim, positions in ticks
     from sonastudio import ui_mix          # automation, buses and sends, export choices, autosave
+    from sonastudio import ui_preview      # loops previewed with the song, in time
+    from sonastudio import preview as previews
 
     def cycle_focus(win, stops, event):
         """Tab and Shift+Tab move between the stops; a list is one stop."""
@@ -493,8 +495,10 @@ def run_gui():
             self.loud_bar = 1            # the bar where it began
             self.loud_skip = 0           # looks to pass over: they hold sound from before a change
             self.auditioning = False
+            self.previewing = False      # the loop heard is previewed with the song (ui_preview.py)
             self.audition_timer = 0
             self.poll_timer = 0
+            previews.load()
             self.filling = False
             self.engine_ok = False
             self.drums = drums_folder()
@@ -1174,6 +1178,8 @@ def run_gui():
 
         def on_loop_key(self, _lb, event):
             key = Gdk.keyval_name(event.keyval)
+            if ui_preview.key(self, event):     # P, Control+Up, Control+Down: previews with the song
+                return True
             if event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
                 return False
             if self.kind == ui_instruments.KIND:
@@ -1205,6 +1211,31 @@ def run_gui():
             loop = self.current_loop()
             if loop is None or self.engine is None or not self.engine_ok:
                 return False
+            if ui_preview.wanted(self) and self.preview_with_song(loop):
+                return False
+            return self.audition_alone(loop)
+
+        def preview_with_song(self, loop):
+            """While the song plays: the loop along with it, in time
+            (ui_preview.py). False when it must be heard on its own."""
+            alone = lambda: self.audition_alone(loop)      # noqa: E731
+            if loop.get("kind") == "audio":
+                path = self.resolve(loop)
+                if path is None:
+                    self.say(f"The sound file of {loop['name']} is missing.")
+                    return True
+                return ui_preview.hear(self, {
+                    "sound": {"kind": "audio"}, "gain_db": 0.0, "name": loop["name"], "notes": [],
+                    "length": library.beats_at(loop, self.song.tempos, self.play_beat),
+                    "audio": previews.audio(loop, path, self.song)}, alone)
+            sound = loops.SOUNDS.get(loop["sound"], {})
+            return ui_preview.hear(self, {
+                "sound": loops.engine_sound(loop["sound"], self.drums, self.patches),
+                "gain_db": sound.get("gain_db", 0.0), "length": loop_beats(loop),
+                "notes": loops.realise(loop, self.song.root, self.song.mode)}, alone)
+
+        def audition_alone(self, loop):
+            """The loop on its own (the song stopped first): as it always was."""
             self.playing = False
             self.stop_polling()
             if loop.get("kind") == "audio":
@@ -1323,8 +1354,9 @@ def run_gui():
                 GLib.source_remove(self.audition_timer)
                 self.audition_timer = 0
             if self.auditioning and self.engine is not None:
-                self.engine.send("audition_stop")
-            self.auditioning = False
+                # A preview with the song stops; the song goes on.
+                self.engine.send("preview_stop" if self.previewing else "audition_stop")
+            self.auditioning = self.previewing = False
 
         def on_set_focus(self, _win, widget):
             # Leaving Loops stops the loop being heard.
@@ -1696,7 +1728,14 @@ def run_gui():
 
         # ----- playing -----
         def toggle_play(self):
-            if self.focus_in(self.loop_list):
+            if self.focus_in(self.loop_list) and self.playing and previews.with_song():
+                # The song plays along with what is previewed: Space stops both.
+                if self.audition_timer:
+                    GLib.source_remove(self.audition_timer)
+                    self.audition_timer = 0
+                self.say_too_loud()
+                self.stop()
+            elif self.focus_in(self.loop_list):
                 if self.auditioning or self.audition_timer:
                     self.stop_audition()
                 else:
@@ -1725,7 +1764,7 @@ def run_gui():
             if self.audition_timer:
                 GLib.source_remove(self.audition_timer)
                 self.audition_timer = 0
-            self.auditioning = False
+            self.auditioning = self.previewing = False
             loop = list(self.loop_bars()) if self.loop_on else None
             start = self.playhead
             if not loop and start >= self.song.end():
@@ -1758,6 +1797,8 @@ def run_gui():
                 self.engine.send("stop")
             if self.playing:
                 self.mix.stopped(self.mix.beat_now())     # recorded automation becomes points
+            if self.previewing:
+                self.auditioning = self.previewing = False     # (the engine ends the preview with the song)
             self.playing = False
             self.loud_since = None
             self.stop_polling()
@@ -1785,6 +1826,7 @@ def run_gui():
             if not self.playing or not msg.get("ok"):
                 return
             self.play_beat = float(msg.get("beat", 0))
+            ui_preview.polled(self, msg)
             self.count_choruses()
             self.mix.polled(self.play_beat)
             if not msg.get("playing"):

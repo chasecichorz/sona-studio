@@ -20,7 +20,7 @@ arrangement.
 
 from gi.repository import GLib, Gtk
 
-from . import genres, grooves, samples, sounds, ui_plugins
+from . import genres, grooves, samples, sounds, ui_plugins, ui_preview
 from . import words as musical
 
 KIND = ("grooves", None)
@@ -236,13 +236,19 @@ class Grooves:
             return False
         part = self.part(item[1])
         inst = part["_instrument"]
-        win.stop_audition()
-        win.playing = False
-        win.stop_polling()
-        win.engine.send("audition", win.on_audition,
-                        sound=sounds.engine_sound(inst, part["sound"], win.drums, win.patches),
-                        gain_db=sounds.gain_of(inst, part["sound"]) + part["_volume"],
-                        length=part.get("beats") or part["bars"] * 4, notes=part["notes"])
+        fields = {"sound": sounds.engine_sound(inst, part["sound"], win.drums, win.patches),
+                  "gain_db": sounds.gain_of(inst, part["sound"]) + part["_volume"],
+                  "length": part.get("beats") or part["bars"] * 4, "notes": part["notes"]}
+
+        def alone():
+            win.stop_audition()
+            win.playing = False
+            win.stop_polling()
+            win.engine.send("audition", win.on_audition, **fields)
+        # While the song plays: along with it, in time, on the groove's own
+        # instrument (ui_preview.py); else on its own, as before.
+        if not ui_preview.hear(win, fields, alone):
+            alone()
         return False
 
     def stop(self):
