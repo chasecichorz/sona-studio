@@ -37,6 +37,15 @@ inline std::atomic<double> songBpm { 110.0 };
    right). In the centre both are as they come. To one side, that side
    comes up (by 3 dB when hard over) and the other goes down to nothing,
    so that the two together stay as loud ("equal power"). */
+/* The song's pan law (mixer.py): how loud the two sides are as a track
+   moves. 0 is the rule below, Sona Studio's own from the start; 1 the
+   classic equal-power law, 3 decibels down in the centre; 2 the straight
+   line, 6 decibels down in the centre; 3 balance: the centre as it is,
+   the far side fades and the near side stays. */
+inline std::atomic<int> law { 0 };
+
+inline void gainsForLaw (int which, float place, float& left, float& right) noexcept;
+
 inline void gainsFor (float place, float& left, float& right) noexcept
 {
     place = juce::jlimit (-1.0f, 1.0f, place);
@@ -65,6 +74,32 @@ inline void gainsFor (float place, float& left, float& right) noexcept
     const float angle = (place + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
     left  = juce::MathConstants<float>::sqrt2 * std::cos (angle);
     right = juce::MathConstants<float>::sqrt2 * std::sin (angle);
+}
+
+inline void gainsForLaw (int which, float place, float& left, float& right) noexcept
+{
+    place = juce::jlimit (-1.0f, 1.0f, place);
+
+    switch (which)
+    {
+        case 1:     // equal power, -3 dB in the centre, 0 dB hard over
+        {
+            gainsFor (place, left, right);
+            left *= juce::MathConstants<float>::sqrt2 * 0.5f;
+            right *= juce::MathConstants<float>::sqrt2 * 0.5f;
+            return;
+        }
+        case 2:     // a straight line: -6 dB in the centre
+            left = 0.5f * (1.0f - place);
+            right = 0.5f * (1.0f + place);
+            return;
+        case 3:     // balance
+            left = place > 0 ? 1.0f - place : 1.0f;
+            right = place < 0 ? 1.0f + place : 1.0f;
+            return;
+        default:
+            gainsFor (place, left, right);
+    }
 }
 
 //==============================================================================
@@ -105,7 +140,7 @@ public:
         // to its place, once. Every other time (a song that is opened,
         // a sound file being made) it is at its place from the start.
         if (! glideIn.exchange (false))
-            gainsFor (where(), l, r);
+            gainsForLaw (law.load(), where(), l, r);
 
         left.reset (sampleRate, 0.02);
         right.reset (sampleRate, 0.02);
@@ -119,7 +154,7 @@ public:
             return;
 
         float l = 1.0f, r = 1.0f;
-        gainsFor (where(), l, r);
+        gainsForLaw (law.load(), where(), l, r);
         left.setTargetValue (l);
         right.setTargetValue (r);
 

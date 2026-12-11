@@ -1094,6 +1094,7 @@ class EffectsDialog(Window):
 
     def add(self):
         choices = [({"kind": "builtin", "type": t, "name": name}, name) for t, name in sounds.BUILTIN_EFFECTS]
+        choices += [({"strip": key}, name) for key, name, _parts in sounds.STRIPS]       # several at once
         for p in sounds.effects_to_offer(self.plugins):
             name, line = sounds.effect_offer(p)
             choices.append(({"kind": "plugin", "plugin": p["key"], "name": name}, line))
@@ -1112,7 +1113,10 @@ class EffectsDialog(Window):
             from . import ui_windows
             ui_windows.open_windows(self.win, parent=self)
             return
-        uid, words = sounds.add_effect(self.win.song, self.track_index, picked)
+        if picked.get("strip"):
+            uid, words = sounds.add_strip(self.win.song, self.track_index, picked["strip"])
+        else:
+            uid, words = sounds.add_effect(self.win.song, self.track_index, picked)
         self.did(words, uid)
         row = self.list.get_selected_row()
         if row:

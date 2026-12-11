@@ -88,15 +88,69 @@ GM_NAMES = [
 # The effects that are always there (Tracktion's own, and Sona Studio's
 # Auto pan), by the names they are offered under.
 BUILTIN_EFFECTS = [
+    # Sona Studio's own (engine/effects.h), the tools of mixing first.
+    ("sonaEq", "Equalizer (low cut, bass, three middle bands, treble, high cut, each where you choose)"),
+    ("sonaCompressor", "Compressor (evens out loud and quiet; threshold, ratio, knee and makeup)"),
+    ("sonaLimiter", "Limiter (keeps the loudest moments under a ceiling; the last effect of the whole song)"),
+    ("sonaGate", "Gate and expander (silences or softens the quiet parts between notes)"),
+    ("sonaDeesser", "De-esser (softens sharp S sounds in a voice)"),
+    ("sonaSaturation", "Saturation (warm distortion: tape, clipping or valve)"),
+    ("sonaImager", "Stereo width (wider or narrower, the bass in mono)"),
+    ("sonaHighPass", "High-pass filter (takes away the bass, 12 to 48 decibels an octave)"),
+    ("sonaLowPass", "Low-pass filter (takes away the treble, 12 to 48 decibels an octave)"),
     ("reverb", "Reverb (the sound of a room)"),
     ("delay", "Echo"),
-    ("4bandEq", "Tone (bass, middle, treble)"),
-    ("compressor", "Compressor (evens out loud and quiet)"),
     ("chorus", "Chorus"),
+    ("sonaFlanger", "Flanger (a sweeping, jet plane sound)"),
     ("phaser", "Phaser"),
-    ("lowpass", "Low-pass filter"),
+    ("sonaTremolo", "Tremolo (the sound pulses louder and softer)"),
+    ("sonaVibrato", "Vibrato (the pitch wavers)"),
     ("autopan", "Auto pan (moves the sound left and right by itself)"),     # Sona Studio's own (engine/pan.h)
+    # Tracktion's own, as they always were.
+    ("4bandEq", "Tone (bass, middle, treble)"),
+    ("compressor", "Simple compressor (evens out loud and quiet)"),
+    ("lowpass", "Simple low-pass filter"),
 ]
+
+# Channel strips: several of Sona Studio's own effects at once, set for a
+# kind of track (their settings by id, in their own units; engine/effects.h).
+# Each is added as the effects it is made of, so each can be changed,
+# switched off or taken away on its own.
+STRIPS = [
+    ("vocal", "Channel strip: vocal (low cut, equalizer, compressor, de-esser)", [
+        ("sonaHighPass", "High-pass filter", {"freq": 90, "slope": 1}),
+        ("sonaEq", "Equalizer", {"lowmid_freq": 300, "lowmid_gain": -2, "highmid_freq": 3000, "highmid_gain": 2,
+                                 "highshelf_freq": 10000, "highshelf_gain": 2}),
+        ("sonaCompressor", "Compressor", {"threshold": -20, "ratio": 3, "attack": 5, "release": 100, "knee": 6,
+                                          "makeup": 4}),
+        ("sonaDeesser", "De-esser", {"freq": 6500, "threshold": -28, "amount": 6}),
+    ]),
+    ("drums", "Channel strip: drums (low cut, equalizer, compressor, a little saturation)", [
+        ("sonaHighPass", "High-pass filter", {"freq": 30, "slope": 0}),
+        ("sonaEq", "Equalizer", {"lowshelf_freq": 80, "lowshelf_gain": 2, "lowmid_freq": 400, "lowmid_gain": -3,
+                                 "highshelf_freq": 10000, "highshelf_gain": 2}),
+        ("sonaCompressor", "Compressor", {"threshold": -16, "ratio": 4, "attack": 15, "release": 120, "knee": 3,
+                                          "makeup": 3}),
+        ("sonaSaturation", "Saturation", {"drive": 3, "kind": 0, "mix": 50}),
+    ]),
+    ("bass", "Channel strip: bass (low cut, equalizer, compressor, warmth, the bass in mono)", [
+        ("sonaHighPass", "High-pass filter", {"freq": 30, "slope": 1}),
+        ("sonaEq", "Equalizer", {"lowshelf_freq": 80, "lowshelf_gain": 2, "lowmid_freq": 250, "lowmid_gain": -2,
+                                 "mid_freq": 800, "mid_gain": 1.5}),
+        ("sonaCompressor", "Compressor", {"threshold": -18, "ratio": 4, "attack": 20, "release": 150, "knee": 6,
+                                          "makeup": 3}),
+        ("sonaSaturation", "Saturation", {"drive": 4, "kind": 2, "mix": 30}),
+        ("sonaImager", "Stereo width", {"width": 60, "bass_mono": 3}),
+    ]),
+    ("master", "Channel strip: master, for the whole song (low cut, gentle compressor, the bass in mono, limiter)", [
+        ("sonaHighPass", "High-pass filter", {"freq": 25, "slope": 0}),
+        ("sonaCompressor", "Compressor", {"threshold": -12, "ratio": 2, "attack": 30, "release": 200, "knee": 12,
+                                          "makeup": 1.5}),
+        ("sonaImager", "Stereo width", {"width": 100, "bass_mono": 2}),
+        ("sonaLimiter", "Limiter", {"ceiling": -1, "gain": 3, "release": 100}),
+    ]),
+]
+STRIP_NAMES = {k: name for k, name, _parts in STRIPS}
 BUILTIN_NAMES = dict(BUILTIN_EFFECTS)
 
 # Effect plugins that come with Sona Studio and whose own names say
@@ -359,6 +413,8 @@ def engine_effects(effects):
             spec["type"] = e.get("type", "")
         if e.get("state"):
             spec["state"] = e["state"]
+        elif e.get("settings"):
+            spec["settings"] = dict(e["settings"])      # a channel strip's, until it has a state of its own
         out.append(spec)
     return out
 
@@ -953,9 +1009,32 @@ def add_effect(song, track_index, effect):
         new["plugin"] = effect["plugin"]
     else:
         new["type"] = effect["type"]
+    if effect.get("settings"):
+        new["settings"] = dict(effect["settings"])      # a channel strip's (STRIPS)
     effects_of(song, track_index).append(new)
     n = len(effects_of(song, track_index))
     return uid, f"{name} added to {owner_words(song, track_index)}, effect {n} of {n}."
+
+
+def add_strip(song, track_index, key):
+    """A channel strip (STRIPS): its effects added after the others, one
+    thing to undo. Returns (the first one's uid, words)."""
+    found = next((s for s in STRIPS if s[0] == key), None)
+    if found is None:
+        return None, "There is no such channel strip."
+    _key, name, parts = found
+    effects_of(song, track_index)
+    short = short_name(name)
+    song.change(f"add {short} to {owner_words(song, track_index)}")
+    first = None
+    for etype, ename, settings in parts:
+        uid = f"e{song.next_effect}"
+        song.next_effect += 1
+        effects_of(song, track_index).append({"uid": uid, "kind": "builtin", "type": etype, "name": ename, "on": True,
+                                              "settings": dict(settings)})
+        first = first or uid
+    names = ", ".join(p[1] for p in parts)
+    return first, f"{short} added to {owner_words(song, track_index)}: {names}, each with its settings for it."
 
 
 def _find(effects, uid):
@@ -1066,6 +1145,9 @@ def read_effects(data, song):
             new["name"] = str(e.get("name") or "Effect")
         if isinstance(e.get("state"), str) and e["state"]:
             new["state"] = e["state"]
+        if isinstance(e.get("settings"), dict):
+            new["settings"] = {str(k): float(v) for k, v in e["settings"].items()
+                               if isinstance(v, (int, float)) and not isinstance(v, bool)}
         if e.get("crashed") is True:
             new["crashed"], new["on"] = True, False     # switched off after it crashed (guard.py)
         song.next_effect += 1

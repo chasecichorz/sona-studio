@@ -168,6 +168,17 @@ struct Behaviour  : public te::EngineBehaviour
     bool addSystemAudioIODeviceTypes() override     { return ! useNullAudio(); }
     bool shouldOpenAudioInputByDefault() override   { return false; }
     bool canScanPluginsOutOfProcess() override      { return true; }      // plugins.h
+
+    /* Room for a whole channel strip on a track and on the whole song
+       (Tracktion's own limits are 16 and 4): the mixer's parts (mixer.h)
+       and the song's meter take places too. */
+    te::EditLimits getEditLimits() override
+    {
+        te::EditLimits limits;
+        limits.maxPluginsOnTrack = 64;
+        limits.maxNumMasterPlugins = 32;
+        return limits;
+    }
 };
 
 //==============================================================================
@@ -348,6 +359,8 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 #include "guard.h"
 // A track's place between left and right, and the Auto pan effect.
 #include "pan.h"
+// Sona Studio's own effects: equalizer, compressor, limiter and the rest.
+#include "effects.h"
 
 //==============================================================================
 // Instruments, effects and their settings.
@@ -358,6 +371,9 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 
 // Buses, sends, a track's output, sidechains and automation.
 #include "mix.h"
+
+// The mixing console: input trim, phase, width, and the meters.
+#include "mixer.h"
 
 //==============================================================================
 class Studio
@@ -400,6 +416,8 @@ public:
         plugins = std::make_unique<Plugins> (engine, *edit);      // plugins.h
         pan::registerTypes (engine);                              // pan.h
         mix::registerTypes (engine);                              // mix.h
+        fx::registerTypes (engine);                               // effects.h
+        mixer::registerTypes (engine);                            // mixer.h
 
         midi = std::make_unique<MidiRig> (engine, *edit, nullAudio != nullptr,
             [this] (const juce::String& id) -> te::AudioTrack*
@@ -516,6 +534,7 @@ public:
         if (cmd == "click")          return click (msg);
         if (cmd == "click_beats")    return clickBeats (msg);
         if (cmd == "state")          return state();
+        if (cmd == "meters")         return meters (msg);
         if (cmd == "render")         return render (msg);
         if (cmd == "file_peak")      return filePeak (msg);
         if (cmd == "note")           return midi->note (msg, arrived);
@@ -583,6 +602,8 @@ private:
         // mix.h: a bus's return, the mute that can be automated, the
         // sends, where the sound goes, and the automated settings.
         te::Plugin::Ptr ret, gate;
+        // mixer.h: input trim and phase, width, and the meter.
+        te::Plugin::Ptr input, width, meter;
         std::vector<mix::Send> sends;
         juce::String outputTo;
         std::map<juce::String, mix::Lane> lanes;
@@ -593,6 +614,7 @@ private:
 
     std::map<juce::String, Slot> slots;
     std::map<juce::String, mix::Lane> songLanes;      // mix.h: the whole song's automation
+    te::Plugin::Ptr songMeter;                        // mixer.h: the whole song's meter
     juce::String auditioning;     // the audition slot playing now, if any
     juce::var songLoop;           // [start, end] in beats, or nothing
     bool clickWanted = false;     // a click on each beat while the song plays
@@ -1661,6 +1683,9 @@ private:
         if (msg.hasProperty ("meter"))
             meter->set (msg["meter"]);      // meter.h: where the click plays
 
+        if (msg.hasProperty ("pan_law"))
+            pan::law = juce::jlimit (0, 3, static_cast<int> (msg["pan_law"]));      // mixer.py
+
         if (msg.hasProperty ("master_db"))
             edit->getMasterVolumePlugin()->setVolumeDb (static_cast<float> (
                 juce::jlimit (-60.0, 6.0, static_cast<double> (msg["master_db"]))));
@@ -1711,15 +1736,25 @@ private:
                     problems.add (error);
 
                 mix::setReturn (*edit, *slot.track, slot.ret, isBus ? static_cast<int> (t.getProperty ("bus", 0)) : -1);
-                plugins->setEffects (slot.track->pluginList, slot.instrument != nullptr ? slot.instrument.get() : slot.ret.get(),
+                // mixer.h: input trim and phase, right after the instrument.
+                auto* first = slot.instrument != nullptr ? slot.instrument.get() : slot.ret.get();
+                mixer::setInput (*edit, slot.track->pluginList, slot.input, first,
+                                 static_cast<float> (static_cast<double> (t.getProperty ("trim_db", 0.0))),
+                                 static_cast<int> (t.getProperty ("invert", 0)));
+                plugins->setEffects (slot.track->pluginList, slot.input != nullptr ? slot.input.get() : first,
                                      slot.chain, t["effects"], problems);
                 setGain (slot, static_cast<double> (t.getProperty ("gain_db", 0.0)));
                 // pan.h: left or right of the centre, -1 to 1 (left out: the
                 // centre); there to be moved when its place is automated.
                 pan::setTrackPan (*edit, *slot.track, slot.panner, static_cast<double> (t.getProperty ("pan", 0.0)),
-                                  hasLane (t["automation"], "pan"));
+                                  hasLane (t["automation"], "pan") || pan::law == 1 || pan::law == 2);
                 mix::setGate (*edit, *slot.track, slot.gate, hasLane (t["automation"], "mute"));
+                mixer::setWidth (*edit, *slot.track, slot.width,
+                                 static_cast<float> (static_cast<double> (t.getProperty ("width", 100.0)) / 100.0),
+                                 slot.panner.get(), slot.gate.get());
                 mix::setSends (*edit, *slot.track, slot.sends, t["sends"], slot.panner.get(), slot.gate.get());
+                if (auto* m = mixer::ensureMeter (*edit, slot.track->pluginList, slot.meter))
+                    m->toBeats = [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); };
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
                 slot.transpose = juce::jlimit (-48, 48, static_cast<int> (t.getProperty ("transpose", 0)));
                 notes += setClips (slot, t["clips"], problems, inUse);
@@ -1778,6 +1813,14 @@ private:
 
         if (msg.hasProperty ("effects"))
             setSidechains (songEffects, msg["effects"], problems);
+
+        // mixer.h: the whole song's meter, after its effects; Tracktion's
+        // master volume comes after it, and is counted in.
+        if (auto* m = mixer::ensureMeter (*edit, edit->getMasterPluginList(), songMeter))
+        {
+            m->masterVolume = edit->getMasterVolumePlugin().get();
+            m->toBeats = [this] (double seconds) { return timeToBeat (te::TimePosition::fromSeconds (seconds)); };
+        }
 
         if (msg.hasProperty ("automation") || ! songLanes.empty())
             setSongLanes (msg["automation"]);
@@ -2589,6 +2632,7 @@ private:
         readyToPlay();
         edit->clickTrackEnabled = clickWanted;
         takePeakDb();     // what was loud before does not count
+        resetMeters();    // mixer.h: each playing is measured on its own
         transport.play (false);
         return state();
     }
@@ -2799,6 +2843,45 @@ private:
         const double from = static_cast<double> (msg.getProperty ("from", 0.0));
         const double to = juce::jmin (from + 512.0, static_cast<double> (msg.getProperty ("to", from + 16.0)));
         return Reply().set ("ok", true).set ("clicks", meter->clicks (from, to)).toVar();
+    }
+
+    /* mixer.h: the meters of every track and bus, and of the whole song:
+       {"tracks": {ID: {...}}, "song": {...}} (Meter::report). "reset":
+       true starts them all again after they were read. */
+    juce::var meters (const juce::var& msg)
+    {
+        juce::DynamicObject::Ptr tracks (new juce::DynamicObject());
+
+        for (auto& [id, slot] : slots)
+            if (! slot.audition)
+                if (auto* m = dynamic_cast<mixer::Meter*> (slot.meter.get()))
+                    tracks->setProperty (id, m->report());
+
+        auto reply = Reply().set ("ok", true).set ("tracks", juce::var (tracks.get()));
+
+        if (auto* m = dynamic_cast<mixer::Meter*> (songMeter.get()))
+            reply.set ("song", m->report());
+
+        reply.set ("latency_samples", [this]
+        {
+            auto* context = edit->getTransport().getCurrentPlaybackContext();
+            return context != nullptr ? context->getLatencySamples() : 0;
+        }());
+
+        if (static_cast<bool> (msg.getProperty ("reset", false)))
+            resetMeters();
+
+        return reply.toVar();
+    }
+
+    void resetMeters()
+    {
+        for (auto& [id, slot] : slots)
+            if (auto* m = dynamic_cast<mixer::Meter*> (slot.meter.get()))
+                m->reset();
+
+        if (auto* m = dynamic_cast<mixer::Meter*> (songMeter.get()))
+            m->reset();
     }
 
     juce::var state()

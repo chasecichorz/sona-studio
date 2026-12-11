@@ -420,7 +420,8 @@ struct Param
             const auto range = inner->getValueRange();
 
             if (range.getLength() > 0)
-                return juce::jlimit (0.0f, 1.0f, (*d - range.getStart()) / range.getLength());
+                return juce::jlimit (0.0f, 1.0f, inner->valueRange.convertTo0to1 (
+                                                     juce::jlimit (range.getStart(), range.getEnd(), *d)));
         }
 
         return -1.0f;
@@ -481,14 +482,16 @@ struct Param
         if (range.getLength() <= 0)
             return -1.0f;
 
-        return juce::jlimit (0.0f, 1.0f, (inner->stringToValue (s) - range.getStart()) / range.getLength());
+        return juce::jlimit (0.0f, 1.0f, inner->valueRange.convertTo0to1 (
+                                             juce::jlimit (range.getStart(), range.getEnd(), inner->stringToValue (s))));
     }
 
 private:
     float toInner (float v) const
     {
-        const auto range = inner->getValueRange();
-        return range.getStart() + v * range.getLength();
+        // (By the parameter's own range, which may be skewed: frequencies
+        // of Sona Studio's own effects, effects.h.)
+        return inner->valueRange.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, v));
     }
 };
 
@@ -976,8 +979,12 @@ public:
                     effect.plugin->setEnabled (on);
 
                 const auto state = s.getProperty ("state", juce::String()).toString();
+                // effects.h: a channel strip's settings count as its state
+                // until it has one of its own.
+                const auto kept = state.isNotEmpty() || ! s.hasProperty ("settings")
+                                      ? state : "settings:" + juce::JSON::toString (s["settings"], true);
 
-                if (hashOf (state) != effect.stateHash)
+                if (hashOf (kept) != effect.stateHash)
                 {
                     // Other settings than it has: on a new one, if it was
                     // given some before (see ensureInstrument).
@@ -1005,7 +1012,7 @@ public:
                         problems.add ("The settings of the effect " + effect.plugin->getName()
                                       + " in this song could not be read, so it is as it comes.");
 
-                    effect.stateHash = hashOf (state);
+                    effect.stateHash = hashOf (kept);
                 }
             }
 
@@ -1036,6 +1043,9 @@ public:
                             te::CompressorPlugin::xmlTypeName, te::ChorusPlugin::xmlTypeName, te::PhaserPlugin::xmlTypeName,
                             te::LowPassPlugin::xmlTypeName,
                             pan::AutoPan::xmlTypeName })        // pan.h: Sona Studio's own
+            list.add (juce::String (type));
+
+        for (auto* type : fx::types())                      // effects.h: Sona Studio's own
             list.add (juce::String (type));
 
         return list;
@@ -1903,6 +1913,12 @@ private:
         }
 
         list.insertPlugin (plugin, 0, nullptr);
+
+        // effects.h: a channel strip's settings, for one with no state yet.
+        if (auto* own = dynamic_cast<fx::Fx*> (plugin.get()))
+            if (spec.getProperty ("state", juce::String()).toString().isEmpty())
+                own->setValues (spec["settings"]);
+
         return plugin;
     }
 

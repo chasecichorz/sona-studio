@@ -14,7 +14,7 @@ import json
 import os
 
 from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
-from . import automation, mixing
+from . import automation, mixer, mixing
 from . import grid, tempo as tempos, ticks
 from . import words as musical
 
@@ -127,6 +127,7 @@ class Song:
         self.scale = None           # another scale than the key's, snapping, degrees (scales.py)
         self.follow_key = True      # recorded loops are moved to the song's key
         self.volume = 0             # the whole song, decibels from normal
+        self.pan_law = 0            # how loud each side is as a track moves (mixer.py)
         self.volume_run = None      # (whose, from): volume steps that undo as one
         self.effects = []           # the effects of the whole song (sounds.py)
         self.sections = []          # names for parts of the song: [{"beat", "name"}] (bars.py)
@@ -231,7 +232,7 @@ class Song:
     def _snapshot(self):
         return {"tempo": self.tempo, "tempo_changes": self.tempos.to_json(),
                 "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
-                "scale": copy.deepcopy(self.scale),
+                "pan_law": self.pan_law, "scale": copy.deepcopy(self.scale),
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track,
@@ -243,6 +244,7 @@ class Song:
         self.root, self.mode = snap["root"], snap["mode"]
         self.scale = copy.deepcopy(snap.get("scale"))
         self.volume = snap.get("volume", 0)
+        self.pan_law = snap.get("pan_law", 0)
         self.effects = copy.deepcopy(snap.get("effects", []))
         self.next_effect = max(self.next_effect, snap.get("next_effect", 1))
         self.sections = copy.deepcopy(snap.get("sections", []))
@@ -724,6 +726,7 @@ class Song:
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
             mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
+            mixer.engine_fields(track, out[-1])             # input trim, phase, width (mixer.py)
             lanes = automation.engine_lanes(self, track, gain,
                                             overrides=overrides)
             if lanes:
@@ -767,9 +770,11 @@ class Song:
                 # those of an effect are written with the effect.
                 out["controls"] = copy.deepcopy(t["controls"])
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
+            mixer.write_track(t, out)               # input trim, phase, width (mixer.py)
             lanes = automation.write(self, t)
             if lanes:
                 out["automation"] = lanes
+        mixer.write_song(self, data)                    # the pan law (mixer.py)
         if self.effects:
             data["effects"] = sounds.write_effects(self.effects)
             mixing.write_sidechains(self, self.effects, data["effects"])
@@ -881,6 +886,9 @@ class Song:
             # Sends, outputs, sidechains and automation name tracks by their
             # place in the file (mixing.py, automation.py).
             mixing.read_links(song, raw_tracks, data.get("effects"))
+            for track, raw in raw_tracks:
+                mixer.read_track(track, raw)        # input trim, phase, width (mixer.py)
+            mixer.read_song(song, data)
             ids = [tr["id"] for tr, _raw in raw_tracks]
             for track, raw in raw_tracks:
                 ok = isinstance(raw.get("effects"), list) and len(raw["effects"]) == len(track.get("effects") or [])
