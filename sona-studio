@@ -5,10 +5,10 @@ Copy a loop, move to a bar of the song, paste it. Loops follow the song's
 tempo and key by themselves.
 
 Keys:
-    F10, or Alt alone   the menu bar: File, Edit, Song, Track, Mix, Tools,
-                        View, Help. Every command is in it, with its key
-    Alt+F, Alt+E, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V, Alt+H  open File, Edit,
-                        Song, Track, Mix, Tools, View, Help
+    F10, or Alt alone   the menu bar: File, Edit, Clip, Song, Track, Mix,
+                        Tools, View, Help. Every command is in it, with its key
+    Alt+F, Alt+E, Alt+C, Alt+N, Alt+T, Alt+X, Alt+O, Alt+V, Alt+H  open File,
+                        Edit, Clip, Song, Track, Mix, Tools, View, Help
     F3                  find a command: type part of its name, Enter does it
     Tab, Shift+Tab      move between Library, the search and filters,
                         Loops, Song, Tempo, Key, Time signature, Messages
@@ -159,7 +159,8 @@ Keys:
     Control+Shift+Left, Control+Shift+Right  a bar earlier, later
     Comma, Period       the clip at the playhead earlier, later by the
                         nudge amount (a beat down to a tick; 960 ticks to
-                        a quarter note)
+                        a quarter note; or a grid step, 10 milliseconds,
+                        a sample)
     Shift+Comma, Shift+Period  slip: what is inside the clip earlier,
                         later; the clip stays where it is
     Control+Comma, Control+Period  the clip's start earlier, later
@@ -172,8 +173,16 @@ Keys:
                         on or off
     Control+K           split the clip at the playhead in two there; Delete
                         then takes away the half at the playhead
+    Alt+[, Alt+]        trim the clip's start, its end, to the playhead
+    Alt+Page Down, Alt+Page Up  the next peak in the clip, the one before
+    Alt+Home            the clip's loudest moment
+    F                   freeze this track (it plays from a sound file, its
+                        instrument and effects resting), or unfreeze it
     Shift+Enter         the clip's menu: for a recording or a recorded loop
-                        also its own volume, Normalize, Fade in, Fade out
+                        also its own volume, Normalize, Fade in, Fade out,
+                        fade shapes, crossfade, reverse, pitch, phase,
+                        mono, stretch, strip silence (the Clip menu, Alt+C,
+                        has these too)
     A                   automation of this track: its volume, pan, mute,
                         sends and any setting of its sound or effects
                         that moves by itself as the song plays, as lists
@@ -706,6 +715,8 @@ def run_gui():
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
+            from sonastudio import ui_audioedit
+            self.audioedit = ui_audioedit.AudioEditUI(self, cache_folder)    # trim, fades, reverse, peaks, freeze...
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.menus.focus_left() or (self.midi.window_left() and False))
@@ -2332,6 +2343,9 @@ def run_gui():
             key = Gdk.keyval_name(event.keyval)
             ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
             alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+            # Trim to the playhead, peaks, freeze (ui_audioedit.py).
+            if self.audioedit.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
+                return True
             # Rename, move, automation, sends, buses (ui_mix.py).
             if self.mix.track_key(key, ctrl, bool(event.state & Gdk.ModifierType.SHIFT_MASK), alt):
                 return True

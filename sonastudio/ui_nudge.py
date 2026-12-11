@@ -111,6 +111,7 @@ class NudgeUI:
             return True
         win.playhead = float(new)
         win.changed(words)
+        win.audioedit.hear_clip(end=ctrl and shift)     # the change heard (ui_audioedit.py)
         return True
 
     # ----- the menus -----
@@ -136,7 +137,7 @@ class NudgeUI:
     def fill_clip_menu(self, menu, item):
         """The clip's menu (ui_edit.fill_clip_menu): the micro edits."""
         win = self.win
-        amount = ticks.amount_words(ticks.nudge_beats())
+        amount = ticks.nudge_amount(win.song, win.playhead)[1]
 
         def run(fn):
             def go():

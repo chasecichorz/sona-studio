@@ -9,8 +9,13 @@ notes, song.py); a place moved by ticks is kept to the nearest tick.
 The nudge amount is one setting for every nudge key (moving a clip,
 slipping what is inside it, trimming its ends, moving a note and changing
 its length): a beat, half a beat, a quarter, an eighth or a sixteenth of a
-beat, 10 ticks or 1 tick. It is the person's, not the song's: chosen once,
-kept in XDG_CONFIG_HOME/sona-studio/positions.json with the next setting.
+beat, 10 ticks or 1 tick; or, for tightening a recording, a step of the
+song's grid (Shift+Q chooses it, a sixteenth note until then), 10
+milliseconds or one sample (a 48,000th of a second). Those three are
+worked out where the clip is, by the tempo there; a place moved by 10
+milliseconds or a sample is not kept to the nearest tick. It is the
+person's, not the song's: chosen once, kept in
+XDG_CONFIG_HOME/sona-studio/positions.json with the next setting.
 
 "Positions as bars, beats and ticks" (off at first) says every place as
 the three numbers: "5, 2, 480" is bar 5, beat 2, 480 ticks into the beat.
@@ -39,7 +44,13 @@ NUDGES = [
     ("sixteenth", 0.0625, "a sixteenth of a beat, a sixty-fourth note"),
     ("10-ticks", 10.0 / PPQ, "10 ticks"),
     ("tick", 1.0 / PPQ, "1 tick"),
+    # Worked out where the clip is (nudge_amount): None here.
+    ("grid", None, "a grid step"),
+    ("10-ms", None, "10 milliseconds"),
+    ("sample", None, "1 sample"),
 ]
+SAMPLE_RATE = 48000     # "1 sample": a 48,000th of a second
+TIMED = ("10-ms", "sample")
 DEFAULT_NUDGE = "quarter"
 
 _state = {"bbt": False, "nudge": DEFAULT_NUDGE}
@@ -93,8 +104,54 @@ def nudge_name():
     return _state["nudge"]
 
 
-def nudge_beats():
-    return dict((n, b) for n, b, _w in NUDGES)[_state["nudge"]]
+def nudge_beats(song=None, at=0.0):
+    """The nudge amount in beats, where "at" is in the song (the grid, 10
+    milliseconds and a sample depend on the song and its tempo there).
+    Without a song: a sixteenth note for the grid, 10 milliseconds at 120
+    beats a minute, a tick for a sample (the Notes window)."""
+    return nudge_amount(song, at)[0]
+
+
+def timed():
+    """Whether the nudge amount is a time (10 milliseconds, a sample): then
+    places moved by it are not kept to the nearest tick."""
+    return _state["nudge"] in TIMED
+
+
+def nudge_amount(song=None, at=0.0):
+    """(beats, words): the nudge amount where "at" is, and how it is said
+    ("10 milliseconds", "a grid step, a sixteenth note")."""
+    name = _state["nudge"]
+    fixed = dict((n, b) for n, b, _w in NUDGES)[name]
+    if fixed is not None:
+        return fixed, amount_words(fixed)
+    if name == "grid":
+        from . import grid
+        g = grid.settings(song)["grid"] if song is not None else "1/16"
+        _n, label, beats = grid.grid_of(g)
+        one = label[:-1] if label.endswith("s") else label
+        return beats, f"a grid step, {'an' if one[0] in 'aeiou' else 'a'} {one}"
+    seconds = 0.010 if name == "10-ms" else 1.0 / SAMPLE_RATE
+    if song is None:
+        beats = seconds * 120 / 60.0 if name == "10-ms" else 1.0 / PPQ
+    else:
+        from . import tempo as tempos
+        beats = tempos.beats_for(song.tempos, at, seconds)
+    return beats, nudge_words(name)
+
+
+def nudge_said(song=None, at=0.0):
+    """The nudge amount as Slash says it: in full ("a quarter of a beat, a
+    sixteenth note"), and for the grid which step it is."""
+    if dict((n, b) for n, b, _w in NUDGES)[_state["nudge"]] is not None:
+        return nudge_words()
+    return nudge_amount(song, at)[1]
+
+
+def place(beat):
+    """A place moved by the nudge amount: to the nearest tick, or for a
+    time (10 milliseconds, a sample) as it is."""
+    return round(beat, 9) if timed() else snap(beat)
 
 
 def nudge_words(name=None):

@@ -47,6 +47,14 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 11, 2026: <a href="#audio-editing">audio editing</a> of
+  recordings and recorded loops, in a new Clip menu (<kbd>Alt+C</kbd>):
+  trimming to the playhead (<kbd>Alt+[</kbd>, <kbd>Alt+]</kbd>), nudging by
+  10 milliseconds, a sample or a grid step, fade shapes, crossfades,
+  reverse, pitch in semitones and cents, phase invert, mono, stretching to
+  the tempo or to bars, strip silence, peaks (<kbd>Alt+Page Down</kbd>,
+  <kbd>Alt+Home</kbd>), sound files brought in at the playhead, bounce in
+  place, and freeze (<kbd>F</kbd>). Each edit is heard at once.</li>
   <li>December 11, 2026: <a href="#arming">recording several tracks at
   once</a>, each from its own input and channels (<kbd>Shift+R</kbd> arms,
   <kbd>Shift+I</kbd> chooses the input); <a href="#monitoring">hearing an
@@ -153,7 +161,7 @@ explains it.</p>
   <li><a href="#loops">Finding loops</a></li>
   <li><a href="#song">Building the song: tracks, the playhead and pasting</a></li>
   <li><a href="#listening">Playing and listening</a></li>
-  <li><a href="#arranging">Arranging: bars, sections, time signatures and clips</a> (and <a href="#tempo-changes">tempo changes</a> and <a href="#markers">markers</a>)</li>
+  <li><a href="#arranging">Arranging: bars, sections, time signatures and clips</a> (and <a href="#tempo-changes">tempo changes</a>, <a href="#markers">markers</a> and <a href="#audio-editing">audio editing</a>)</li>
   <li><a href="#mixing">Mixing: volume, left and right, octave, buses, sends, sidechain and automation</a></li>
   <li><a href="#sounds">Sounds, settings and effects</a></li>
   <li><a href="#plugins">Plugins, and Windows plugins</a></li>
@@ -248,7 +256,7 @@ follows its key, so loops always fit together. To change them, see
 
 <h3 id="menu-bar">The menu bar</h3>
 <p>At the top of the window is a menu bar, as in most programs: File,
-Edit, Song, Track, Mix, Tools, View and Help. Every command Sona Studio
+Edit, Clip, Song, Track, Mix, Tools, View and Help. Every command Sona Studio
 has is in it, and each line says its key, so the menus are also the way
 to learn the keys. You never need to remember a key: find it in a menu
 once, and use the key from then on.</p>
@@ -258,7 +266,7 @@ once, and use the key from then on.</p>
   menu before and after, <kbd>Up</kbd> and <kbd>Down</kbd> through its
   lines, <kbd>Enter</kbd> does the line, <kbd>Escape</kbd> closes.</li>
   <li>Each menu has its own letter, with <kbd>Alt</kbd>:
-  <kbd>Alt+F</kbd> File, <kbd>Alt+E</kbd> Edit, <kbd>Alt+N</kbd> Song,
+  <kbd>Alt+F</kbd> File, <kbd>Alt+E</kbd> Edit, <kbd>Alt+C</kbd> Clip, <kbd>Alt+N</kbd> Song,
   <kbd>Alt+T</kbd> Track, <kbd>Alt+X</kbd> Mix, <kbd>Alt+O</kbd> Tools,
   <kbd>Alt+V</kbd> View, <kbd>Alt+H</kbd> Help.</li>
   <li>A command chosen in a menu acts where you were: on the track you
@@ -279,6 +287,11 @@ once, and use the key from then on.</p>
   the clip at the playhead (moving it, slipping, trimming, splitting, its
   menu); the nudge amount; quantize and humanize; inserting, deleting,
   copying and pasting bars.</li>
+  <li><strong>Clip</strong>: audio editing of the clip at the playhead
+  (<a href="#audio-editing">section 6</a>): trimming to the playhead, fade
+  shapes, crossfades, its own volume in decibels, reverse, pitch, phase,
+  mono, stretching, strip silence, peaks; bringing in sound files,
+  bouncing and freezing a track; Hear each edit.</li>
   <li><strong>Song</strong>: play, stop, recording, the loop, the click;
   moving the playhead; tempo, tempo changes, time signatures and the key;
   markers; sections; this song's words.</li>
@@ -391,7 +404,8 @@ window's keys.</p>
   track. When a plugin of the track has crashed, the first line switches
   it on again.</li>
   <li><strong>The clip's menu</strong>: <kbd>Shift+Enter</kbd> on a track.
-  See <a href="#clips">Clips</a>.</li>
+  See <a href="#clips">Clips</a> and <a href="#audio-editing">Audio
+  editing</a>.</li>
 </ul>
 
 <!-- ================================================================ -->
@@ -857,7 +871,12 @@ of them; the track's menu has it too, as its line "The clip here".</p>
 every nudge key uses it: a beat, half a beat, a quarter of a beat (a
 sixteenth note; this is how it starts), an eighth or a sixteenth of a
 beat, 10 ticks, or 1 tick. A tick is a 960th of a quarter note, as in Pro
-Tools, Logic and Cakewalk. The nudge amount is yours: chosen once, it is
+Tools, Logic and Cakewalk. For tightening a recording there are three
+more, after 1 tick: a grid step (the song's grid, as Quantize,
+<kbd>Shift+Q</kbd>, chose it; a sixteenth note until then), 10
+milliseconds, and 1 sample (a 48,000th of a second). These are worked out
+by the tempo where the clip is, and a clip moved by them is not put back
+on a tick. The nudge amount is yours: chosen once, it is
 kept for every song.</p>
 <ul>
   <li><kbd>Alt+Comma</kbd> and <kbd>Alt+Period</kbd> make the nudge amount
@@ -889,6 +908,74 @@ quarter in four-four, an eighth in six-eight. It is used by
 <kbd>T</kbd>, the playhead, the nudges, the Notes list and markers. With
 it off, places are said in your words as before, and a place between the
 beats adds its ticks: "bar 3, beat 2, plus 12 ticks".</p>
+
+<h3 id="audio-editing">Audio editing: trims, fades, reverse, pitch, stretch and more</h3>
+<p>Recordings and recorded loops (and sound files you bring in) can be
+edited much as in any studio program. Everything is in the Clip menu of
+the menu bar (<kbd>Alt+C</kbd>) and in the clip's own menu
+(<kbd>Shift+Enter</kbd> in Song), and Find a command (<kbd>F3</kbd>) finds
+each one. Each works on the clip at the playhead on the track you are on,
+says what it did in plain words ("Take 1 starts 500 milliseconds later, at
+bar 2 beat 2"), is undone with <kbd>Control+Z</kbd>, is saved with the
+song, and goes with the clip when you copy it.</p>
+<p><strong>You hear each edit.</strong> After a change of a clip, about
+three seconds of the song are played from a second before the change, so
+you hear what it did. Clip, Hear each edit switches that off and on; it
+is kept. While the song plays, nothing extra is played: you hear the
+change as it goes.</p>
+<ul>
+  <li><kbd>Alt+[</kbd> trims the clip's start to the playhead, and
+  <kbd>Alt+]</kbd> its end. What you hear stays where it was in the song.
+  (Finer trims, by the nudge amount, are <kbd>Control+Comma</kbd> and the
+  rest, <a href="#micro-edits">above</a>.)</li>
+  <li>Shape of the fade in, Shape of the fade out: even, slow at first,
+  fast at first, or an S-curve. The fades themselves (how long) are in
+  the clip's menu, <a href="#clip-volume">as before</a>.</li>
+  <li>Crossfade with the clip before: when a clip begins exactly where
+  the one before it on the track ends (after Split, for example), the two
+  can blend over 10 to 500 milliseconds. Each goes on a little past the
+  join, where it has sound to spare, so there is no gap and no bump.</li>
+  <li>The clip's own volume in decibels: type it, like 4.5 or -3.</li>
+  <li>Reverse: the clip plays backwards; again, forwards. A recorded loop
+  that follows the tempo goes backwards once round and keeps going
+  round.</li>
+  <li>Pitch: type semitones, like 2 or -1.5 (the part after the point is
+  cents: 0.1 is 10 cents). Its speed stays. A semitone higher and lower
+  are lines of their own. A recorded loop is moved to the song's key as
+  well, as before.</li>
+  <li>Phase invert turns the sound upside down (for two microphones that
+  cancel each other out). Mono makes both sides one.</li>
+  <li>Stretch to the song's tempo: a recording made at another tempo is
+  made to fit the song's tempo now, its pitch kept. Stretch to a length in
+  bars: type how many bars. (Recorded loops follow the tempo by
+  themselves.) From a quarter to four times its own length.</li>
+  <li>Strip silence: asks what counts as silence (only true silence, quiet
+  sounds too, or soft sounds too) and how long it must last (a tenth of a
+  second to a second), then keeps only the sounds, each as a clip of its
+  own, a little before and after each kept.</li>
+  <li><kbd>Alt+Page Down</kbd> and <kbd>Alt+Page Up</kbd> go to the next
+  and the previous peak (a hit, a loud moment) in the clip and say how
+  loud it is: "Peak at bar 3, beat 1, plus 12 ticks, 2 decibels below full
+  level, 4 of 9". <kbd>Alt+Home</kbd> goes to the clip's loudest
+  moment.</li>
+  <li>Bring in sound files at the playhead (WAV, FLAC, Ogg, AIFF, MP3):
+  one file goes on the track you are on when it is a track of recordings
+  with room, else on a new track; several at once (stems) each go on a new
+  track, all lined up at the playhead. The files are copied to Music,
+  Sona Studio, Recordings, and the song's name.</li>
+  <li>Bounce this track in place: the track's sound, with its instrument
+  and effects, becomes a recording on a new track just below it, with the
+  same volume, pan and sends; the track itself is muted and kept, so you
+  can go back to it.</li>
+  <li><kbd>F</kbd> freezes the track you are on: its sound is made into a
+  sound file once, and from then on that plays, its instrument and
+  effects resting (a slow computer keeps up). Its line in Song says
+  "frozen". <kbd>F</kbd> again unfreezes it. Changes to a frozen track are
+  heard once it is unfrozen.</li>
+</ul>
+<p>Not there yet: volume changes inside a clip (a gain envelope), moving
+the hits of a drum recording onto the grid, and editing several clips
+at once.</p>
 
 <!-- ================================================================ -->
 <h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
@@ -2453,6 +2540,7 @@ field such as Search.</p>
 <ul>
   <li><kbd>Alt+F</kbd>: File</li>
   <li><kbd>Alt+E</kbd>: Edit</li>
+  <li><kbd>Alt+C</kbd>: Clip</li>
   <li><kbd>Alt+N</kbd>: Song</li>
   <li><kbd>Alt+T</kbd>: Track</li>
   <li><kbd>Alt+X</kbd>: Mix</li>
@@ -2570,6 +2658,10 @@ field such as Search.</p>
   <li><kbd>Slash</kbd>: where exactly; <kbd>Alt+Slash</kbd>: positions as
   bars, beats and ticks, on or off</li>
   <li><kbd>Control+K</kbd>: split it in two here</li>
+  <li><kbd>Alt+[</kbd>, <kbd>Alt+]</kbd>: trim its start, its end, to the
+  playhead</li>
+  <li><kbd>Alt+Page Down</kbd>, <kbd>Alt+Page Up</kbd>: the next peak in
+  it, the one before; <kbd>Alt+Home</kbd>: its loudest moment</li>
   <li><kbd>Control+C</kbd>: copy it</li>
   <li><kbd>Control+X</kbd>: cut it: copy it, and take it away</li>
   <li><kbd>Delete</kbd>: remove it</li>
@@ -2594,6 +2686,7 @@ field such as Search.</p>
   <li><kbd>P</kbd>: the sound's settings</li>
   <li><kbd>E</kbd>: the track's effects</li>
   <li><kbd>Shift+E</kbd>: the whole song's effects</li>
+  <li><kbd>F</kbd>: freeze the track, or unfreeze it</li>
 </ul>
 <p>Playing and recording:</p>
 <ul>
@@ -2899,6 +2992,31 @@ without a key are only in the menu (and in Find a command,
 <li>Delete bars: <kbd>Control+D</kbd></li>
 <li>Copy bars: <kbd>Control+B</kbd></li>
 <li>Paste bars: <kbd>Control+Shift+B</kbd></li>
+</ul>
+<h4 id="menu-clip">Clip (Alt+C)</h4>
+<ul>
+<li>Trim the clip's start to the playhead: <kbd>Alt+[</kbd> in Song</li>
+<li>Trim the clip's end to the playhead: <kbd>Alt+]</kbd> in Song</li>
+<li>Shape of the fade in</li>
+<li>Shape of the fade out</li>
+<li>Crossfade with the clip before</li>
+<li>The clip's own volume in decibels</li>
+<li>Reverse</li>
+<li>Pitch, in semitones and cents</li>
+<li>A semitone higher</li>
+<li>A semitone lower</li>
+<li>Phase invert</li>
+<li>Mono</li>
+<li>Stretch to the song's tempo</li>
+<li>Stretch to a length in bars</li>
+<li>Strip silence</li>
+<li>Next peak in the clip: <kbd>Alt+Page Down</kbd> in Song</li>
+<li>Previous peak in the clip: <kbd>Alt+Page Up</kbd> in Song</li>
+<li>The clip's loudest moment: <kbd>Alt+Home</kbd> in Song</li>
+<li>Bring in sound files at the playhead</li>
+<li>Bounce this track in place</li>
+<li>Freeze this track: <kbd>F</kbd> in Song</li>
+<li>Hear each edit</li>
 </ul>
 <h4 id="menu-song">Song (Alt+N)</h4>
 <ul>
