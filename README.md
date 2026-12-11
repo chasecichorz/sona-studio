@@ -1226,6 +1226,71 @@ milliseconds through PipeWire).
 dB nothing came in; below -30 it is too quiet; from -1 on, or with any
 sample at full level, it is too loud.
 
+## Several inputs at once, monitoring, punch, loop takes and comping
+
+`recsetup.py` (no window): which tracks are armed and from which input
+and channels (`track["rec"]`), monitoring (off, on, automatic), the song's
+recording options (`song.recording`: punch points, pre-roll, post-roll,
+count-in, loop takes) and `plan()`, how the next recording goes (plain,
+punch or loop; where it is kept from; the count-in and pre-roll in beats;
+where it stops by itself). `takes.py` (no window): takes and comps on a
+clip, and `land_audio` / `land_notes`, which put what was recorded in the
+song: over a clip that covers those bars (or a recording that begins at
+the same place) a take of it, heard over the whole clip or, over part of
+it, in a comp; else a new clip, or a new track when the armed one is
+taken there. Notes are new takes, merged or replaced (the track's
+`midi`). `ui_rec.py`: the keys (Shift+R, Shift+I, Shift+M, Shift+P,
+Shift+W, Control+Shift+I, Y, Shift+Y, Control+Shift+Y), the input
+window, the options and the Takes window. `ui_mic.py` records: one lane
+for each armed track (or the microphone with none armed), and one change
+to undo for all of them.
+
+A clip of recorded sound with takes counts its takes and sections in
+seconds from its origin (it is not stretched), so moving, cutting,
+slipping and trimming it work as for one recording (`cut.from_seconds`);
+`takes.engine_clips` gives the engine one clip for each section, from its
+take's file, overlapping by the crossfade (fades of `xfade_ms`). A part
+with takes keeps the notes heard at its top (`notes_heard`), so
+everything that reads notes reads them. The song file keeps the active
+take at the top of the loop, so an older Sona Studio plays that.
+
+Engine (`audioin.h`, `main.cpp`, `midi.h`):
+
+- `record_audio` takes `lanes`: [{`track`, `input`, `channels` (counted
+  from 1; one or two), `path`, `paths` (loop recording: a file for each
+  time round), `monitor` (heard through its track)}], and `preroll`,
+  `loop` [a, b], `notes` (record MIDI as well). One `AudioIn` for each
+  lane, each with its own input and timing marks; every lane's first
+  sample is placed by its own input's delay, so they land together.
+  `record_audio_stop` answers `lanes` (each as one recording answered
+  before, with `track`; loop recording: `takes` [{`path`, `seconds`,
+  `lead`, `pass`, `partial`}]), the first lane's answer at the top as
+  before, and `notes` when asked. Without `lanes` it is as before.
+- Loop recording: Tracktion jumps to a loop's start when it starts to
+  play, so the count-in and pre-roll are played with looping off, and
+  `armLoop` (from `tick`) turns the loop on once the song is in it,
+  telling the play head at once. Places are counted on and on
+  (`Unwrap`): each jump back adds the loop's length. Notes too
+  (`MidiRig::unwrapped`); each recorded note has the `device` it came
+  from ("" the computer's keys).
+- `record` takes `preroll` and `loop` too.
+- `monitor` {`tracks`: [{`track`, `input`, `channels`}]}: those inputs are
+  heard through their tracks: `InputMonitor`, a plugin first in the
+  track's row (before its effects, volume and pan), adds what a
+  `MonitorFeed` holds; silent in a render. `state` has `monitors`:
+  [{`track`, `input_ms`, `ms`}], how late each is heard.
+- `join_audio` {`path`, `pieces`, `seconds`}: pieces of sound files added
+  into one 24-bit file (a comp flattened).
+- `live` takes `also`: armed tracks of notes that play what their
+  keyboard plays.
+- Made-up inputs for the tests: `clicks-late` (25 ms later, and says so),
+  `rising` (a tone 40 Hz higher every second: which time round a take is),
+  `multi` (four channels: claps, 440 Hz, 660 Hz, silence); `inputs` gives
+  each input's `channels`.
+
+Tested in `checks/studio-recording-test.py` (the model in the programs
+check, the engine in the studio check).
+
 ## The loop library
 
 About 8,000 recorded loops from the Freesound Loop Dataset (FSL10K,
