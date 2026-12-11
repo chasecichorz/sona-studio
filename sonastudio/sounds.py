@@ -103,6 +103,116 @@ PLAIN_EFFECTS = {
     "master_me": ("Automatic mastering", "makes the whole song even and loud enough, by itself"),
 }
 
+# The most useful effects of the packs of more effects (effectpacks.py),
+# by the name the plugin gives itself: the name they are offered and kept
+# under, and what they do. They are offered before the others, so that
+# what most people want is near the top of a long list.
+PACK_EFFECTS = {
+    # Studio effects: LSP
+    "LSP Compressor Stereo": ("LSP Compressor", "evens out loud and quiet"),
+    "LSP Limiter Stereo": ("LSP Limiter", "keeps the loudest moments under a ceiling, so nothing is too loud"),
+    "LSP Gate Stereo": ("LSP Gate", "silences the quiet parts between notes, such as hiss or hum"),
+    "LSP Expander Stereo": ("LSP Expander", "makes the quiet parts quieter"),
+    "LSP Deesser Stereo": ("LSP De-esser", "softens sharp S sounds in a voice"),
+    "LSP Parametric Equalizer x8 Stereo": ("LSP Equalizer, 8 bands", "turns up or down the bass, middle or treble, exactly where you choose"),
+    "LSP Parametric Equalizer x16 Stereo": ("LSP Equalizer, 16 bands", "the same with 16 bands"),
+    "LSP Graphic Equalizer x16 Stereo": ("LSP Graphic equalizer", "16 fixed bands of the sound, each turned up or down"),
+    "LSP Multiband Compressor Stereo x8": ("LSP Multiband compressor", "evens out loud and quiet in the bass, middle and treble separately"),
+    "LSP Multiband Limiter Stereo": ("LSP Multiband limiter", "a limiter for the bass, middle and treble separately"),
+    "LSP Clipper Stereo": ("LSP Clipper", "cuts off the sharpest peaks, so the song can be louder"),
+    "LSP Autogain Stereo": ("LSP Autogain", "keeps the sound at the same loudness by itself"),
+    "LSP Loudness Compensator Stereo": ("LSP Loudness compensator", "keeps the bass and treble full when the sound is turned down"),
+    "LSP Beat Breather Stereo": ("LSP Beat breather", "brings out or softens the hits of drums"),
+    "LSP Slapback Delay Stereo": ("LSP Slapback delay", "one or two short echoes, as on old rock and roll records"),
+    "LSP Artistic Delay Stereo": ("LSP Artistic delay", "echoes with many repeats, each set on its own"),
+    "LSP Chorus Stereo": ("LSP Chorus", "makes one sound into several, slightly apart"),
+    "LSP Flanger Stereo": ("LSP Flanger", "a sweeping, jet plane sound"),
+    "LSP Phaser Stereo": ("LSP Phaser", "a slow swirling sound"),
+    "LSP Filter Stereo": ("LSP Filter", "takes away the bass or the treble"),
+    # Studio effects: Calf
+    "Calf Reverb": ("Calf Reverb", "the sound of a room or a hall"),
+    "Calf Vintage Delay": ("Calf Vintage delay", "echoes that repeat in time with the song"),
+    "Calf Compressor": ("Calf Compressor", "evens out loud and quiet"),
+    "Calf Limiter": ("Calf Limiter", "keeps the loudest moments under a ceiling"),
+    "Calf Equalizer 8 Band": ("Calf Equalizer, 8 bands", "turns up or down the bass, middle or treble"),
+    "Calf Multi Chorus": ("Calf Chorus", "makes one sound into several, slightly apart"),
+    "Calf Rotary Speaker": ("Calf Rotary speaker", "the spinning speaker of an organ"),
+    "Calf Saturator": ("Calf Saturator", "warm, gentle distortion"),
+    "Calf Tape Simulator": ("Calf Tape simulator", "the sound of an old tape recorder"),
+    "Calf Exciter": ("Calf Exciter", "adds sparkle to the treble"),
+    "Calf Bass Enhancer": ("Calf Bass enhancer", "makes the bass sound fuller"),
+    "Calf Deesser": ("Calf De-esser", "softens sharp S sounds in a voice"),
+    "Calf Gate": ("Calf Gate", "silences the quiet parts between notes"),
+    "Calf Transient Designer": ("Calf Transient designer", "makes the start of each note harder or softer"),
+    "Calf Vinyl": ("Calf Vinyl", "the crackle and wobble of a record player"),
+    "Calf Crusher": ("Calf Bit crusher", "a rough, low-fi digital sound"),
+    "Calf Pulsator": ("Calf Tremolo", "the sound pulses louder and softer"),
+    "Calf Phaser": ("Calf Phaser", "a slow swirling sound"),
+    "Calf Flanger": ("Calf Flanger", "a sweeping, jet plane sound"),
+    "Calf Envelope Filter": ("Calf Auto wah", "a filter that opens the harder you play"),
+    # Studio effects: x42
+    "x42-eq - Parametric Equalizer Stereo": ("x42 Equalizer", "turns up or down the bass, middle or treble, exactly where you choose"),
+    "x42-dpl - Digital Peak Limiter Stereo": ("x42 Peak limiter", "keeps the song under a ceiling; good as the last effect of the whole song"),
+    "x42-comp - Dynamic Compressor Stereo": ("x42 Compressor", "evens out loud and quiet, with few settings"),
+    "x42-Autotune": ("x42 Autotune", "pulls a sung or played note to the nearest right one"),
+    "Stereo Balance Control": ("x42 Stereo balance", "moves the sound left or right, and can swap the sides"),
+    # Studio effects: Airwindows
+    "ToTape6": ("Airwindows Tape", "the warmth of a tape machine"),
+    "Verbity": ("Airwindows Verbity", "a smooth reverb with four settings"),
+    "Galactic": ("Airwindows Galactic", "a huge, spacey reverb"),
+    "kPlateA": ("Airwindows Plate reverb", "the bright ring of a metal plate reverb"),
+    "Mastering": ("Airwindows Mastering", "finishing touches for the whole song"),
+    "Console7Channel": ("Airwindows Console", "the sound of a mixing desk on a track"),
+    "Drive": ("Airwindows Drive", "overdrive, gentle to strong"),
+    "DeBess": ("Airwindows De-esser", "softens sharp S sounds in a voice"),
+    "Pressure6": ("Airwindows Compressor", "evens out loud and quiet, musically"),
+    "Baxandall": ("Airwindows Tone", "simple bass and treble"),
+    "Air4": ("Airwindows Air", "a breath of high treble"),
+    "PurestDrive": ("Airwindows Purest drive", "the faintest warmth"),
+    "DrumSlam": ("Airwindows Drum slam", "makes drums punch harder"),
+    "BassDrive": ("Airwindows Bass drive", "overdrive for a bass"),
+    # Studio effects: Chow
+    "CHOWTapeModel": ("Chow Tape", "a reel-to-reel tape machine: warmth, wobble and hiss"),
+    "ChowPhaserStereo": ("Chow Phaser", "a phaser with a rich sweep"),
+    "ChowCentaur": ("Chow Centaur", "the famous Klon Centaur overdrive pedal"),
+    # Studio effects: ZamAudio
+    "ZamVerb": ("ZamVerb, convolution reverb", "the sound of a real room, recorded"),
+    "ZaMaximX2": ("Zam Maximizer", "makes the whole song louder without going over"),
+    "ZamCompX2": ("Zam Compressor", "evens out loud and quiet"),
+    "ZaMultiCompX2": ("Zam Multiband compressor", "evens out loud and quiet in three bands"),
+    "ZamTube": ("Zam Tube", "the warmth of a valve amplifier"),
+    "ZamEQ2": ("Zam Equalizer", "two bands and bass and treble"),
+    "ZamGEQ31": ("Zam Graphic equalizer", "31 fixed bands of the sound, each turned up or down"),
+    "ZamDelay": ("Zam Delay", "echoes in time with the song"),
+    "ZamGateX2": ("Zam Gate", "silences the quiet parts between notes"),
+    "ZamAutoSat": ("Zam Auto saturation", "soft saturation with no settings"),
+    # Studio effects: Guitar
+    "GxAmplifier-Stereo-X": ("Guitarix Amplifier", "a guitar amplifier with its cabinet, from clean to heavy"),
+    "GxCabinet": ("Guitarix Cabinet", "the speaker box of a guitar amplifier"),
+    "GxTubeScreamer": ("Guitarix Tube Screamer", "the classic green overdrive pedal"),
+    "GxBoss DS1": ("Guitarix DS-1 distortion", "a classic orange distortion pedal"),
+    "GxRat": ("Guitarix Rat", "a classic distortion pedal"),
+    "GxBigMuffPi": ("Guitarix Big Muff", "thick fuzz"),
+    "GxFuzzFaceJH2": ("Guitarix Fuzz Face", "sixties fuzz"),
+    "GxWahwah": ("Guitarix Wah", "a wah pedal"),
+    "GxAutoWah": ("Guitarix Auto wah", "a wah that follows how hard you play"),
+    "GxCompressor": ("Guitarix Compressor", "evens out how hard each note is played"),
+    "GxChorus-Stereo": ("Guitarix Chorus", "makes one guitar sound like several"),
+    "GxTremolo": ("Guitarix Tremolo", "the sound pulses louder and softer"),
+    "GxEchoCat": ("Guitarix Tape echo", "an old tape echo"),
+    "GxZita_rev1-Stereo": ("Guitarix Zita reverb", "a natural room or hall reverb"),
+    "GxSVT": ("Guitarix Bass amplifier", "a big bass amplifier"),
+    "GxPlexi": ("Guitarix Plexi", "a classic British amplifier sound"),
+}
+
+# Effects that are found, but that do nothing useful in Sona Studio: they
+# show something in a window of their own, or they need a second sound
+# (side chain) or more outputs than a track has. Not offered.
+HIDDEN_EFFECTS = {
+    "Calf Analyzer", "Calf Vocoder", "Calf X-Over 2 Band", "Calf X-Over 3 Band", "Calf X-Over 4 Band",
+    "Calf Compensation Delay Line", "Calf Sidechain Compressor", "Calf Sidechain Gate", "Calf Sidechain Limiter",
+}
+
 # Surge XT folders that hold no sounds to play from loops.
 SURGE_SKIP = {"Templates", "Tutorials", "MPE", "Audio In"}
 SURGE_SKIP_AUTHORS = {"LinnStrument MPE"}
@@ -326,11 +436,32 @@ def offered_name(plugin):
     return plugin["name"] + (" (Windows)" if plugin.get("windows") else "")
 
 
+def plain_effect(plugin):
+    """(plain name, what it does) for an effect Sona Studio has words for,
+    else None. (Not for a Windows plugin with the same name.)"""
+    if plugin.get("windows"):
+        return None
+    return PLAIN_EFFECTS.get(plugin["name"]) or PACK_EFFECTS.get(plugin["name"])
+
+
+def effects_to_offer(plugins):
+    """The effect plugins as the list of effects to add has them: one of
+    each (usable), without those that do nothing useful here
+    (HIDDEN_EFFECTS); those with plain words first, by their plain name,
+    then the rest by name."""
+    shown = [p for p in usable(plugins) if p.get("windows") or p["name"] not in HIDDEN_EFFECTS]
+
+    def order(p):
+        plain = plain_effect(p)
+        return (plain is None, (plain[0] if plain else p["name"]).lower())
+    return sorted(shown, key=order)
+
+
 def effect_offer(plugin):
     """An effect plugin as the list of effects to add has it: (the name it
     is kept under in the song, its line in the list)."""
     maker = plugin.get("maker") or "someone unknown"
-    plain = PLAIN_EFFECTS.get(plugin["name"])
+    plain = plain_effect(plugin)
     if plain:
         return plain[0], f"{plain[0]} ({plain[1]}; the plugin {plugin['name']}, by {maker})"
     if plugin.get("windows"):

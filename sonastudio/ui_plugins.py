@@ -20,7 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, demos, guard, loops, octave, sounds, ui_samples  # noqa: E402
+from . import a11y, demos, effectpacks, guard, loops, octave, sounds, ui_samples  # noqa: E402
 
 SOUNDS_KEYS = """Sounds: another sound for this track.
 Tab moves between Kinds of sound, Search and Sounds.
@@ -65,8 +65,9 @@ Space                play the song, or stop
 F5                   look for new plugins (Shift+F5: also try again those
                      that could not be used before)
 Escape               close
-The last line of the effects to add, Windows plugins, opens the window
-where effects made for Windows are added and removed."""
+The last two lines of the effects to add: Get more effects opens the
+window where packs of free effects are installed; Windows plugins opens
+the window where effects made for Windows are added and removed."""
 
 
 def key_name(event):
@@ -1014,12 +1015,18 @@ class EffectsDialog(Window):
 
     def add(self):
         choices = [({"kind": "builtin", "type": t, "name": name}, name) for t, name in sounds.BUILTIN_EFFECTS]
-        for p in sorted(sounds.usable(self.plugins), key=lambda p: p["name"].lower()):
+        for p in sounds.effects_to_offer(self.plugins):
             name, line = sounds.effect_offer(p)
             choices.append(({"kind": "plugin", "plugin": p["key"], "name": name}, line))
+        choices.append(({"action": "packs"}, effectpacks.LINE))
         choices.append(({"action": "windows"}, WINDOWS_LINE))
         picked = choose(self.win, self, f"Add an effect to {self.whose}", "Effects to add", choices)
         if picked is None:
+            return
+        if picked.get("action") == "packs":
+            # Packs of more effects, installed in a window of their own.
+            from . import ui_effectpacks
+            ui_effectpacks.open_packs(self.win, parent=self)
             return
         if picked.get("action") == "windows":
             # Effects made for Windows are added in a window of their own.
