@@ -636,6 +636,8 @@ def run_gui():
             self.mic = MicUI(self, Gtk, Gdk, GLib)      # the microphone: checking it, recording from it
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
             self.time = ui_time.TimeUI(self)            # tempo changes, markers, quantize, humanize
+            from sonastudio import ui_miditools
+            self.miditools = ui_miditools.MidiToolsUI(self)     # roll, generate, transform, variation, scale
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
@@ -2273,6 +2275,9 @@ def run_gui():
                 return True
             if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
                 return cycle_focus(self, self.stops, event)
+            # D roll, G generate, X transform, V variation, Shift+K scale (ui_miditools.py).
+            if self.miditools.window_key(key, lower, ctrl, shift, alt, typing):
+                return True
             # Bars, sections, paste on a new track, the Song menu: ui_arrange.py.
             if self.arrange.window_key(key, lower, ctrl, shift, alt, typing):
                 return True
