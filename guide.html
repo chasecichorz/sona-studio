@@ -2357,8 +2357,9 @@ gradual change.</p>
 <ul>
   <li><kbd>Control+S</kbd> saves the song. <kbd>Control+Shift+S</kbd>
   saves it under a new name.</li>
-  <li><kbd>Control+O</kbd> opens a song, or a MIDI file as a new
-  song.</li>
+  <li><kbd>Control+O</kbd> opens a song, a song package
+  (<code>.sona-song-package</code>), a DAWproject
+  (<code>.dawproject</code>), or a MIDI file as a new song.</li>
   <li><kbd>Control+N</kbd> starts a new song.</li>
   <li><kbd>Control+E</kbd> exports the whole song as a sound file, to
   share or to play anywhere: a WAV file at first, or as you chose with
@@ -2445,6 +2446,36 @@ the tempo and key, with nothing on them. Then, in the File menu, New song
 from a template lists your templates: Enter on one starts a new song
 from it. Templates are in Music, Sona Studio, Templates; they are song
 files, so Control+O can open one too.</p>
+
+<h3 id="sharing">Sending a song, DAWproject, and sound from videos</h3>
+<ul>
+  <li><strong>Send a song (<kbd>Control+Shift+K</kbd>, or File, Send a
+  song)</strong>: packs your song and every sound file it uses
+  (microphone recordings and takes, brought-in sounds, video sound,
+  frozen tracks, recorded loops from the library and My loops, and your
+  own presets) into one <code>NAME.sona-song-package</code> file in
+  Music, Sona Studio. Send that one file to someone else; they open it
+  with <kbd>Control+O</kbd>, which unpacks its sounds into Recordings and
+  opens the song. Sona Studio says plainly if the song uses plugins that
+  cannot travel (paid or Windows plugins) or free packs the other person
+  can get with Sona Studio.</li>
+  <li><strong>DAWproject (File, Export as a DAWproject, and
+  <kbd>Control+O</kbd> to open one)</strong>: exchanges songs with other
+  music programs (Bitwig Studio, Studio One, Cubase, REAPER, Waveform).
+  Tracks, buses, volume, pan, mute, solo, sends, tempo changes, time
+  signatures, markers, note clips, audio clips with their sound files,
+  and volume, pan and mute automation travel both ways. Plugin settings
+  from other studios do not travel; Sona Studio names them when opening
+  the file and plays those tracks with its own matching sounds.</li>
+  <li><strong>Sound from a video (File, Bring in the sound of a
+  video...)</strong>: takes the sound out of a video file (MP4, MOV,
+  MKV, WebM and more) as a 48 kHz WAV in Recordings and puts it at the
+  playhead so it stays in step with the picture whatever the tempo does.
+  <kbd>Control+Shift+C</kbd> (and <kbd>T</kbd>) says the video time code
+  at the playhead in hours, minutes, seconds and frames. Song, Markers
+  from the video's chapters turns the video's chapters into song
+  markers.</li>
+</ul>
 
 <h3 id="credits">Credits</h3>
 <p>Some recorded loops, sampled instruments, Geonkick's kits and the
@@ -3041,11 +3072,14 @@ without a key are only in the menu (and in Find a command,
 <li>Autosave</li>
 <li>Backups kept</li>
 <li>Import a MIDI file: <kbd>Control+Shift+O</kbd></li>
+<li>Bring in the sound of a video</li>
+<li>Send a song (one file with its sounds): <kbd>Control+Shift+K</kbd></li>
 <li>Export the song: <kbd>Control+E</kbd></li>
 <li>Export choices: <kbd>Control+Shift+F</kbd></li>
 <li>Export the marked bars</li>
 <li>Export each track and bus on its own</li>
 <li>Export the notes as a MIDI file: <kbd>Control+Shift+E</kbd></li>
+<li>Export as a DAWproject</li>
 <li>Quit: <kbd>Control+Q</kbd></li>
 </ul>
 <h4 id="menu-edit">Edit (Alt+E)</h4>
@@ -3141,6 +3175,7 @@ without a key are only in the menu (and in Find a command,
 <li>The end of the song: <kbd>End</kbd> in Song</li>
 <li>What is at the playhead, on every track: <kbd>W</kbd></li>
 <li>Tempo, key, time signature and where the playhead is: <kbd>T</kbd></li>
+<li>Video time code at the playhead: <kbd>Control+Shift+C</kbd></li>
 <li>Tempo 5 faster: <kbd>Plus</kbd></li>
 <li>Tempo 5 slower: <kbd>Minus</kbd></li>
 <li>Tempo change at the playhead: <kbd>Shift+T</kbd></li>
@@ -3153,6 +3188,7 @@ without a key are only in the menu (and in Find a command,
 <li>Next marker: <kbd>J</kbd> in Song</li>
 <li>Previous marker: <kbd>Shift+J</kbd> in Song</li>
 <li>Go to marker 1 to 9: <kbd>Control+1 to Control+9</kbd></li>
+<li>Markers from the video's chapters</li>
 <li>Name the section that starts here: <kbd>Control+H</kbd></li>
 <li>Sections: <kbd>Control+Shift+H</kbd></li>
 <li>Next section: <kbd>H</kbd> in Song</li>

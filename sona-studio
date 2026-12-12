@@ -267,8 +267,8 @@ Keys:
                         tempo change the playhead is after
     Control+Z, Control+Y  undo, redo; each says what it undid
     Control+S           save the song (Control+Shift+S: under a new name)
-    Control+O, Control+N  open a song (or a MIDI file, as a new song), start
-                        a new one
+    Control+O, Control+N  open a song (or a song package, DAWproject, or
+                        MIDI file), start a new one
     Control+Shift+N     new song from a genre: choose pop, rock, jazz, blues,
                         salsa, reggae, orchestral and many more, the tempo,
                         key and length; the band's tracks are made, with
@@ -288,6 +288,10 @@ Keys:
     Control+Shift+O     import a MIDI file (.mid) into this song, from the
                         bar of the playhead: a track for each of its tracks
     Control+Shift+E     export the song's notes as a MIDI file
+    Control+Shift+K     send a song: pack the song and every sound it uses
+                        into one .sona-song-package file
+    Control+Shift+C     video time code at the playhead (hours, minutes,
+                        seconds and frames), when the song has a video
     F1                  the guide, in the web browser: every part of Sona
                         Studio explained, in sections with headings
     Shift+F1            these keys, and every command by menu
@@ -512,6 +516,7 @@ def run_gui():
     from sonastudio import ui_arrange      # pan, bars and sections
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
     from sonastudio import ui_midifile     # MIDI files: import, open, export
+    from sonastudio import ui_sharing      # song packages, DAWproject, sound from videos
     from sonastudio import ui_samples      # getting sampled instruments
     from sonastudio import ui_instruments  # Instruments in Library
     from sonastudio import ui_grooves      # Grooves in Library, New song from a genre
@@ -721,6 +726,7 @@ def run_gui():
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
+            self.sharing = ui_sharing.SharingUI(self, studio_folder)         # song packages, DAWproject, videos
             from sonastudio import ui_audioedit
             self.audioedit = ui_audioedit.AudioEditUI(self, cache_folder)    # trim, fades, reverse, peaks, freeze...
             self.connect("key-press-event", self.on_window_key)
@@ -2172,8 +2178,9 @@ def run_gui():
             os.makedirs(studio_folder(), exist_ok=True)
             dialog.set_current_folder(studio_folder())
             songs = Gtk.FileFilter()
-            songs.set_name("Sona Studio songs and MIDI files")
+            songs.set_name("Sona Studio songs, packages, DAWprojects and MIDI files")
             songs.add_pattern("*" + EXTENSION)
+            ui_sharing.add_patterns(songs)      # song packages and DAWproject files
             ui_midifile.add_patterns(songs)     # a MIDI file is opened as a new song
             dialog.add_filter(songs)
             answer = dialog.run()
@@ -2184,6 +2191,12 @@ def run_gui():
             self.open_path(path)
 
         def open_path(self, path):
+            if ui_sharing.is_package(path):
+                self.sharing.open_package(path)
+                return
+            if ui_sharing.is_dawproject(path):
+                self.sharing.open_dawproject(path)
+                return
             if ui_midifile.is_midi(path):
                 ui_midifile.open_as_song(self, path)    # a MIDI file, as a new song
                 return
@@ -2342,7 +2355,11 @@ def run_gui():
             self.name_meter_button()
 
         def say_state(self):
-            self.say(self.update_status(), raw=True)     # (in musicians' words already)
+            words = self.update_status()
+            extra = self.sharing.timecode_extra()
+            if extra:
+                words = f"{words} {extra}"
+            self.say(words, raw=True)     # (in musicians' words already)
 
         # ----- keys -----
         def on_track_key(self, _lb, event):
@@ -2448,6 +2465,8 @@ def run_gui():
             if self.rec.key_press(key, lower, ctrl, shift, alt, typing):     # Shift+R, Shift+I, Y ... (ui_rec.py)
                 return True
             if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F
+                return True
+            if self.sharing.window_key(key, lower, ctrl, shift, alt, typing):  # Control+Shift+K, Control+Shift+C
                 return True
             if self.menus.key_press(key, ctrl, shift, alt, typing):     # F3, Alt and a letter, Control+X
                 return True
