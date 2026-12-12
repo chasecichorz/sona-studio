@@ -54,6 +54,25 @@ explains it.</p>
   or into equal parts onto pads with a part to rearrange, turn a hummed
   melody or tapped rhythm into notes, and keep your instruments in
   My instruments for any song.</li>
+  <li>December 12, 2026: <a href="#chords">the chord track</a>
+  (<kbd>Control+Shift+C</kbd>): the song's chords bar by bar, typed (like
+  C Am F G, Bb maj7, G/B, V7 or N.C.), picked from the chords of the key,
+  or guessed from the parts already there (<kbd>G</kbd>).
+  <kbd>Shift+C</kbd> says the chord at the playhead and the next one;
+  <kbd>Shift+F</kbd> in Song makes a track's loops and parts follow the
+  chord track without changing the parts themselves. <kbd>H</kbd> hears the
+  chords on a pad while the song plays (not in an export), and Make a track
+  from the chords turns them into a real track. Note generators use the
+  chord track too.</li>
+  <li>December 11, 2026: <a href="#your-way">your own way of working</a>:
+  <a href="#own-keys">any command's key changed</a> (Tools, Keys),
+  <a href="#macros">macros</a> (<kbd>Alt+Shift+M</kbd> records one),
+  <a href="#scripts">Python scripts</a> that change the song,
+  <a href="#undo-history">the undo history</a> (<kbd>Control+Alt+Z</kbd>),
+  <a href="#verbosity">how much is said</a> (<kbd>Alt+Shift+V</kbd>);
+  and <a href="#control-surface">Mackie Control desks</a>,
+  <a href="#midi-learn">endless knobs</a> and
+  <a href="#mpe">MPE controllers</a>.</li>
   <li>December 11, 2026: <a href="#audio-editing">audio editing</a> of
   recordings and recorded loops, in a new Clip menu (<kbd>Alt+C</kbd>):
   trimming to the playhead (<kbd>Alt+[</kbd>, <kbd>Alt+]</kbd>), nudging by
@@ -188,6 +207,7 @@ explains it.</p>
   <li><a href="#words">Words musicians use</a></li>
   <li><a href="#musicians-words">Words: automatic, producer, classical, jazz or band</a></li>
   <li><a href="#genres">Any style: a band and grooves from a genre</a></li>
+  <li><a href="#your-way">Your own way of working: keys, macros, scripts, the undo history and how much is said</a></li>
 </ol>
 <p>Also: <a href="#whats-new">What's new in Sona Studio</a>, above the
 contents.</p>
@@ -989,6 +1009,50 @@ change as it goes.</p>
 the hits of a drum recording onto the grid, and editing several clips
 at once.</p>
 
+<h3 id="chords">The chord track</h3>
+<p>The chord track holds the song's chords bar by bar, as a list. Each
+chord lasts until the next one; the last lasts until the end of the song.
+<kbd>Control+Shift+C</kbd> (or Song, Chord track) opens it.
+<kbd>Shift+C</kbd> anywhere says the chord at the playhead (or where the
+song is while it plays) and the next chord. Moving the playhead across a
+chord change says the new chord, and <kbd>W</kbd> includes the chord here
+too.</p>
+<ul>
+  <li>In the chord track: <kbd>Up</kbd> and <kbd>Down</kbd> move through
+  the chords, <kbd>Enter</kbd> goes to a chord and closes, <kbd>A</kbd> or
+  <kbd>Insert</kbd> adds chords at the playhead, <kbd>F2</kbd> changes the
+  chosen chord, <kbd>Delete</kbd> takes it away (the chord before goes on),
+  <kbd>G</kbd> guesses the chords from the parts in the marked bars or the
+  whole song, <kbd>H</kbd> hears the chords on a pad while the song plays,
+  <kbd>Space</kbd> plays or stops, <kbd>Control+Z</kbd> and
+  <kbd>Control+Y</kbd> undo and redo, and <kbd>Escape</kbd> closes.</li>
+  <li>Adding chords: type one chord (like <code>C</code>, <code>Am</code>,
+  <code>F7</code>, <code>Bb maj7</code>, <code>G/B</code>, a Roman numeral
+  like <code>V7</code> in the song's key, or <code>N.C.</code> for no
+  chord), several one a bar (<code>C Am F G</code>), or bars split by
+  commas or bars (<code>C, Am, F G</code> where F and G share bar 3). Or
+  press <kbd>Down</kbd> from the box to pick from the chords of the song's
+  key (and borrowed chords).</li>
+  <li>Following the chords: <kbd>Shift+F</kbd> on a track of notes in Song
+  (or Track, Follow the chord track) makes its loops, grooves and parts
+  move to fit each chord as they play. The parts themselves are not
+  changed: change the chords and the track follows again; <kbd>Shift+F</kbd>
+  again plays it as written. Drums and recorded sound do not follow the
+  chord track (recorded loops still follow the song's key with
+  <kbd>K</kbd>).</li>
+  <li>Hearing and keeping them: <kbd>H</kbd> in the chord track (or Song,
+  Hear the chords while playing) plays the chords on a pad while the song
+  plays in the window, never in an export. Song, Sound for hearing the
+  chords chooses Warm pad, Electric piano or Organ. Song, Make a track from
+  the chords (or the Make a track button in the chord track) writes the
+  chords as a part on a real track of its own, which is exported and can be
+  edited.</li>
+  <li>Note generators (<kbd>G</kbd> in Song) offer "the song's chord track"
+  first under Mood when the song has chords. Chords move with inserted,
+  deleted, copied and pasted bars, and are said in the chosen word set
+  (called "chord chart" in classical, jazz and band words).</li>
+</ul>
+
 <!-- ================================================================ -->
 <h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
 
@@ -1058,17 +1122,34 @@ notes (<kbd>F2</kbd>) change how it sounds.</p>
   <a href="#effects">Effects</a>).</li>
 </ul>
 
-<h3 id="octave">Octave</h3>
+<h3 id="octave">Octave and key</h3>
 <ul>
   <li><kbd>Shift+Up</kbd> and <kbd>Shift+Down</kbd> move the track an
   octave higher or lower: its loops, its parts, and what you play on it.
   It goes three octaves each way.</li>
   <li>Use it when a sound sits too low or too high, for example a bass
   line you gave to bells.</li>
-  <li>The Drum kit and tracks of recorded loops have no octave.</li>
+  <li><kbd>Shift+Page Up</kbd> and <kbd>Shift+Page Down</kbd> put the
+  track in another key: each press goes to the next note of the song's
+  scale, so in a song in C it goes C, D, E, F, G, and in a song in G it
+  goes G, A, B, C. Sona Studio says the key and how far that is, for
+  example "Bass: in E, 4 half steps higher".</li>
+  <li><kbd>Control+Shift+Page Up</kbd> and <kbd>Control+Shift+Page
+  Down</kbd> move it a half step: C to C sharp.</li>
+  <li>The track's menu has Key: pick one of the twelve keys by name, or
+  "As it comes" to put the track back, octaves and all. The menu bar has
+  it too (Track, Key of this track), and Find a command.</li>
+  <li>Octaves and keys go together: "in E, an octave and 4 half steps
+  higher". The track's line in Song says it.</li>
+  <li>To play in another key on the computer's keys, use <kbd>C</kbd>
+  and <kbd>V</kbd> while Play notes is on (see
+  <a href="#playing-notes">Playing notes</a>): they move only the keys, not
+  the track.</li>
+  <li>The Drum kit and tracks of recorded loops have no octave or
+  key.</li>
 </ul>
 
-<p>Volume, pan and octave are heard at once, saved with the song, in the
+<p>Volume, pan, octave and key are heard at once, saved with the song, in the
 sound file you export, and undone with <kbd>Control+Z</kbd>.</p>
 
 <h3 id="rename-move">Renaming and moving tracks</h3>
@@ -1800,6 +1881,15 @@ the computer's keys become a piano for the track you are on.
   <kbd>O</kbd> and <kbd>P</kbd> above L and Semicolon.</li>
   <li><kbd>Z</kbd> and <kbd>X</kbd> move the keys an octave down and
   up.</li>
+  <li><kbd>V</kbd> and <kbd>C</kbd> move where the keys start, up and
+  down by a note name: the A key plays C; press V and it plays D, then
+  E, F, G, A, B, and C an octave up. <kbd>C</kbd> goes back down. With
+  <kbd>Shift</kbd>, a half step: the A key plays C sharp. All the other
+  keys move with it, W a half step above the A key and so on, so every
+  note can be reached. Sona Studio says it, for example "The A key is
+  D 4." It works together with <kbd>Z</kbd> and <kbd>X</kbd>, moves only
+  the computer's keys (not the track), and what you record is the notes
+  you played.</li>
   <li><kbd>Comma</kbd> and <kbd>Period</kbd> play softer and
   louder.</li>
   <li>Several keys together make a chord. Some computer keyboards can't
@@ -2338,8 +2428,11 @@ recorded over a part that is there:</p>
   <li>A knob has one job. Learned for another setting, it leaves the
   first.</li>
   <li>Knobs are kept with the song.</li>
-  <li>Knobs that turn endlessly and send steps instead of a position are
-  not supported yet.</li>
+  <li>Endless knobs (rotary encoders, which turn round and round and send
+  how far they turned, not where they are) are told apart by what they
+  send while you learn them: turn the knob a few clicks when Sona Studio
+  asks. It says "Endless knob 21 now turns ...", and then each click moves
+  the setting a step from where it is, instead of jumping.</li>
 </ul>
 
 <h3 id="midi-buttons">Buttons for play, stop and record</h3>
@@ -2355,6 +2448,52 @@ recorded over a part that is there:</p>
   messages (MIDI Machine Control) work without learning.</li>
   <li>A knob or button that has a job no longer plays the instrument
   itself.</li>
+</ul>
+
+<h3 id="control-surface">A mixing desk: Mackie Control</h3>
+<p>A control surface that speaks Mackie Control (Behringer X-Touch and
+X-Touch One, Icon Platform, PreSonus FaderPort in its Mackie mode,
+Mackie's own, and many more) mixes and plays the song. Choose it in
+Tools, Control surface: a list of the MIDI devices that are connected.
+Its eight strips are eight tracks of the song.</p>
+<ul>
+  <li>A fader is a track's volume, from 30 decibels quieter (the bottom)
+  to 12 louder (the top). The volume is said once the fader rests.
+  Touching a fader says its track and volume. The master fader is the
+  whole song's volume.</li>
+  <li>A knob (V-Pot) pans its track, 5 percent a click; pressing it puts
+  the track back in the centre.</li>
+  <li>Mute, Solo and Rec (arm for recording) on each strip, said aloud.
+  Select moves the keyboard to that track in Song.</li>
+  <li>Play, Stop, Record, Rewind (the start of the song), Fast forward
+  (the end), Cycle (Loop), Click; the arrows Left and Right move the
+  playhead a bar, Up and Down go to the track before or after; the jog
+  wheel moves it a beat at a time.</li>
+  <li>Bank Left and Right move the strips eight tracks; Channel Left and
+  Right one track. Where they are now is said ("Strips: tracks 9 to
+  16").</li>
+  <li>The desk is told the song as it is: motor faders move to the
+  volumes, Mute, Solo, Rec and Select light up, and its display shows the
+  tracks' names, for anyone who can see it.</li>
+  <li>While a desk is the control surface, its keys and pads play no
+  notes. Tools, Control surface, None, makes it an ordinary MIDI device
+  again. The choice is kept for next time.</li>
+</ul>
+
+<h3 id="mpe">MPE: a keyboard where each note bends on its own</h3>
+<p>An MPE controller (ROLI Seaboard and Lumi, Expressive E Osmose,
+LinnStrument, Sensel Morph, and others) gives every note its own pitch
+bend, pressure and slide. In Song, on the track that should play like
+that, choose Track, MPE (or find "MPE" with <kbd>F3</kbd>). From then on
+each note comes on its own channel with its own expression, as MPE
+wants, and the track's instrument is told to play MPE.</p>
+<ul>
+  <li>Surge XT (Sona Studio's own sounds and its patches) and Vitalium
+  play MPE. Other instruments play the notes, but may bend all of them
+  together.</li>
+  <li>MPE is kept with the song, and Control+Z takes it back.</li>
+  <li>Recording keeps the notes you play; the bends and pressure of each
+  note are heard while you play but are not recorded yet.</li>
 </ul>
 
 <!-- ================================================================ -->
@@ -2801,6 +2940,10 @@ field such as Search.</p>
   <li><kbd>Alt+Down</kbd>: back to the centre</li>
   <li><kbd>Shift+Up</kbd>, <kbd>Shift+Down</kbd>: an octave higher,
   lower</li>
+  <li><kbd>Shift+Page Up</kbd>, <kbd>Shift+Page Down</kbd>: the next key
+  up, down</li>
+  <li><kbd>Control+Shift+Page Up</kbd>, <kbd>Control+Shift+Page
+  Down</kbd>: a half step higher, lower</li>
   <li><kbd>O</kbd>: another sound</li>
   <li><kbd>P</kbd>: the sound's settings</li>
   <li><kbd>E</kbd>: the track's effects</li>
@@ -2862,6 +3005,8 @@ menus too.</p>
   <kbd>O</kbd> <kbd>P</kbd>: the black keys</li>
   <li>On a drum track, the middle row: the drums</li>
   <li><kbd>Z</kbd>, <kbd>X</kbd>: an octave down, up</li>
+  <li><kbd>C</kbd>, <kbd>V</kbd>: the keys start a note lower, higher (C,
+  D, E); with <kbd>Shift</kbd>, a half step</li>
   <li><kbd>Comma</kbd>, <kbd>Period</kbd>: softer, louder</li>
   <li><kbd>N</kbd>, <kbd>Escape</kbd>: Play notes off</li>
 </ul>
@@ -3098,6 +3243,7 @@ without a key are only in the menu (and in Find a command,
 <ul>
 <li>Undo: <kbd>Control+Z</kbd></li>
 <li>Redo: <kbd>Control+Y</kbd> or <kbd>Control+Shift+Z</kbd></li>
+<li>Undo history: go back to any step: <kbd>Control+Alt+Z</kbd></li>
 <li>Cut the loop at the playhead: <kbd>Control+X</kbd> in Song</li>
 <li>Copy: <kbd>Control+C</kbd></li>
 <li>Paste: <kbd>Control+V</kbd></li>
@@ -3205,6 +3351,14 @@ without a key are only in the menu (and in Find a command,
 <li>Sections: <kbd>Control+Shift+H</kbd></li>
 <li>Next section: <kbd>H</kbd> in Song</li>
 <li>Previous section: <kbd>Shift+H</kbd> in Song</li>
+<li>Chord track: <kbd>Control+Shift+C</kbd></li>
+<li>The chord at the playhead: <kbd>Shift+C</kbd></li>
+<li>Add chords at the playhead</li>
+<li>Guess the chords from the parts</li>
+<li>Hear the chords while playing</li>
+<li>Sound for hearing the chords</li>
+<li>Make a track from the chords</li>
+<li>Delete the chords</li>
 <li>This song's words</li>
 </ul>
 <h4 id="menu-track">Track (Alt+T)</h4>
@@ -3230,10 +3384,17 @@ without a key are only in the menu (and in Find a command,
 <li>Back to the centre: <kbd>Alt+Down</kbd> in Song</li>
 <li>An octave higher: <kbd>Shift+Up</kbd> in Song</li>
 <li>An octave lower: <kbd>Shift+Down</kbd> in Song</li>
+<li>Follow the chord track: <kbd>Shift+F</kbd> in Song</li>
+<li>Up to the next key: C, D, E, F: <kbd>Shift+Page Up</kbd> in Song</li>
+<li>Down to the next key: <kbd>Shift+Page Down</kbd> in Song</li>
+<li>A half step higher: <kbd>Control+Shift+Page Up</kbd> in Song</li>
+<li>A half step lower: <kbd>Control+Shift+Page Down</kbd> in Song</li>
+<li>Key of this track</li>
 <li>Rename: <kbd>Shift+F2</kbd> in Song</li>
 <li>Move up: <kbd>Alt+Shift+Up</kbd> in Song</li>
 <li>Move down: <kbd>Alt+Shift+Down</kbd> in Song</li>
 <li>Delete this track: <kbd>Control+Delete</kbd> in Song</li>
+<li>MPE: each note its own bend, pressure and slide</li>
 </ul>
 <h4 id="menu-mix">Mix (Alt+X)</h4>
 <ul>
@@ -3274,6 +3435,13 @@ without a key are only in the menu (and in Find a command,
 <li>Get more effects</li>
 <li>Windows plugins</li>
 <li>Look for new plugins</li>
+<li>Keys: change any command's key</li>
+<li>Record a macro: <kbd>Alt+Shift+M</kbd></li>
+<li>Macros</li>
+<li>Run a macro</li>
+<li>Run a script</li>
+<li>Open the scripts folder</li>
+<li>Control surface (Mackie Control)</li>
 </ul>
 <h4 id="menu-view">View (Alt+V)</h4>
 <ul>
@@ -3296,6 +3464,8 @@ without a key are only in the menu (and in Find a command,
 <li>Played grooves: lengths</li>
 <li>Positions as bars, beats and ticks: <kbd>Alt+Slash</kbd></li>
 <li>Words</li>
+<li>How much is said</li>
+<li>Say more or less: the next of everything, less, the least: <kbd>Alt+Shift+V</kbd></li>
 <li>Preview loops with the song: <kbd>P</kbd> in Loops</li>
 <li>Previews follow the song's key</li>
 <li>Previews louder: <kbd>Control+Up</kbd> in Loops</li>
@@ -3718,6 +3888,146 @@ Jesse Engel, Douglas Eck and David Bamman, under the Creative Commons
 Attribution licence (CC BY 4.0): you may use the grooves in any music,
 shared or sold, with a credit. Sona Studio writes that credit into the
 credits file when you export (<a href="#credits">Credits</a>).</p>
+
+<p><a href="#contents">Back to the contents</a></p>
+
+<!-- ================================================================ -->
+<h2 id="your-way">21. Your own way of working: keys, macros, scripts, the undo history and how much is said</h2>
+
+<h3 id="own-keys">Your own keys</h3>
+<p>Tools, Keys (or <kbd>F3</kbd> and "keys") lists every command with its
+key. Type words to find one: its name, its menu, or its key.</p>
+<ul>
+  <li><kbd>Enter</kbd> on a command: press the new key. It replaces the
+  command's keys. <kbd>Alt+A</kbd> adds a key and keeps the others.</li>
+  <li><kbd>Delete</kbd>: the command has no key (it is still in the menu
+  bar and in Find a command).</li>
+  <li><kbd>Alt+R</kbd>: this command's keys as they came. <kbd>Alt+L</kbd>:
+  every key as it came.</li>
+  <li>A key another command has is asked about first: "Control+K is the
+  key of Split the clip. Give it to Mute instead?" Saying yes takes it
+  from the other command.</li>
+  <li>Some keys can't be given to anything, and Sona Studio says why: the
+  screen reader's own (Insert, Caps Lock, the number pad, Control+Alt with
+  the arrows, Control+Alt+N), the Sona desktop's (Alt+Shift+D, Super with
+  anything, Alt+F4, Alt+Tab and the rest), and the window's (Tab, Escape,
+  F10, Up and Down, Alt and the letter of a menu).</li>
+  <li>A command keeps where it works: Mute on another key still works in
+  Song only. A key taken from a command does nothing there, and says where
+  its command went.</li>
+  <li>The menu bar, Find a command, the key list (<kbd>Shift+F1</kbd>) and
+  this guide, when Sona Studio opens it, show your keys. They are kept in
+  your settings folder (.config/sona-studio/keys.json).</li>
+</ul>
+
+<h3 id="macros">Macros: several commands on one key</h3>
+<ol>
+  <li>Press <kbd>Alt+Shift+M</kbd>. Sona Studio says it is recording a
+  macro.</li>
+  <li>Do the commands, with their keys, the menu bar or Find a command:
+  for example, Copy bars, End, Paste bars.</li>
+  <li>Press <kbd>Alt+Shift+M</kbd> again, and give the macro a name. You
+  are asked whether to give it a key of its own.</li>
+</ol>
+<ul>
+  <li>Find a command (<kbd>F3</kbd>) finds a macro by its name, and so does
+  Tools, Run a macro. Its key, if it has one, works anywhere but in a box
+  you type in.</li>
+  <li>A macro does its commands one after another, as you did them. A
+  command that asks something (how many bars, a name) asks again each
+  time. One <kbd>Control+Z</kbd> takes back everything a macro changed.</li>
+  <li>Tools, Macros lists them: <kbd>Enter</kbd> runs one, <kbd>F2</kbd>
+  renames it, <kbd>Alt+K</kbd> gives it a key, <kbd>Delete</kbd> removes it.
+  <kbd>Alt+S</kbd> goes to its steps: <kbd>Alt+Shift+Up</kbd> and
+  <kbd>Alt+Shift+Down</kbd> move a step, <kbd>Delete</kbd> removes one,
+  <kbd>Alt+A</kbd> adds a command after it.</li>
+  <li>Macros are yours, for every song (.config/sona-studio/macros.json).</li>
+</ul>
+
+<h3 id="scripts">Scripts: Python that changes the song</h3>
+<p>A script is a small Python file. Tools, Open the scripts folder makes
+the folder (.local/share/sona-studio/scripts in your home folder), with a
+README; put files ending in .py there. Each one is in Find a command and
+in Tools, Run a script, under its file name, and can be given a key in
+Tools, Keys. Two examples come with Sona Studio: "Markers every 8 bars"
+and "Part doubled an octave up".</p>
+<p>A script runs apart from Sona Studio, on a copy of the song, for at
+most half a minute. Only when it ends well is what it changed put in the
+song, as one step: one <kbd>Control+Z</kbd> takes it back. If it fails,
+the song is as it was, and Sona Studio says the line and what went wrong.
+What it gives to <code>studio.say</code> is said when it ends.</p>
+<p>A script finds the song ready as <code>studio</code>:</p>
+<pre>
+for track in studio.tracks:
+    for clip in track.clips:
+        for note in clip.notes:
+            note.velocity = min(127, note.velocity + 10)
+studio.say("Every part is a little louder.")
+</pre>
+<p>Places are in beats from the start of the song (beat 0 is the start of
+bar 1); bars count from 1.</p>
+<ul>
+  <li><code>studio.tracks</code>: every track. <code>studio.track</code>:
+  the one you are on (give it another track, or its number from 0, to go
+  there).</li>
+  <li><code>studio.playhead</code> (beats) and <code>studio.bar</code>:
+  where the playhead is; both can be set.
+  <code>studio.marked</code>: the marked bars, as (first beat, end beat),
+  or None.</li>
+  <li><code>studio.tempo</code> (can be set), <code>studio.key</code>
+  ("A minor"), <code>studio.beats_per_bar(bar)</code>,
+  <code>studio.beat_of_bar(bar)</code>, <code>studio.bar_of(beat)</code>.</li>
+  <li><code>studio.markers</code> (each has name, beat, bar),
+  <code>studio.add_marker(name, beat)</code>,
+  <code>studio.remove_marker(marker)</code>.</li>
+  <li><code>studio.say(text)</code>.</li>
+  <li>A track: <code>name</code>, <code>volume</code> (decibels from
+  normal, -30 to 12), <code>mute</code>, <code>solo</code>,
+  <code>pan</code> (-100 left to 100 right): all can be set;
+  <code>index</code>, <code>sound</code>, <code>kind</code> ("notes",
+  "recordings" or "bus"), <code>clips</code>, <code>clip_at(beat)</code>,
+  <code>add_part(beat, beats, notes, name)</code>, where notes are
+  (pitch, beat, length, velocity).</li>
+  <li>A clip: <code>name</code>, <code>kind</code> ("loop", "part" or
+  "recording"), <code>start</code> (set it to move the clip),
+  <code>bar</code>, <code>beats</code>, <code>end</code>,
+  <code>notes</code>, <code>add_note(pitch, beat, length, velocity)</code>,
+  <code>remove()</code>.</li>
+  <li>A note of a part: <code>pitch</code> (60 is middle C),
+  <code>name</code> ("C 4"), <code>beat</code> (from the start of its
+  part), <code>length</code>, <code>velocity</code> (1 to 127), all can be
+  set; <code>remove()</code>.</li>
+  <li>Sona Studio's own loops are written in steps of the song's key: a
+  script reads them but changes the notes of parts only. A loop becomes a
+  part once a note of it is changed in the Notes list (<kbd>F2</kbd>).</li>
+  <li>A script may also define <code>run(studio)</code>, which is then
+  called. What it prints goes nowhere; use <code>studio.say</code>.</li>
+</ul>
+
+<h3 id="undo-history">The undo history</h3>
+<p><kbd>Control+Alt+Z</kbd> (Edit, Undo history) lists every step, the
+first at the top, by what was done: "3. Volume of Drum kit, normal
+volume to 2 decibels louder".
+You are on the step you are at now. <kbd>Enter</kbd> on any step goes
+back to the song as it was right after it, or on again to a step that was
+undone; "The start" goes back to before the first. Nothing is lost:
+undone steps stay in the list until something new is done.</p>
+
+<h3 id="verbosity">How much is said</h3>
+<p><kbd>Alt+Shift+V</kbd> (View, How much is said) goes round three
+choices, kept for next time:</p>
+<ul>
+  <li>Say everything: as Sona Studio always spoke.</li>
+  <li>Say less: a track's line is its name, muted, solo and armed, and
+  what is at the playhead (not its volume, pan or octave: <kbd>I</kbd> and
+  the track's menu still say them); moving the playhead says the bar and a
+  section or marker, not the loop; mute, solo, volume and pan leave out
+  the track's name.</li>
+  <li>Say the least: a track's line is its name; moving the playhead says
+  the bar's number.</li>
+</ul>
+<p>What was done, warnings and questions are always said in full, and
+Messages keeps them all.</p>
 
 <p><a href="#contents">Back to the contents</a></p>
 

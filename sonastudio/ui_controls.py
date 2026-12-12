@@ -252,13 +252,17 @@ class ControlsUI:
                            f"{controls.ACTION_NAMES[action]} in every song, so it was not taken. Move another knob, "
                            f"or take that button away in MIDI controls, Control+Shift+M.")
                 return
+            kind = controls.knob_kind(_msg.get("values") or [_msg.get("value")])
+            if kind:
+                source["mode"] = kind       # an endless knob (a rotary encoder): it turns from where it is
             win.changed(controls.bind(win.song, dialog.where, p, source))
             self.refresh_settings(dialog)
 
         handlers = [dialog.list.connect("row-selected", moved_on)]
         dialog.connect("destroy", closed)
         self.start_learning("knob", done, dialog)
-        dialog.say("Move a knob or a slider on your MIDI controller. Escape cancels.", log=False)
+        dialog.say("Move a knob or a slider on your MIDI controller (an endless knob: turn it a few clicks). "
+                   "Escape cancels.", log=False)
 
     # ----- a knob was turned -----
     def where_of(self, msg):

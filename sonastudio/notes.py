@@ -231,24 +231,55 @@ DRUM_KEYS = {
 }
 
 
-def key_pitch(key, octave, drum_track=False):
+def key_pitch(key, octave, drum_track=False, start=0):
     """The note a key of the computer plays (key: its lower-case name);
-    None for a key that plays nothing."""
+    None for a key that plays nothing. start: how many half steps above
+    the C of the octave the A key is (C and V in Play notes move it); the
+    other keys keep their places from it, as a piano's do from C."""
     if drum_track:
         return DRUM_KEYS.get(key)
     step = PIANO_KEYS.get(key)
     if step is None:
         return None
-    pitch = 12 * (octave + 1) + step
+    pitch = 12 * (octave + 1) + start + step
     return pitch if 0 <= pitch <= 127 else None
 
 
-def keys_words(octave, drum_track=False):
+WHITE_STEPS = (0, 2, 4, 5, 7, 9, 11)     # C D E F G A B: the steps C and V go by
+KEYS_LOWEST, KEYS_HIGHEST = 0, 7          # the octaves the A key can be in
+
+
+def keys_moved(octave, start, up, half=False):
+    """C and V in Play notes: where the A key goes next, by note name (C,
+    D, E, F, G, A, B, C an octave up; from C sharp, V goes to D), or by a
+    half step. Returns (octave, start), or None when the keys go no
+    further that way."""
+    a_key = 12 * (octave + 1) + start
+    step = 1 if up else -1
+    a_key += step
+    if not half:
+        while a_key % 12 not in WHITE_STEPS:
+            a_key += step
+    new_octave, new_start = divmod(a_key, 12)
+    new_octave -= 1
+    if not KEYS_LOWEST <= new_octave <= KEYS_HIGHEST:
+        return None
+    return new_octave, new_start
+
+
+def keys_words(octave, drum_track=False, start=0, flats=False):
     """What is said when the computer's keys become a piano."""
     if drum_track:
         return ("Play notes on. The middle row of letters hits the drums: A kick, S snare, D closed hi-hat, "
                 "F open hi-hat, G clap, H and J toms, K crash, L ride. Comma and period: softer and louder. "
                 "N or Escape leaves.")
-    return (f"Play notes on. The middle row of letters, A to K, is the white keys from C {octave}; "
-            f"W, E, T, Y and U are the black keys. Z and X: an octave down and up. "
-            f"Comma and period: softer and louder. N or Escape leaves.")
+    if start:
+        where = (f"Play notes on. The A key is {note_name(12 * (octave + 1) + start, flats)}, and the keys go "
+                 f"up from it as a piano's do from C: the middle row of letters, A to K, as the white keys, "
+                 "W, E, T, Y and U as the black keys. ")
+    else:
+        where = (f"Play notes on. The middle row of letters, A to K, is the white keys from C {octave}; "
+                 "W, E, T, Y and U are the black keys. ")
+    return (where + "Z and X: an octave down and up. "
+            "C and V: the keys down and up to the next note, C, D, E; with Shift, a half step. "
+            "Comma and period: softer and louder. N or Escape leaves.")

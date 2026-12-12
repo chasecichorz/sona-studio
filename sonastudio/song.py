@@ -121,6 +121,9 @@ class Song:
         self.name = name
         self.tempos = tempos.TempoMap(110)     # the first tempo and its changes (tempo.py)
         self.markers = []           # named places, at any beat: [{"beat", "name"}] (markers.py)
+        self.chords = []            # the chord track: [{"beat", "root", "quality"}] (chords.py)
+        self.chords_heard = False   # "Hear the chords": a pad plays them while the song plays
+        self.chords_sound = None    # what plays them then (chords.SOUNDS); None: the warm pad
         self.grid = None            # quantize and humanize as chosen for this song (grid.py); None: as Q always did
         self.root = 0
         self.mode = "major"
@@ -202,6 +205,11 @@ class Song:
             if item:
                 here.append(f"{self.track_words(track)}, {item['loop']['name']}")
         where = place_words(beat, m=self.meter)
+        if self.chords:
+            from . import chords
+            chord = chords.at(self, beat)
+            if chord is not None:
+                where += f", {chords.name(chord, self)}"
         if not here:
             return f"{where}: nothing." if self.tracks else f"{where}: nothing. The song is empty."
         return f"{where}: " + "; ".join(here) + "."
@@ -212,8 +220,12 @@ class Song:
         words = self.track_words(track)
         if pan.of(track):
             words += f", {pan.words(pan.of(track))}"       # left or right of the centre (pan.py)
-        if octave.of(track):
-            words += f", {octave.words(octave.of(track))}"
+        if octave.semitones(track):
+            words += f", {octave.shift_words(octave.semitones(track))}"     # moved by octaves, half steps
+            if octave.half_of(track):
+                words += f", in {octave.key_of(self, octave.semitones(track))}"
+        if track.get("follow_chords"):
+            words += ", following the chords"
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
         if mixing.is_bus(track):
@@ -234,7 +246,7 @@ class Song:
     # ----- changes that can be undone -----
     def _snapshot(self):
         return {"tempo": self.tempo, "tempo_changes": self.tempos.to_json(),
-                "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
+                "markers": copy.deepcopy(self.markers), "chords": copy.deepcopy(self.chords), "root": self.root, "mode": self.mode, "volume": self.volume,
                 "scale": copy.deepcopy(self.scale),
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
@@ -244,6 +256,7 @@ class Song:
     def _restore(self, snap):
         self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
         self.markers = copy.deepcopy(snap.get("markers", []))
+        self.chords = copy.deepcopy(snap.get("chords", []))
         self.root, self.mode = snap["root"], snap["mode"]
         self.scale = copy.deepcopy(snap.get("scale"))
         self.volume = snap.get("volume", 0)
@@ -282,6 +295,20 @@ class Song:
         self._restore(snap)
         self.changed = True
         return f"Redid: {words}."
+
+    def history(self):
+        """What was done, oldest first, as (words, done): the steps that
+        can be undone (done), then the ones undone that can be redone (not
+        done), the next to redo first. The Undo history window lists them."""
+        done = [(words, True) for words, _snap in self.undo_stack]
+        undone = [(words, False) for words, _snap in reversed(self.redo_stack)]
+        return done + undone
+
+    def steps_to(self, place):
+        """How to get to the song as it was after step "place" of history()
+        (0: before the first): negative, that many undos; positive, redos."""
+        place = max(0, min(place, len(self.undo_stack) + len(self.redo_stack)))
+        return place - len(self.undo_stack)
 
     def new_track(self, sound):
         name = sound_name(sound)
@@ -593,6 +620,26 @@ class Song:
             return musical.change(track["name"], old, new)     # 'Drum kit: louder, now forte.'
         return f"{track['name']}: {volume_words(new)}."
 
+    def set_volume(self, track_index, db):
+        """This track at a volume given in decibels (a fader of a control
+        surface); None for the whole song. Steps in a row undo as one."""
+        if track_index is None:
+            old = self.volume
+            new = max(SONG_VOLUME[0], min(SONG_VOLUME[1], int(round(db))))
+            if new != old:
+                self._volume_step("song", "the whole song", old, new)
+                self.volume = new
+            return f"The whole song: {volume_words(new)}."
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        old = int(track.get("volume", 0))
+        new = max(TRACK_VOLUME[0], min(TRACK_VOLUME[1], int(round(db))))
+        if new != old:
+            self._volume_step(track["id"], track["name"], old, new)
+            track["volume"] = new
+        return f"{track['name']}: {volume_words(new)}."
+
     def step_song_volume(self, step):
         """The whole song louder or quieter."""
         old = self.volume
@@ -664,6 +711,24 @@ class Song:
         return (library.needs_credit(self.audio_loops()) or samples.needs_credit(self.sampled())
                 or kits.geonkick_needs_credit(self.instruments()) or playedgrooves.uses(self))
 
+    def toggle_mpe(self, track_index):
+        """An MPE controller plays this track as MPE, or not: each note
+        with its own bend, pressure and slide (an instrument that knows
+        MPE: Surge XT, Vitalium). Kept with the song; undone."""
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        if mixing.is_bus(track) or sounds.family(track.get("sound")) == "audio":
+            return f"{track['name']} has no instrument to play."
+        on = not track.get("mpe")
+        self.change(f"MPE {'on' if on else 'off'} for {track['name']}")
+        if on:
+            track["mpe"] = True
+            return (f"MPE on for {track['name']}: an MPE controller plays each note with its own bend, pressure "
+                    f"and slide, on an instrument that knows MPE, such as Surge XT and Vitalium.")
+        track.pop("mpe", None)
+        return f"MPE off for {track['name']}: every note comes on one channel, as from any keyboard."
+
     def toggle(self, track_index, what):
         """Mute or solo (not undone: they are for listening, not the song)."""
         track = self.tracks[track_index]
@@ -687,7 +752,11 @@ class Song:
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
             recordings.engine_clip(clip, lp, self.tempos)     # a microphone recording begins a moment before its bar
         else:
-            clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
+            heard = loops.realise(lp, self.root, self.mode)
+            if track is not None and track.get("follow_chords") and self.chords:
+                from . import chords
+                heard = chords.fit_notes(self, heard, item["start"])     # moved to fit the chord track
+            clip["notes"] = octave.notes(heard, octave.semitones(track))
             if lp.get("events"):
                 from . import events
                 clip["events"] = events.engine(lp["events"], clip["length"])     # controllers, bends (events.py)
@@ -731,9 +800,11 @@ class Song:
             })
             if pan.of(track):
                 out[-1]["pan"] = pan.engine(track)      # left or right of the centre (pan.py)
-            if octave.of(track):
+            if octave.semitones(track):
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
+            if track.get("mpe"):
+                out[-1]["mpe"] = True       # an MPE controller plays it as MPE (the track's menu)
             mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
             lanes = automation.engine_lanes(self, track, gain,
                                             overrides=overrides)
@@ -775,6 +846,10 @@ class Song:
                 out["pan"] = pan.of(t)      # only when it is not in the centre
             if octave.of(t):
                 out["octave"] = octave.of(t)
+            if octave.half_of(t):
+                out["semitones"] = octave.half_of(t)     # half steps beyond the octaves (octave.py)
+            if t.get("mpe"):
+                out["mpe"] = True
             if t.get("controls"):
                 # MIDI knobs that turn the instrument's settings (controls.py);
                 # those of an effect are written with the effect.
@@ -782,6 +857,8 @@ class Song:
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
             if t.get("rec"):
                 out["rec"] = copy.deepcopy(t["rec"])     # armed, its input, monitoring (recsetup.py)
+            if t.get("follow_chords"):
+                out["follow_chords"] = True              # plays moved to fit the chord track (chords.py)
             if t.get("frozen"):
                 out["frozen"] = dict(t["frozen"])        # played from a sound file (audioedit.py)
             lanes = automation.write(self, t)
@@ -804,6 +881,11 @@ class Song:
             data["tempo_changes"] = self.tempos.to_json()      # tempo.py: changes after the first tempo
         if self.markers:
             data["markers"] = markers.write(self.markers)       # markers.py
+        if self.chords:
+            from . import chords
+            data["chords"] = chords.write(self.chords)          # the chord track (chords.py)
+        if self.chords_heard or self.chords_sound:
+            data["chords_heard"] = {"on": bool(self.chords_heard), "sound": self.chords_sound}
         from . import scales
         if scales.write(self):
             data["scale"] = scales.write(self)                  # scales.py: another scale, snapping
@@ -838,6 +920,12 @@ class Song:
         try:
             song.tempos.set(tempos.read(data.get("tempo_changes")), first=tempos.tidy(data.get("tempo", 110)) or 110)
             song.markers = markers.read(data.get("markers"))
+            from . import chords
+            song.chords = chords.read(data.get("chords"))
+            heard = data.get("chords_heard")
+            if isinstance(heard, dict):
+                song.chords_heard = bool(heard.get("on"))
+                song.chords_sound = heard.get("sound") if heard.get("sound") in dict(chords.SOUNDS) else None
             song.grid = grid.read(data.get("grid"))
             song.recording = recsetup.read_options(data.get("recording"))
             key = data.get("key") or {}
@@ -879,8 +967,13 @@ class Song:
                 controls.read_effects(track["effects"], t.get("effects"))
                 if sounds.family(sound) != "audio" and controls.read_list(t.get("controls")):
                     track["controls"] = controls.read_list(t.get("controls"))
-                if octave.read(t.get("octave"), sound):
-                    track["octave"] = octave.read(t.get("octave"), sound)
+                if t.get("mpe") is True and sounds.family(sound) != "audio":
+                    track["mpe"] = True
+                if octave.read(t.get("octave"), sound) or octave.read(t.get("semitones"), sound, octave.HALF_LIMIT):
+                    octave.set_total(track, 12 * octave.read(t.get("octave"), sound)
+                                     + octave.read(t.get("semitones"), sound, octave.HALF_LIMIT))
+                if t.get("follow_chords") is True and sounds.family(sound) != "audio":
+                    track["follow_chords"] = True
                 if recsetup.read_rec(t.get("rec")):
                     track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
                 frozen = t.get("frozen")

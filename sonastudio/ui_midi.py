@@ -34,6 +34,7 @@ class MidiUI:
         self.win, self.Gtk, self.Gdk, self.GLib = win, Gtk, Gdk, GLib
         self.mode = False               # the computer's keys play notes
         self.octave = 4                 # the octave the middle row of letters starts in
+        self.start = 0                  # half steps above its C the A key is (C and V move it)
         self.level = words.DEFAULT_LEVEL
         self.down = {}                  # computer key -> the note it holds
         self.target = None              # the id of the track the engine was told to play
@@ -215,7 +216,7 @@ class MidiUI:
             return
         self.retarget()
         self.mode = True
-        win.say(words.keys_words(self.octave, self.is_drums()) + octave.keys_words(track))
+        win.say(words.keys_words(self.octave, self.is_drums(), self.start, self.flats()) + octave.keys_words(track))
 
     def leave_mode(self, say=True):
         if not self.mode:
@@ -234,18 +235,33 @@ class MidiUI:
             self.sounding.discard(pitch)
         self.down.clear()
 
-    def play_key(self, key, lower):
+    def play_key(self, key, lower, shift=False):
         """A key while the computer's keys are a piano. True if it was
         one of the piano's."""
         name = lower if len(lower) == 1 else key
         win = self.win
         drums = self.is_drums()
+        if name in ("c", "v") and not drums:
+            # Where the keys start: V up, C down, by note name (the A key
+            # plays C, then D, E, F...); with Shift, a half step. Only the
+            # computer's keys move, as with Z and X: not the track, and what
+            # is recorded is the notes that were played.
+            moved = words.keys_moved(self.octave, self.start, name == "v", half=shift)
+            if moved is None:
+                win.say(f"The A key is {self.a_key_name()}: as {'high' if name == 'v' else 'low'} as the keys go.",
+                        log=False)
+            else:
+                self.all_up()
+                self.octave, self.start = moved
+                win.say(f"The A key is {self.a_key_name()}." + octave.keys_words(self.track()), log=False)
+            return True
         if name in ("z", "x") and not drums:
             keys = self.octave + (1 if name == "x" else -1)
-            if 0 <= keys <= 7:
+            if words.KEYS_LOWEST <= keys <= words.KEYS_HIGHEST:
                 self.all_up()
                 self.octave = keys
-                win.say(f"Octave {keys}: the A key is C {keys}." + octave.keys_words(self.track()), log=False)
+                win.say(f"Octave {keys}: the A key is {self.a_key_name()}." + octave.keys_words(self.track()),
+                        log=False)
             else:
                 win.say(f"Octave {self.octave} is as {'high' if name == 'x' else 'low'} as the keys go.", log=False)
             return True
@@ -255,7 +271,7 @@ class MidiUI:
                 self.level = level
             win.say(words.LEVELS[self.level][0].capitalize() + ".", log=False)
             return True
-        pitch = words.key_pitch(name, self.octave, drums)
+        pitch = words.key_pitch(name, self.octave, drums, self.start)
         if pitch is None:
             return False
         from . import scales
@@ -275,6 +291,11 @@ class MidiUI:
         engine.send("note", on=True, pitch=pitch, velocity=words.LEVELS[self.level][1])
         self.heard(True, pitch)
         return True
+
+    def a_key_name(self):
+        """'D 4': the note the A key plays now (as the keys have it, before
+        the track's own octave and key)."""
+        return words.note_name(12 * (self.octave + 1) + self.start, self.flats())
 
     def key_release(self, key):
         if not key:
@@ -312,7 +333,7 @@ class MidiUI:
             if key in ("space", "Escape") or (lower == "r" and not ctrl):
                 self.stop_recording()
                 return True
-            if not ctrl and self.mode and self.play_key(key, lower):
+            if not ctrl and self.mode and self.play_key(key, lower, shift):
                 return True
             if not ctrl and lower == "c":
                 return False            # the click, on or off
@@ -344,7 +365,7 @@ class MidiUI:
             if key == "Escape" or lower == "n":
                 self.leave_mode()
                 return True
-            if self.play_key(key, lower):
+            if self.play_key(key, lower, shift):
                 return True
         elif in_song and lower == "n":
             self.toggle_mode()
