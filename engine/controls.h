@@ -46,6 +46,8 @@ public:
     {
         settle = juce::jlimit (50, 5000, juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_CONTROL_SETTLE_MS", "350")
                                              .getIntValue()) / 1000.0;
+        learnWait = juce::jlimit (0, 3000, juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_LEARN_WAIT_MS", "300")
+                                               .getIntValue()) / 1000.0;
     }
 
     //==============================================================================
@@ -74,6 +76,7 @@ public:
                 n.track = b.getProperty ("track", juce::String()).toString();
                 n.effect = b.getProperty ("effect", juce::String()).toString();
                 n.paramId = b.getProperty ("param", juce::String()).toString();
+                n.mode = b.getProperty ("mode", juce::String()).toString();
 
                 if (n.id.isEmpty() || n.source.kind.isEmpty() || (n.action.isEmpty() && n.paramId.isEmpty()))
                     continue;
@@ -115,6 +118,7 @@ public:
     juce::var learn (const juce::var& msg)
     {
         learning = static_cast<bool> (msg.getProperty ("on", true));
+        pending = false;
         learnButton = msg.getProperty ("what", "knob").toString() == "button";
         return Reply().set ("ok", true).set ("learning", learning).toVar();
     }
@@ -151,8 +155,31 @@ public:
         {
             learning = false;
             swallow = s;        // until the window has said what it is for
+
+            if (s.kind == "cc" && ! learnButton && learnWait > 0)
+            {
+                // A knob: what it sends for a moment more is kept with
+                // it, so the window can tell an endless knob (it sends
+                // the same small numbers again and again) from one that
+                // turns to a place.
+                pending = true;
+                pendingDevice = device;
+                pendingValues.clear();
+                pendingValues.add (value);
+                pendingUntil = wallNow() + learnWait;
+                return true;
+            }
+
             sendLine (Reply().set ("event", "learned").set ("kind", s.kind).set ("channel", s.channel)
                              .set ("number", s.number).set ("value", value).set ("device", device).toVar());
+            return true;
+        }
+
+        if (pending && swallow == s)
+        {
+            if (pendingValues.size() < 64)
+                pendingValues.add (value);
+
             return true;
         }
 
@@ -183,6 +210,14 @@ public:
        is, once its knob has stopped moving for a moment. */
     void tick()
     {
+        if (pending && wallNow() >= pendingUntil)
+        {
+            pending = false;
+            sendLine (Reply().set ("event", "learned").set ("kind", swallow.kind).set ("channel", swallow.channel)
+                             .set ("number", swallow.number).set ("value", pendingValues[0])
+                             .set ("values", pendingValues).set ("device", pendingDevice).toVar());
+        }
+
         if (! anyToTell)
             return;
 
@@ -250,6 +285,7 @@ private:
         Source source;
         juce::String action;                // what the program does; or nothing, and then:
         juce::String track, effect, paramId;
+        juce::String mode;                  // "" turns to a place; "endless" or "endless-64": see relative()
 
         te::Plugin* plugin = nullptr;       // where the setting was found
         te::Plugin* missingOn = nullptr;    // a plugin that was looked at and has no such setting
@@ -264,7 +300,7 @@ private:
         bool sameAs (const Binding& o) const
         {
             return id == o.id && source == o.source && action == o.action && track == o.track
-                && effect == o.effect && paramId == o.paramId;
+                && effect == o.effect && paramId == o.paramId && mode == o.mode;
         }
     };
 
@@ -274,6 +310,11 @@ private:
     Source swallow;
     bool learning = false, learnButton = false, anyToTell = false;
     double settle = 0.35;
+    // A knob being learned: what it sends for learnWait seconds more.
+    bool pending = false;
+    double pendingUntil = 0, learnWait = 0.3;
+    juce::Array<juce::var> pendingValues;
+    juce::String pendingDevice;
     bool moves = false;             // tell every move (automation is being recorded)
 
     //==============================================================================
@@ -313,6 +354,25 @@ private:
 
         // A key, a pad, or a button that already says what it is for.
         return learnButton && value > 0;
+    }
+
+    /* How many clicks an endless knob was turned (less than 0: back).
+       "endless-64": 64 is still, more is on, less is back. "endless": 1 to
+       63 are on; back is either 127 down (two's complement: 127 is one
+       back) or 65 up (the sign bit: 65 is one back), told apart by how
+       far from each it is (no one turns 30 clicks at once). */
+    static int relative (int value, bool centred)
+    {
+        if (centred)
+            return value - 64;
+
+        if (value == 0 || value == 64)
+            return 0;
+
+        if (value < 64)
+            return value;
+
+        return value >= 96 ? value - 128 : -(value - 64);
     }
 
     static bool isMachineControl (const juce::MidiMessage& m, int& command)
@@ -392,12 +452,33 @@ private:
         if (b.source.kind != "cc" || ! resolve (b))
             return;
 
-        // The whole way round the knob is the whole range of the setting.
-        float v = (float) value / 127.0f;
         const int steps = b.param.steps();
+        float v = 0;
 
-        if (steps >= 2)
-            v = std::round (v * float (steps - 1)) / float (steps - 1);
+        if (b.mode.startsWith ("endless"))
+        {
+            // An endless knob says how far it was turned, not where it is:
+            // each click is a step of the setting (of a hundred, for one
+            // with no steps of its own).
+            const int clicks = relative (value, b.mode == "endless-64");
+
+            if (clicks == 0)
+                return;
+
+            const float step = steps >= 2 ? 1.0f / float (steps - 1) : 0.01f;
+            v = juce::jlimit (0.0f, 1.0f, b.param.value() + step * (float) clicks);
+
+            if (steps >= 2)
+                v = std::round (v * float (steps - 1)) / float (steps - 1);
+        }
+        else
+        {
+            // The whole way round the knob is the whole range of the setting.
+            v = (float) value / 127.0f;
+
+            if (steps >= 2)
+                v = std::round (v * float (steps - 1)) / float (steps - 1);
+        }
 
         const guard::Scope scope (*b.plugin, "settings");           // guard.h: should the plugin crash here, it is named
 

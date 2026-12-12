@@ -447,12 +447,39 @@ public:
         });
         midi->intercept = [this] (const juce::MidiMessage& m, double arrived, const juce::String& device)
         {
+            // A control surface (Mackie Control): everything it sends is
+            // the window's to understand (sonastudio/surface.py), and
+            // nothing of it is played.
+            if (surfaceDevice.isNotEmpty() && device == surfaceDevice)
+            {
+                juce::Array<juce::var> bytes;
+
+                for (int i = 0; i < m.getRawDataSize(); ++i)
+                    bytes.add ((int) m.getRawData()[i]);
+
+                sendLine (Reply().set ("event", "surface").set ("data", bytes).toVar());
+                return true;
+            }
+
             return controls != nullptr && controls->incoming (m, arrived, device);
         };
         plugins->onForget = [this] (te::Plugin* plugin)
         {
             if (controls != nullptr)
                 controls->forget (plugin);
+        };
+
+        // MPE: a track whose switch is on keeps each note's own channel.
+        midi->mpeFor = [this] (const juce::String& id)
+        {
+            auto found = slots.find (id);
+            return found != slots.end() && found->second.mpe;
+        };
+
+        midi->onMpeTarget = [this] (const juce::String& id)
+        {
+            if (auto found = slots.find (id); found != slots.end())
+                tellMpe (found->second, true);
         };
 
         // A track's octave: live notes are moved as its loops and parts are.
@@ -467,6 +494,7 @@ public:
 
     ~Studio()
     {
+        *alive = false;
         if (edit != nullptr)
             edit->getTransport().stop (false, false);
 
@@ -544,6 +572,9 @@ public:
         // controls.h
         if (cmd == "controls")       return controls->set (msg);
         if (cmd == "learn")          return controls->learn (msg);
+        // a control surface (Mackie Control)
+        if (cmd == "surface")        return surface (msg);
+        if (cmd == "surface_send")   return surfaceSend (msg);
 
         return fail ("Unknown command: " + cmd);
     }
@@ -558,7 +589,90 @@ public:
         tickPreview();        // a preview round marked bars: the bars before it
     }
 
+    /* {"cmd": "surface", "device": "X-Touch"}: the MIDI device that is a
+       control surface speaking Mackie Control; "" for none. What it sends
+       is told to the window ({"event": "surface", "data": [bytes]}), and
+       the MIDI output of the same name is opened to answer it. With
+       {"sent": true} (tests only): what was sent to it, and forgotten. */
+    juce::var surface (const juce::var& msg)
+    {
+        if (static_cast<bool> (msg.getProperty ("sent", false)))
+        {
+            if (! testingMidi)
+                return fail ("That is for tests only.");
+
+            auto out = Reply().set ("ok", true).set ("sent", surfaceSent).toVar();
+            surfaceSent.clear();
+            return out;
+        }
+
+        surfaceDevice = msg.getProperty ("device", juce::String()).toString();
+        surfaceOut.reset();
+
+        if (surfaceDevice.isNotEmpty())
+            for (auto& d : juce::MidiOutput::getAvailableDevices())
+                if (d.name == surfaceDevice)
+                {
+                    surfaceOut = juce::MidiOutput::openDevice (d.identifier);
+                    break;
+                }
+
+        return Reply().set ("ok", true).set ("device", surfaceDevice)
+                      .set ("output", surfaceOut != nullptr || (testingMidi && surfaceDevice.isNotEmpty())).toVar();
+    }
+
+    /* {"cmd": "surface_send", "messages": [[0x90, 16, 127], [0xF0, ...]]}:
+       lights, motor faders and the display of the control surface. */
+    juce::var surfaceSend (const juce::var& msg)
+    {
+        int sent = 0;
+
+        if (auto* list = msg["messages"].getArray())
+        {
+            for (auto& one : *list)
+            {
+                auto* bytes = one.getArray();
+
+                if (bytes == nullptr || bytes->isEmpty())
+                    continue;
+
+                juce::MemoryBlock data;
+
+                for (auto& b : *bytes)
+                {
+                    const auto byte = (juce::uint8) juce::jlimit (0, 255, static_cast<int> (b));
+                    data.append (&byte, 1);
+                }
+
+                const auto* d = static_cast<const juce::uint8*> (data.getData());
+                const bool sysex = d[0] == 0xF0;
+
+                if (! sysex && (data.getSize() > 3 || (d[0] & 0x80) == 0))
+                    continue;
+
+                const juce::MidiMessage m = sysex ? juce::MidiMessage (data.getData(), (int) data.getSize())
+                                                  : juce::MidiMessage (data.getData(), (int) data.getSize(), 0.0);
+
+                if (surfaceOut != nullptr)
+                    surfaceOut->sendMessageNow (m);
+
+                if (testingMidi && surfaceSent.size() < 4096)
+                    surfaceSent.add (one);
+
+                ++sent;
+            }
+        }
+
+        return Reply().set ("ok", true).set ("sent", sent).toVar();
+    }
+
 private:
+    juce::String surfaceDevice;
+    std::unique_ptr<juce::MidiOutput> surfaceOut;
+    juce::Array<juce::var> surfaceSent;
+    const bool testingMidi = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_TEST_MIDI", {}).isNotEmpty();
+
+
     const bool debug = juce::SystemStats::getEnvironmentVariable ("SONA_STUDIO_DEBUG", {}).isNotEmpty();
     te::Engine engine { "SonaStudio", std::make_unique<UI>(), std::make_unique<Behaviour>() };
     std::unique_ptr<NullAudio> nullAudio;
@@ -606,6 +720,8 @@ private:
         bool audible = true;
         bool audition = false;
         int transpose = 0;          // semitones live notes are moved by: the track's octave ("transpose")
+        bool mpe = false;           // an MPE controller plays it as MPE ("mpe"; midi.h)
+        te::Plugin* mpeTold = nullptr;              // the instrument last told to play MPE
         // mix.h: a bus's return, the mute that can be automated, the
         // sends, where the sound goes, and the automated settings.
         te::Plugin::Ptr ret, gate;
@@ -618,6 +734,62 @@ private:
     };
 
     std::map<juce::String, Slot> slots;
+
+    /* MPE on or off for a track: its instrument is told with the MPE
+       Configuration Message (a lower zone, all fifteen other channels) and
+       a pitch bend range of 48 semitones on them, as MPE controllers send
+       it. Surge XT and Vitalium switch to MPE when told so. */
+    void setMpe (Slot& slot, bool on)
+    {
+        auto* instrument = slot.instrument.get();
+        const bool was = slot.mpe;
+        slot.mpe = on;
+
+        if (slot.track == nullptr || instrument == nullptr)
+            return;
+
+        if (on == was && (! on || slot.mpeTold == instrument))
+            return;
+
+        tellMpe (slot, on);
+    }
+
+    void tellMpe (Slot& slot, bool on)
+    {
+        auto* instrument = slot.instrument.get();
+
+        if (slot.track == nullptr || instrument == nullptr)
+            return;
+
+        // RPN 6 on the zone's first channel: how many channels its notes
+        // use (15: all the others; 0: MPE off). One message at a time, a
+        // block of sound apart: a VST3 instrument gets controllers as
+        // settings, and those of one block come in the order of their
+        // numbers, not as sent, which would break the message apart.
+        // (The pitch bend of a note's channel is left at MPE's own 48
+        // semitones, which MPE controllers send and instruments expect.)
+        plugins->setMpeSettings (*instrument, on);        // Vitalium's own switch for it (plugins.h)
+
+        const int counts[] = { 0, 6, on ? 15 : 0, 127, 127 };
+        const int numbers[] = { 101, 100, 6, 101, 100 };
+        te::AudioTrack::Ptr track = slot.track;
+        auto ok = alive;
+
+        for (int i = 0; i < 5; ++i)
+        {
+            auto m = juce::MidiMessage::controllerEvent (1, numbers[i], counts[i]);
+            juce::Timer::callAfterDelay (1 + 25 * i, [track, m, ok, src = mpeSource]
+            {
+                if (*ok)
+                    track->injectLiveMidiMessage (m, src);
+            });
+        }
+
+        slot.mpeTold = on ? instrument : nullptr;
+    }
+
+    const te::MPESourceID mpeSource = te::createUniqueMPESourceID();
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);    // false once the Studio is going
     std::map<juce::String, mix::Lane> songLanes;      // mix.h: the whole song's automation
     juce::String auditioning;     // the audition slot playing now, if any
     juce::var songLoop;           // [start, end] in beats, or nothing
@@ -1828,6 +2000,7 @@ private:
                 mix::setSends (*edit, *slot.track, slot.sends, t["sends"], slot.panner.get(), slot.gate.get());
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
                 slot.transpose = juce::jlimit (-48, 48, static_cast<int> (t.getProperty ("transpose", 0)));
+                setMpe (slot, static_cast<bool> (t.getProperty ("mpe", false)));
                 notes += setClips (slot, t["clips"], problems, inUse);
             }
         }

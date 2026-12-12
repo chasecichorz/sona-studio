@@ -13,7 +13,7 @@ song's tempo does. Its loop has "video" besides:
 
 The picture is not shown (a screen reader has no use of it), but the
 time code of the playhead in the video is said, as a film editor gives
-it: hours, minutes, seconds and frames (Control+Shift+C, and with T).
+it: hours, minutes, seconds and frames (Alt+Shift+T, and with T).
 "Markers from the video's chapters" puts a marker at each chapter, where
 it falls in the song.
 """

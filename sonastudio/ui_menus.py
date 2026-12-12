@@ -21,7 +21,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, automation, autosave, commands, exporting, preview, recsetup, samples, templates, ticks  # noqa: E402
+from . import a11y, automation, autosave, chords, commands, exporting, preview, recsetup, samples, templates, ticks  # noqa: E402
 from . import words as musical  # noqa: E402
 from .song import EXTENSION  # noqa: E402
 
@@ -71,12 +71,9 @@ class MenusUI:
         else:
             mi = Gtk.MenuItem(label=cmd.label)
         mi.cmd = cmd
-        accel = commands.accelerator(cmd.keys[0]) if cmd.keys else None
-        if accel:
-            key, mods = Gtk.accelerator_parse(accel)
-            if key:
-                mi.get_child().set_accel(key, mods)
-        elif cmd.keys:
+        cmd = self.win.power.with_keys(cmd)       # the person's own keys (ui_power.py, keys.py)
+        self.set_accel(mi, cmd)
+        if cmd.keys and not commands.accelerator(cmd.keys[0]):
             mi.set_label(f"{cmd.label} ({commands.keys_words(cmd)})")
         if cmd.kind == "choose":
             mi.set_submenu(Gtk.Menu())
@@ -84,6 +81,13 @@ class MenusUI:
             mi.connect("activate", lambda _m, cid=cmd.id: self.chosen(cid))
         self.items[cmd.id] = mi
         return mi
+
+    @staticmethod
+    def set_accel(mi, cmd):
+        """The key shown at the end of a menu line (the first of its keys)."""
+        accel = commands.accelerator(cmd.keys[0]) if cmd.keys else None
+        key, mods = Gtk.accelerator_parse(accel) if accel else (0, 0)
+        mi.get_child().set_accel(key or 0, mods if key else 0)
 
     def chosen(self, cid):
         if self.blocking:
@@ -93,6 +97,10 @@ class MenusUI:
 
     def run(self, cid):
         """Does a command (from a menu, or Find a command)."""
+        power = self.win.power
+        power.noted(cid)                # a macro being recorded keeps it (ui_power.py)
+        if power.run_extra(cid):        # a macro or a script
+            return
         action = self.actions.get(cid)
         if action is None:
             self.win.say("That can't be done here.")
@@ -102,6 +110,7 @@ class MenusUI:
     def label_of(self, cmd):
         """A line's words now: musicians' words when they are on, and what
         it is set to for some."""
+        cmd = self.win.power.with_keys(cmd)
         label = cmd.label
         extra = details(self.win, self, cmd.id)
         if extra:
@@ -118,6 +127,7 @@ class MenusUI:
         try:
             for cmd in commands.in_menu(menu):
                 mi = self.items[cmd.id]
+                self.set_accel(mi, self.win.power.with_keys(cmd))
                 text = self.label_of(cmd)
                 if mi.get_label() != text:
                     mi.set_label(text)
@@ -263,6 +273,7 @@ class FindWindow:
     def __init__(self, menus):
         self.menus = menus
         win = self.win = menus.win
+        win.power.fresh()           # scripts added since are found too
         d = self.dialog = Gtk.Dialog(title="Find a command", transient_for=win, modal=True)
         d.set_default_size(620, 460)
         box = d.get_content_area()
@@ -296,10 +307,11 @@ class FindWindow:
     def show(self, say=True):
         for child in self.list.get_children():
             self.list.remove(child)
-        self.found = commands.find(self.entry.get_text())
+        power = self.win.power
+        self.found = commands.find(self.entry.get_text(), [power.with_keys(c) for c in power.all_commands()])
         for cmd in self.found:
             text = self.win.words(commands.path_words(cmd)) if cmd.id not in ("words", "song-words") \
-                else commands.path_words(cmd)
+                and cmd.menu not in ("Macros", "Scripts") else commands.path_words(cmd)
             row = Gtk.ListBoxRow()
             row.cmd = cmd
             lab = Gtk.Label(label=text, xalign=0)
@@ -380,6 +392,7 @@ class FindWindow:
         if cmd is None:
             return
         if cmd.kind == "choose":
+            self.win.power.noted(cmd.id)
             GLib.idle_add(lambda: self.choose(cmd) and False)
         else:
             GLib.idle_add(lambda: self.menus.run(cmd.id) and False)
@@ -408,7 +421,9 @@ def actions(win, menus):
     from . import ui_effectpacks, ui_instrumentpacks, ui_midifile, ui_plugins, ui_preview, ui_samples, ui_windows
     from . import ui_guard
     a, m, e, t, n, x = win.arrange, win.mix, win.edit, win.time, win.nudge, win.midi
+    p = win.power
     ae = win.audioedit.actions()
+    sm = win.sampler.actions()
 
     def nudge(key, ctrl=False, shift=False, alt=False):
         return lambda: n.track_key(key, ctrl, shift, alt)
@@ -563,6 +578,10 @@ def actions(win, menus):
         "video-chapters": win.sharing.chapter_markers,
         "section-name": a.name_section, "sections": a.open_sections, "section-next": lambda: a.jump(1),
         "section-previous": lambda: a.jump(-1),
+        "chords": win.chords.open_window, "chord-here": win.chords.say_here,
+        "chord-add": win.chords.add_chords, "chord-guess": win.chords.guess,
+        "chord-hear": win.chords.toggle_heard, "chord-make-track": win.chords.make_track,
+        "chord-clear": win.chords.clear,
         # Track
         "track-menu": lambda: ui_plugins.track_menu(win, win.track_list.get_selected_row() or win.track_list),
         "about-loop": win.about_loop_here,
@@ -574,6 +593,9 @@ def actions(win, menus):
         "pan-left": lambda: a.pan_step(-1), "pan-right": lambda: a.pan_step(1),
         "pan-left-fine": lambda: a.pan_step(-1, fine=True), "pan-right-fine": lambda: a.pan_step(1, fine=True),
         "pan-centre": a.pan_centre, "octave-up": lambda: win.step_octave(1), "octave-down": lambda: win.step_octave(-1),
+        "follow-chords": song_only(win.chords.toggle_follow),
+        "key-up": lambda: win.step_key(True), "key-down": lambda: win.step_key(False),
+        "half-up": lambda: win.step_key(True, half=True), "half-down": lambda: win.step_key(False, half=True),
         "rename": m.rename, "move-up": lambda: m.move(-1), "move-down": lambda: m.move(1),
         "delete-track": win.delete_track,
         # Mix
@@ -602,6 +624,10 @@ def actions(win, menus):
         "ae-peak-previous": ae["ae-peak-previous"], "ae-peak-loudest": ae["ae-peak-loudest"],
         "ae-import": ae["ae-import"], "ae-bounce": ae["ae-bounce"], "ae-freeze": ae["ae-freeze"],
         "ae-hear": ae["ae-hear"],
+        # Sampler, drum sampler, slicer, sound to notes (ui_sampler.py)
+        "sampler-make": sm["sampler-make"], "sampler-kit": sm["sampler-kit"],
+        "sampler-edit": sm["sampler-edit"], "sampler-save": sm["sampler-save"],
+        "sampler-slice": sm["sampler-slice"], "sampler-notes": sm["sampler-notes"],
         # View
         "bbt": lambda: win.say(n.toggle_bbt()),
         "preview": lambda: ui_preview.toggle(win), "preview-key": lambda: win.say(preview.toggle_follow_key()),
@@ -609,6 +635,10 @@ def actions(win, menus):
         "preview-quieter": lambda: win.say(preview.step_level(-1)),
         # Help
         "guide": win.open_guide, "keys": win.show_keys, "find": menus.find,
+        # The power user's things (ui_power.py).
+        "history": p.open_history, "mpe": p.toggle_mpe, "keys-window": p.open_keys,
+        "macro-record": p.toggle_recording, "macros": p.open_macros, "scripts-folder": p.open_scripts_folder,
+        "verbosity-next": p.next_verbosity,
         "whats-new": lambda: win.open_guide("whats-new"), "about": about,
     }
     for part, _name in commands.HIDEABLE:
@@ -628,6 +658,8 @@ def checks(win, menus, cid):
     track = win.current_track()
     if cid.startswith("show-"):
         return cid[5:] not in menus.hidden
+    if cid in ("macro-record", "mpe"):
+        return win.power.checks(cid)
     if cid.startswith("ae-"):
         return win.audioedit.checks().get(cid, False)
     return {
@@ -635,6 +667,7 @@ def checks(win, menus, cid):
         "mute": bool(track and track.get("mute")), "solo": bool(track and track.get("solo")),
         "record-automation": win.mix.recorder.armed, "play-notes": bool(win.midi.mode),
         "arm": bool(track and recsetup.rec_of(track)["arm"]), "punch": recsetup.options(win.song)["punch"],
+        "chord-hear": bool(win.song.chords_heard), "follow-chords": bool(track and chords.follows(track)),
         "say-notes": win.midi.say_notes, "bbt": ticks.bbt_on(), "preview": preview.with_song(),
         "preview-key": preview.follow_key(),
     }.get(cid, False)
@@ -663,10 +696,17 @@ def details(win, menus, cid):
     if cid == "sections":
         k = len(song.sections)
         return f"{k}" if k else "none yet"
+    if cid == "chords":
+        k = len(chords.of(song))
+        return f"{k}" if k else "none yet"
+    if cid == "chord-sound":
+        return dict(chords.SOUNDS).get(song.chords_sound or chords.SOUNDS[0][0], chords.SOUNDS[0][1])
     if cid == "song-words":
         return musical.FAMILY_NAMES.get(song.words, "none yet")
     if cid == "words":
         return musical.MENU_LABELS[musical.choice()]
+    if cid in ("verbosity", "surface", "macros"):
+        return win.power.details(cid)
     return ""
 
 
@@ -675,6 +715,14 @@ def details(win, menus, cid):
 def choices(win, menus, cid):
     """[(label, chosen now, action)]."""
     m = win.mix
+    if cid == "run-macro":
+        return win.power.macro_choices()
+    if cid == "run-script":
+        return win.power.script_choices()
+    if cid == "surface":
+        return win.power.surface_choices()
+    if cid == "verbosity":
+        return win.power.verbosity_choices()
     if cid == "new-template":
         names = templates.names(win.edit.studio_folder())
         if not names:
@@ -700,6 +748,11 @@ def choices(win, menus, cid):
     if cid == "automation-mode":
         return [(automation.MODE_WORDS[k][0].upper() + automation.MODE_WORDS[k][1:], k == m.recorder.mode,
                  lambda k=k: m.set_mode(k)) for k in automation.MODES]
+    if cid == "chord-sound":
+        now = win.song.chords_sound or chords.SOUNDS[0][0]
+        return [(label, sid == now, lambda sid=sid: win.chords.set_sound(sid)) for sid, label in chords.SOUNDS]
+    if cid == "track-key":
+        return octave_choices(win)
     if cid == "words":
         return [(musical.MENU_LABELS[k], musical.choice() == k, lambda k=k: win.set_words(k))
                 for k in musical.CHOICES]
@@ -768,3 +821,17 @@ def recent_songs(folder, most=10):
     paths.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)
     return paths[:most]
 
+
+def octave_choices(win):
+    """The track's key, for the menu bar and Find a command: as it comes,
+    then the twelve keys (octave.py)."""
+    from . import octave
+    track = win.current_track()
+    total = octave.semitones(track)
+    here = (win.song.root + total) % 12
+    out = [("As it comes" + (f", in {octave.key_of(win.song, 0)}" if track else ""), bool(track) and not total,
+            win.shift_as_it_comes)]
+    for pc, name in octave.key_choices(win.song):
+        out.append((f"In {name}", bool(track) and bool(total) and pc == here,
+                    lambda pc=pc: win.choose_track_key(pc)))
+    return out

@@ -59,6 +59,10 @@ def own_kit(track):
 
 def drum_pads(track):
     """[(pitch, words)] for the 16 pads of a drum track."""
+    from . import sampler
+    custom = sampler.pad_names(track)
+    if custom is not None:
+        return [(pitch, custom.get(pitch) or f"pad {k + 1}, empty") for k, pitch in enumerate(DRUM_PADS)]
     from .midifile import DRUM_NEAREST
     own = own_kit(track)
     out = []

@@ -299,7 +299,15 @@ class MidiToolsUI:
             note = labelled_combo(g, 9, "D_rum:", "Drum", M.DRUMS, last.get("drum") or "hat")
         else:
             note = None
-        mood = labelled_combo(g, 10, "_Mood:", "Mood", [(m, w) for m, w, _p in M.MOODS], last["mood"])
+        moods = [(m, w) for m, w, _p in M.MOODS]
+        if getattr(win.song, "chords", None):
+            # The song's chord track first, and chosen, unless another was.
+            moods.insert(0, M.TRACK_MOOD)
+            if not self.last_gen or last["mood"] == M.DEFAULT_GEN["mood"]:
+                last["mood"] = "track"
+        elif last["mood"] == "track":
+            last["mood"] = M.DEFAULT_GEN["mood"]
+        mood = labelled_combo(g, 10, "_Mood:", "Mood", moods, last["mood"])
         rhythm = labelled_combo(g, 11, "_Chord rhythm:", "Chord rhythm", M.CHORD_RHYTHMS, last["rhythm"])
         style = labelled_combo(g, 12, "Arpeggio _order:", "Arpeggio order", M.ARP_STYLES, last["style"])
         rate = labelled_combo(g, 13, "Arpeggio r_ate:", "Arpeggio rate", [(r, w) for r, w, _b in M.RATES],

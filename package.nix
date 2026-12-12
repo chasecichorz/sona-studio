@@ -34,7 +34,7 @@
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
 , x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me, sfizz-ui
 , odin2, distrho-ports, zynaddsubfx, drumgizmo, geonkick, runCommand, removeReferencesTo
-, pulseaudio, _7zz }:
+, pulseaudio, _7zz, aubio }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -250,10 +250,10 @@ stdenv.mkDerivation {
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
       --set-default SONA_STUDIO_GEONKICK ${geonkick-lv2}/share/geonkick/presets \
       --prefix SONA_STUDIO_VST3_PRESETS : $out/share/sona-studio/vst3-presets \
-      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz ]}
+      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz aubio ]}
   '';
 
-  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2 geonkick-lv2; };
+  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2 geonkick-lv2 aubio; };
 
   meta = {
     description = "Make songs from loops by ear and with the keyboard (an early first version)";

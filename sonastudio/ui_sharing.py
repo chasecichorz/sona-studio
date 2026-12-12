@@ -1,7 +1,7 @@
 """The window's side of song packages, DAWproject files, and sound from
 videos: sending a song as one file (Control+Shift+K), exporting as a
 DAWproject, opening either (Control+O), bringing in the sound of a video,
-saying its time code (Control+Shift+C, and with T), and making markers
+saying its time code (Alt+Shift+T, and with T), and making markers
 from its chapters. The work without a window is songpackage.py,
 dawproject.py and video.py.
 """
@@ -41,13 +41,11 @@ class SharingUI:
         self.busy = False
 
     def window_key(self, _key, lower, ctrl, shift, alt, _typing):
-        """Control+Shift+K (Send a song) and Control+Shift+C (Video time code)."""
-        if alt or not (ctrl and shift):
-            return False
-        if lower == "k":
+        """Control+Shift+K (Send a song) and Alt+Shift+T (Video time code)."""
+        if ctrl and shift and not alt and lower == "k":
             self.send_package()
             return True
-        if lower == "c":
+        if alt and shift and not ctrl and lower == "t":
             self.say_timecode()
             return True
         return False
@@ -271,7 +269,7 @@ class SharingUI:
         threading.Thread(target=work, daemon=True).start()
 
     def say_timecode(self):
-        """Control+Shift+C: video time code at the playhead."""
+        """Alt+Shift+T: video time code at the playhead."""
         words = video.here_words(self.win.song, self.win.playhead)
         if words is None:
             self.win.say("The song has no video in it. Bring in the sound of a video first, from the File menu.")
