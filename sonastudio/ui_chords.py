@@ -401,7 +401,8 @@ class ChordsUI:
             words = "Hear the chords: off. The chord track plays nothing."
         win.say(words)
         if self.window is not None and not from_window:
-            self.window.show_rows(self.window.index_of(self.here()))
+            if self.window.hear_button.get_active() != bool(song.chords_heard):
+                self.window.hear_button.set_active(bool(song.chords_heard))
 
     def set_sound(self, sound_id):
         win = self.win
