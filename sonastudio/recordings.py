@@ -283,7 +283,15 @@ def resolver(base, folder):
     Recordings); everything else is left to base."""
     def resolve(loop):
         if loop.get("source") != SOURCE:
-            return base(loop) if base else None
+            path = base(loop) if base else None
+            if path is None and loop.get("packed"):
+                # A loop that came in a song package (songpackage.py): its
+                # copy there, when this computer does not have it.
+                rel = str(loop["packed"])
+                if folder and not os.path.isabs(rel) and ".." not in rel.replace("\\", "/").split("/"):
+                    packed = os.path.join(folder, rel)
+                    return packed if os.path.isfile(packed) else None
+            return path
         rel = str(loop.get("file", ""))
         if not rel or not folder or os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
             return None

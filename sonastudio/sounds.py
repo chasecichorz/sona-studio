@@ -258,6 +258,9 @@ def plugin_of(track):
     name = instrument_name(inst, track["sound"])
     kind = inst.get("kind")
     if kind == "plugin":
+        from . import sampler
+        if sampler.is_sampler(inst):
+            return f"{name} (Sampler)"
         maker = inst.get("plugin_name") or ""
         return f"{name} ({maker})" if maker and maker != name else name
     if track["sound"] == "drums" and kind in (None, "sona"):
@@ -266,6 +269,11 @@ def plugin_of(track):
 
 
 # ----- for the engine -----
+
+def _is_sampler(instrument):
+    from . import sampler
+    return sampler.is_sampler(instrument)
+
 
 def engine_sound(instrument, track_sound, drums_dir, surge_patches):
     """The sound the engine is to make for a track: its own (loops), or
@@ -310,6 +318,11 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
         if state is None:
             return loops.engine_sound(track_sound, drums_dir, surge_patches)
         return {"kind": "plugin", "plugin": instrumentpacks.HELM, "name": "Helm", "state": state}
+    elif kind == "plugin" and _is_sampler(instrument):
+        from . import sampler
+        sound = sampler.engine_sound(instrument)
+        if sound is None:
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
     elif kind == "plugin" and samples.is_sampled(instrument):
         path = samples.full_path(instrument["sfz"])
         if path is None:
@@ -604,6 +617,11 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
     if fam == "audio":
         return out
     if fam == "drums":
+        from . import sampler
+        my_kits = [{"label": e["name"], "instrument": sampler.mine_instrument(e)}
+                   for e in sampler.my_list() if e.get("drums")]
+        if my_kits:
+            add("My instruments", my_kits)
         kit_lines = [{"label": "Sona Studio's drum kit", "instrument": None}]
         for p in drum_kits(plugins):
             name = p["name"].replace(" Drumkit", " drum kit")
@@ -620,6 +638,11 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
         add("Drum kits", kit_lines + geonkick_kits)
         add(GEONKICK_KICKS, geonkick_kicks)
     else:
+        from . import sampler
+        my_insts = [{"label": e["name"], "instrument": sampler.mine_instrument(e)}
+                    for e in sampler.my_list() if not e.get("drums")]
+        if my_insts:
+            add("My instruments", my_insts)
         own = []
         for sound_id, sound in loops.SOUNDS.items():
             if sound_id == "drums":

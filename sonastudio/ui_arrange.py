@@ -205,7 +205,9 @@ class ArrangeUI:
         win.volume_changed()        # one side gets louder: "too loud" is listened for anew
         if win.mix.record_pan(direction, fine):
             return                  # written as automation (ui_mix.py)
-        win.changed(pan.step(win.song, win.track_index, direction, fine))
+        from . import verbosity
+        name = win.song.tracks[win.track_index]["name"] if 0 <= win.track_index < len(win.song.tracks) else ""
+        win.changed(verbosity.track_change(pan.step(win.song, win.track_index, direction, fine), name))
 
     def pan_centre(self):
         win = self.win
@@ -438,6 +440,7 @@ class ArrangeUI:
              f"(Control+Shift+T)", self.time_signature)
         menu.append(Gtk.SeparatorMenuItem())
         win.time.fill_song_menu(menu)      # tempo changes and markers (ui_time.py)
+        win.chords.fill_song_menu(menu)    # the chord track (ui_chords.py)
         win.nudge.fill_song_menu(menu)     # the nudge amount, positions in ticks (ui_nudge.py)
         win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
         win.mix.fill_song_menu(menu)       # automation, buses, export choices, autosave (ui_mix.py)

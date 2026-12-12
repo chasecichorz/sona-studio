@@ -398,7 +398,10 @@ _WORDS = {"bar": "measure", "bars": "measures", "track": "part", "tracks": "part
           "part": "passage", "parts": "passages", "clip": "passage", "clips": "passages",
           "timing": "rhythm"}
 _WORD_RE = re.compile(r"\b(" + "|".join(sorted(_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_PHRASES = [("beats a minute", "beats per minute")]
+_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"), ("beats a minute", "beats per minute"),
+            ("half steps", "semitones"), ("half step", "semitone")]
+
+# (The chord track is a "chord chart" to musicians: chords.py.)
 
 # Names Sona Studio gives by itself, which are words too: "Part 2" (a
 # recorded part) is "Passage 2", "Track 3" (from a MIDI file) is "Part 3".
@@ -418,7 +421,8 @@ def _same_case(new, old):
 _JAZZ_WORDS = {"track": "part", "tracks": "parts", "part": "take", "parts": "takes", "timing": "time",
                "tidy": "tighten", "tidied": "tightened", "muted": "laying out"}
 _JAZZ_RE = re.compile(r"\b(" + "|".join(sorted(_JAZZ_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_JAZZ_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M lays it out"),
+_JAZZ_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"),
+                 ("is tidy already", "is tight already"), ("M mutes it", "M lays it out"),
                  ("plays again", "comes back in"), ("is muted", "is laying out"), (", muted", ", laying out"),
                  (" muted.", " is laying out.")]
 
@@ -428,7 +432,8 @@ _JAZZ_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M lays
 _BAND_WORDS = {"track": "part", "tracks": "parts", "part": "take", "parts": "takes",
                "tidy": "tighten up", "tidied": "tightened up", "muted": "sitting out"}
 _BAND_RE = re.compile(r"\b(" + "|".join(sorted(_BAND_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_BAND_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M sits it out"),
+_BAND_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"),
+                 ("is tidy already", "is tight already"), ("M mutes it", "M sits it out"),
                  ("plays again", "comes back in"), ("is muted", "is sitting out"), (", muted", ", sitting out"),
                  (" muted.", " is sitting out.")]
 

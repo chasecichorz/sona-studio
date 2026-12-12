@@ -1353,7 +1353,9 @@ def open_sounds(win):
             if dialog.taken == "again":
                 win.changed(guard.switch_on(win.song, index))      # the sound that had crashed
             else:
-                win.changed(sounds.set_instrument(win.song, index, dialog.taken))
+                from . import recordings, sampler
+                taken = sampler.adopt(win.song, dialog.taken, recordings.song_folder(win.song))
+                win.changed(sounds.set_instrument(win.song, index, taken))
         else:
             win.say(f"{track['name']} keeps its sound.", log=False)
     with_plugins(win, show)
@@ -1387,6 +1389,10 @@ def open_settings(win, where=None, parent=None):
         if guard.is_off(track.get("instrument")):
             win.say(f"The sound {guard.plugin_name(track['instrument'])} of this track crashed and is switched "
                     f"off, so its settings can't be reached. The track's menu (Enter) switches it on again.")
+            return
+        from . import sampler
+        if sampler.is_sampler(track.get("instrument")) and hasattr(win, "sampler"):
+            win.sampler.open_sampler(win.track_index)
             return
         where = ("track", win.track_index)
     if win.engine is None or not win.engine_ok:
@@ -1474,6 +1480,9 @@ def track_menu(win, widget):
     item("Sound... (O)", lambda: open_sounds(win), notes)
     item("MIDI output to hardware... (Shift+O)", win.hardware.open_track_midi_out, notes)
     item("Settings of the sound... (P)", lambda: open_settings(win), notes)
+    from . import sampler
+    if has and sampler.is_sampler(track.get("instrument")) and hasattr(win, "sampler"):
+        item("Keep this sampler in My instruments...", win.sampler.save_mine)
     item("Effects of this track... (E)", lambda: open_effects(win), has)
     item("Effects of the whole song... (Shift+E)", lambda: open_effects(win, True))
     menu.append(Gtk.SeparatorMenuItem())
@@ -1497,6 +1506,24 @@ def track_menu(win, widget):
     pitched = has and sounds.family(track["sound"]) == "notes"
     item("An octave higher (Shift+Up)", lambda: win.step_octave(1), pitched)
     item("An octave lower (Shift+Down)", lambda: win.step_octave(-1), pitched)
+    win.chords.add_to_track_menu(item, pitched)     # follow the chord track (ui_chords.py)
+    item("Up to the next key (Shift+Page Up)", lambda: win.step_key(True), pitched)
+    item("Down to the next key (Shift+Page Down)", lambda: win.step_key(False), pitched)
+    item("A half step higher (Control+Shift+Page Up)", lambda: win.step_key(True, half=True), pitched)
+    item("A half step lower (Control+Shift+Page Down)", lambda: win.step_key(False, half=True), pitched)
+    if pitched:
+        # The twelve keys by name, and as it comes (octave.py).
+        from . import ui_menus
+        sub = Gtk.Menu()
+        for label, now, action in ui_menus.octave_choices(win):
+            mi = Gtk.MenuItem(label=label + (" (now)" if now else ""))
+            mi.connect("activate", lambda _m, action=action: action())
+            sub.append(mi)
+        key_item = Gtk.MenuItem(label=f"Key: {octave.state_words(win.song, track).split(': ', 1)[1].rstrip('.')}")
+        key_item.set_submenu(sub)
+        menu.append(key_item)
+    else:
+        item("Key", lambda: win.step_key(True), pitched)
     menu.append(Gtk.SeparatorMenuItem())
     win.mix.add_to_track_menu(item, has)            # rename, move, automation, sends, buses (ui_mix.py)
     menu.append(Gtk.SeparatorMenuItem())
