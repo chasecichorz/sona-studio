@@ -782,10 +782,17 @@ class _ListWindow:
         pass
 
     def run(self):
+        back = self.win.get_focus()
         self.dialog.show_all()
         self.start()
         self.dialog.run()
         self.dialog.destroy()
+        target = back if (back is not None and back.get_visible() and back.get_can_focus()) else (
+            self.win.track_list.get_selected_row() if hasattr(self.win, "track_list") else None
+        )
+        if target is not None:
+            target.grab_focus()
+            GLib.idle_add(lambda t=target: (t.grab_focus() if t.get_visible() else None) and False)
 
     def start(self):
         self.focus_row()
