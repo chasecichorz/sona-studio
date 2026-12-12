@@ -242,7 +242,7 @@ def _copy_track(song, track, name):
     """A new track right after "track", with its sound, instrument and
     volume (not its loops, automation or sends)."""
     new = song.new_track(track["sound"])
-    for key in ("instrument", "volume", "octave"):
+    for key in ("instrument", "volume", "octave", "semitones"):
         if track.get(key) is not None:
             new[key] = copy.deepcopy(track[key])
     names = {t["name"] for t in song.tracks if t is not new}

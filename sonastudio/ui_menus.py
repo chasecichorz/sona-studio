@@ -568,6 +568,8 @@ def actions(win, menus):
         "pan-left": lambda: a.pan_step(-1), "pan-right": lambda: a.pan_step(1),
         "pan-left-fine": lambda: a.pan_step(-1, fine=True), "pan-right-fine": lambda: a.pan_step(1, fine=True),
         "pan-centre": a.pan_centre, "octave-up": lambda: win.step_octave(1), "octave-down": lambda: win.step_octave(-1),
+        "key-up": lambda: win.step_key(True), "key-down": lambda: win.step_key(False),
+        "half-up": lambda: win.step_key(True, half=True), "half-down": lambda: win.step_key(False, half=True),
         "rename": m.rename, "move-up": lambda: m.move(-1), "move-down": lambda: m.move(1),
         "delete-track": win.delete_track,
         # Mix
@@ -682,6 +684,8 @@ def choices(win, menus, cid):
     if cid == "automation-mode":
         return [(automation.MODE_WORDS[k][0].upper() + automation.MODE_WORDS[k][1:], k == m.recorder.mode,
                  lambda k=k: m.set_mode(k)) for k in automation.MODES]
+    if cid == "track-key":
+        return octave_choices(win)
     if cid == "words":
         return [(musical.MENU_LABELS[k], musical.choice() == k, lambda k=k: win.set_words(k))
                 for k in musical.CHOICES]
@@ -750,3 +754,17 @@ def recent_songs(folder, most=10):
     paths.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)
     return paths[:most]
 
+
+def octave_choices(win):
+    """The track's key, for the menu bar and Find a command: as it comes,
+    then the twelve keys (octave.py)."""
+    from . import octave
+    track = win.current_track()
+    total = octave.semitones(track)
+    here = (win.song.root + total) % 12
+    out = [("As it comes" + (f", in {octave.key_of(win.song, 0)}" if track else ""), bool(track) and not total,
+            win.shift_as_it_comes)]
+    for pc, name in octave.key_choices(win.song):
+        out.append((f"In {name}", bool(track) and bool(total) and pc == here,
+                    lambda pc=pc: win.choose_track_key(pc)))
+    return out

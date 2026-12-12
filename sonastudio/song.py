@@ -210,8 +210,10 @@ class Song:
         words = self.track_words(track)
         if pan.of(track):
             words += f", {pan.words(pan.of(track))}"       # left or right of the centre (pan.py)
-        if octave.of(track):
-            words += f", {octave.words(octave.of(track))}"
+        if octave.semitones(track):
+            words += f", {octave.shift_words(octave.semitones(track))}"     # moved by octaves, half steps
+            if octave.half_of(track):
+                words += f", in {octave.key_of(self, octave.semitones(track))}"
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
         if mixing.is_bus(track):
@@ -726,7 +728,7 @@ class Song:
             })
             if pan.of(track):
                 out[-1]["pan"] = pan.engine(track)      # left or right of the centre (pan.py)
-            if octave.of(track):
+            if octave.semitones(track):
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
             mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
@@ -768,6 +770,8 @@ class Song:
                 out["pan"] = pan.of(t)      # only when it is not in the centre
             if octave.of(t):
                 out["octave"] = octave.of(t)
+            if octave.half_of(t):
+                out["semitones"] = octave.half_of(t)     # half steps beyond the octaves (octave.py)
             if t.get("controls"):
                 # MIDI knobs that turn the instrument's settings (controls.py);
                 # those of an effect are written with the effect.
@@ -870,8 +874,9 @@ class Song:
                 controls.read_effects(track["effects"], t.get("effects"))
                 if sounds.family(sound) != "audio" and controls.read_list(t.get("controls")):
                     track["controls"] = controls.read_list(t.get("controls"))
-                if octave.read(t.get("octave"), sound):
-                    track["octave"] = octave.read(t.get("octave"), sound)
+                if octave.read(t.get("octave"), sound) or octave.read(t.get("semitones"), sound, octave.HALF_LIMIT):
+                    octave.set_total(track, 12 * octave.read(t.get("octave"), sound)
+                                     + octave.read(t.get("semitones"), sound, octave.HALF_LIMIT))
                 if recsetup.read_rec(t.get("rec")):
                     track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
                 for i in t.get("items", []):

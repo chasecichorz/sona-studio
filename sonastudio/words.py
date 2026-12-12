@@ -398,7 +398,7 @@ _WORDS = {"bar": "measure", "bars": "measures", "track": "part", "tracks": "part
           "part": "passage", "parts": "passages", "clip": "passage", "clips": "passages",
           "timing": "rhythm"}
 _WORD_RE = re.compile(r"\b(" + "|".join(sorted(_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_PHRASES = [("beats a minute", "beats per minute")]
+_PHRASES = [("beats a minute", "beats per minute"), ("half steps", "semitones"), ("half step", "semitone")]
 
 # Names Sona Studio gives by itself, which are words too: "Part 2" (a
 # recorded part) is "Passage 2", "Track 3" (from a MIDI file) is "Part 3".

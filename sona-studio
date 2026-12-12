@@ -143,6 +143,12 @@ Keys:
     Alt+Down            this track back in the centre
     Shift+Up, Shift+Down  this track an octave higher, lower: its loops, its
                         parts and what you play on it (not a drum track)
+    Shift+Page Up, Shift+Page Down  this track in the next key up, down:
+                        the next note of the song's scale (in C: C, D, E,
+                        F). The track's menu, Key, picks a key by name or
+                        puts it back as it comes
+    Control+Shift+Page Up, Control+Shift+Page Down  this track a half step
+                        higher, lower
     O                   another sound for this track: Sona Studio's own,
                         real instruments, Surge XT's library, other plugins
     P                   the settings of this track's sound, as a list
@@ -323,7 +329,9 @@ A MIDI keyboard plays the track you are on in Song as soon as it is
 plugged in. While Play notes is on, the middle row of letters (A to K) is
 the white keys from C and W, E, T, Y, U the black keys; L, semicolon and
 apostrophe go on up, with O and P as their black keys; Z and X move an
-octave down and up, comma and period play softer and louder. On the drum
+octave down and up, C and V move where the keys start by a note name
+(the A key plays C, then D, E, F; with Shift, a half step), so every note
+can be reached; comma and period play softer and louder. On the drum
 track the middle row hits the drums. What you record is a part: it sits
 on the track like a loop, and can be copied, pasted and deleted like one.
 A MIDI keyboard, the computer's keys and a recorded part all play the
@@ -1747,6 +1755,26 @@ def run_gui():
                 return
             self.changed(octave.step(self.song, self.track_index, step))
 
+        def step_key(self, up, half=False):
+            """This track to the next key up or down (the next note of the
+            song's scale), or by a half step (sonastudio/octave.py)."""
+            if not self.song.tracks:
+                self.say("The song is empty.")
+                return
+            self.changed(octave.step_key(self.song, self.track_index, up, half))
+
+        def choose_track_key(self, pitch_class):
+            if not self.song.tracks:
+                self.say("The song is empty.")
+                return
+            self.changed(octave.choose_key(self.song, self.track_index, pitch_class))
+
+        def shift_as_it_comes(self):
+            if not self.song.tracks:
+                self.say("The song is empty.")
+                return
+            self.changed(octave.as_it_comes(self.song, self.track_index))
+
         def toggle_click(self):
             self.click = not self.click
             if self.engine is not None and self.engine_ok:
@@ -2366,6 +2394,12 @@ def run_gui():
                     self.delete_track()
                 else:
                     self.delete()
+                return True
+            if key in ("Page_Up", "Prior", "KP_Page_Up", "KP_Prior", "Page_Down", "Next", "KP_Page_Down",
+                       "KP_Next") and event.state & Gdk.ModifierType.SHIFT_MASK:
+                # The track's key: the next note of the song's scale; with
+                # Control, a half step (sonastudio/octave.py).
+                self.step_key("Up" in key or "Prior" in key, half=ctrl)
                 return True
             if key in ("Up", "Down", "KP_Up", "KP_Down") and ctrl:
                 self.step_volume(1 if key.endswith("Up") else -1)
