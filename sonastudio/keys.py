@@ -236,12 +236,21 @@ class Keys:
 
     def set(self, cmd, keys):
         """Gives cmd these keys (none: no key); as it came: forgotten."""
-        keys = tuple(dict.fromkeys(k for k in (canonical(k) for k in keys) if k))
-        came = tuple(dict.fromkeys(k for k in (canonical(k) for k in cmd.keys) if k))
-        if len(came) == len(cmd.keys) and keys == came:
+        keys = tuple(dict.fromkeys(canonical_all(keys)))
+        if keys == tuple(canonical_all(cmd.keys)):
             self.mine.pop(cmd.id, None)         # back as it came
         else:
             self.mine[cmd.id] = keys
+
+    def take_from(self, cmd, words):
+        """Take only these individual shortcuts, including their equivalent spellings."""
+        taken = {alias for key in words for alias in alike(key)}
+        current = canonical_all(self.keys_of(cmd))
+        left = [key for key in current if taken.isdisjoint(alike(key))]
+        if left == current:
+            return False
+        self.set(cmd, left)
+        return True
 
     def reset(self, cid):
         self.mine.pop(cid, None)
@@ -328,7 +337,8 @@ WINDOW = [
     (r"Escape", "it closes windows and stops playing"),
     (r"F10", "it opens the menu bar"),
     (r"(Up|Down)", "it moves in lists"),
-    (r"Alt\+(F|E|N|T|X|O|V|H)", "it opens a menu of the menu bar"),
+    (r"Alt\+(" + "|".join(label.split("_")[1][0].upper() for _, label in commands.MENUS) + ")",
+     "it opens a menu of the menu bar"),
     (r"(Shift\+)?(Backspace)", "it deletes while you type"),
 ]
 # The window manager's own (Metacity).

@@ -2092,11 +2092,14 @@ def run_gui():
             dialog.destroy()
             return text if answer == Gtk.ResponseType.OK and text else None
 
-        def ask_choice(self, question, buttons):
+        def ask_choice(self, question, buttons, parent=None, title=None):
             """buttons: [(label, answer)]; Escape gives None."""
             question = self.words(question)
-            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+            dialog = Gtk.MessageDialog(transient_for=parent or self, modal=True, message_type=Gtk.MessageType.QUESTION,
                                        text=question)
+            if title:
+                dialog.set_title(title)
+                dialog.get_accessible().set_name(question)
             for i, (label, _answer) in enumerate(buttons):
                 dialog.add_button(label, i)
             dialog.set_default_response(len(buttons) - 1)

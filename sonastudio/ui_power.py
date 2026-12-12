@@ -506,14 +506,14 @@ class PowerUI:
             return True
         return False
 
-    def give_key(self, cmd, add=False, say=None):
+    def give_key(self, cmd, add=False, say=None, parent=None):
         """Asks for a key and gives it to cmd (asking first about one another
         command has). Returns True if it was given."""
         win = self.win
         say = say or win.say
         if cmd is None:
             return False
-        word = capture_key(win, f"Press the new key for {cmd.label.rstrip('.')}. Escape: no change.")
+        word = capture_key(win, f"Press the new key for {cmd.label.rstrip('.')}. Escape: no change.", parent)
         if word is None:
             say("No key was changed.")
             return False
@@ -531,12 +531,12 @@ class PowerUI:
             names = " and ".join(c.label.rstrip(".") for c in clash)
             if not win.ask_choice(f"{word} is the key of {names}. Give it to {cmd.label.rstrip('.')} instead? "
                                   f"{names} then {'lose' if len(clash) > 1 else 'loses'} that key.",
-                                  [("Keep the keys as they are", False), (f"Give {word} to it", True)]):
+                                  [("Keep the keys as they are", False), (f"Give {word} to it", True)],
+                                  parent=parent, title="Shortcut already in use"):
                 say("No key was changed.")
                 return False
             for other in clash:
-                left = [k for k in self.keys.keys_of(other) if word not in keys.expand(k)]
-                self.keys.set(other, left)
+                self.keys.take_from(other, [word])
         self.keys.set(cmd, (current + [word]) if add else [word])
         try:
             self.keys.save()
@@ -662,10 +662,10 @@ class DeskHost:
             engine.send("surface_send", messages=[message])
 
 
-def capture_key(win, question):
+def capture_key(win, question, parent=None):
     """A small window that waits for one key: the key as written, or None
     (Escape, or closed)."""
-    dialog = Gtk.Dialog(title="Press a key", transient_for=win, modal=True)
+    dialog = Gtk.Dialog(title="Press a key", transient_for=parent or win, modal=True)
     dialog.set_default_size(420, 120)
     label = Gtk.Label(label=question, xalign=0, wrap=True)
     label.set_can_focus(True)
@@ -891,7 +891,7 @@ class KeysWindow(_ListWindow):
         cmd = self.chosen()
         if cmd is None:
             return
-        self.power.give_key(cmd, add=add)
+        self.power.give_key(cmd, add=add, parent=self.dialog)
         self.after(cmd)
 
     def no_key(self):
@@ -912,12 +912,12 @@ class KeysWindow(_ListWindow):
             return
         came = keys.canonical_all(cmd.keys)
         every = self.power.all_commands()
-        taken = [o for o in every if o.id != cmd.id and keys.scopes_meet(o.where, cmd.where)
-                 and set(s for k in self.power.keys_of(o) for s in keys.expand(k)) & set(came)]
+        taken = []
+        for other in every:
+            if other.id != cmd.id and keys.scopes_meet(other.where, cmd.where):
+                if self.power.keys.take_from(other, came):
+                    taken.append(other)
         self.power.keys.reset(cmd.id)
-        for o in taken:
-            left = [k for k in self.power.keys_of(o) if not set(keys.expand(k)) & set(came)]
-            self.power.keys.set(o, left)
         self._save()
         now = self.power.keys_of(cmd)
         words = f"{cmd.label.rstrip('.')}: {' or '.join(now) if now else 'no key'}, as it came."
@@ -1081,7 +1081,7 @@ class MacrosWindow(_ListWindow):
         m = self.chosen()
         if m is None:
             return
-        self.power.give_key(self.power.macro_command(m["name"]))
+        self.power.give_key(self.power.macro_command(m["name"]), parent=self.dialog)
         self.refill(name=m["name"])
         self.focus_row()
 
