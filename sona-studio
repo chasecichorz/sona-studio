@@ -272,7 +272,14 @@ Keys:
     Minus, Plus         the tempo 5 slower or faster: the song's, or the
                         tempo change the playhead is after
     Control+Z, Control+Y  undo, redo; each says what it undid
-    Control+S           save the song (Control+Shift+S: under a new name)
+    Control+Alt+Z       undo history: every step, by name; Enter goes back
+                        (or on) to the song as it was after that step
+    Alt+Shift+M         record a macro: the commands you do from then on,
+                        until Alt+Shift+M again; then name it. Tools,
+                        Macros changes it; Find a command (F3) runs it
+    Alt+Shift+V         say everything, less, or the least on each move
+                        (View, How much is said)
+    Control+S          save the song (Control+Shift+S: under a new name)
     Control+O, Control+N  open a song (or a MIDI file, as a new song), start
                         a new one
     Control+Shift+N     new song from a genre: choose pop, rock, jazz, blues,
@@ -529,6 +536,8 @@ def run_gui():
     from sonastudio import ui_mix          # automation, buses and sends, export choices, autosave
     from sonastudio import ui_preview      # loops previewed with the song, in time
     from sonastudio import ui_menus        # the menu bar, View, Find a command
+    from sonastudio import ui_power        # own keys, macros, scripts, the undo history, how much is said
+    from sonastudio import verbosity
     from sonastudio import ui_touch        # Touch pads: drum pads, the XY pad, the notes pad
     from sonastudio import preview as previews
 
@@ -729,6 +738,7 @@ def run_gui():
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
+            self.power = ui_power.PowerUI(self)     # own keys, macros, scripts, history, verbosity, a control surface
             from sonastudio import ui_audioedit
             self.audioedit = ui_audioedit.AudioEditUI(self, cache_folder)    # trim, fades, reverse, peaks, freeze...
             self.connect("key-press-event", self.on_window_key)
@@ -1029,6 +1039,7 @@ def run_gui():
                 self.engine_ok = True
                 self.midi.engine_started()
                 self.sync()
+                self.power.engine_started()     # a control surface chosen before (ui_power.py)
                 if ui_guard.ready_again(self):
                     # It was started again after it stopped by itself: it
                     # has the song and the rest again, and the one
@@ -1053,6 +1064,8 @@ def run_gui():
                     self.rec.window.level(msg)      # or of a track's input (ui_rec.py)
             elif self.mix.on_event(msg):
                 pass                    # a knob moved while automation is recorded (ui_mix.py)
+            elif self.power.on_event(msg):
+                pass                    # a control surface (Mackie Control): ui_power.py, surface.py
             elif self.controls.on_event(msg):
                 pass                    # a knob or a button of a MIDI controller (ui_controls.py)
             else:
@@ -1072,6 +1085,7 @@ def run_gui():
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
             self.rec.sync_monitors()    # the inputs heard through their tracks (ui_rec.py)
+            self.power.synced()         # a control surface's faders and lights follow (ui_power.py)
 
         def on_synced(self, msg):
             if not msg.get("ok"):
@@ -1526,7 +1540,8 @@ def run_gui():
         # ----- the song -----
         def track_row_text(self, track):
             item = self.song.item_at(track, self.playhead)
-            return f"{self.song.row_words(track)}: {item['loop']['name'] if item else 'nothing here'}"
+            # How much is said: View, How much is said (verbosity.py).
+            return verbosity.track_line(self.song, track, item['loop']['name'] if item else 'nothing here')
 
         def refresh_tracks(self):
             """Makes the Song list match the song, keeping the place."""
@@ -1609,15 +1624,17 @@ def run_gui():
             self.playhead = beat
             self.refresh_tracks()
             if words is None:
-                words = place_words(beat)
-                words += self.arrange.entering(came_from, beat)     # ", Chorus": it came into a section
-                words += self.time.entering(beat)                   # ", marker Hit": a marker is here
+                bar_words = place_words(beat)
+                extra = self.arrange.entering(came_from, beat)      # ", Chorus": it came into a section
+                extra += self.time.entering(beat)                   # ", marker Hit": a marker is here
+                words = bar_words + extra
                 track = self.current_track()
                 item = self.song.item_at(track, beat) if track else None
                 if item:
                     words += f", {item['loop']['name']}"
                 if edge and beat == 0:
                     words += ", the start"
+                words = verbosity.place(words, bar_words, extra)    # less, when less is said
             # Places are said, not kept in Messages: there would be too many.
             self.say(words, log=False)
             if self.playing:
@@ -1672,7 +1689,8 @@ def run_gui():
             self.volume_changed()
             if what == "mute" and self.mix.record_mute():
                 return              # written as automation (ui_mix.py)
-            self.changed(self.song.toggle(self.track_index, what))
+            name = self.current_track()["name"]
+            self.changed(verbosity.track_change(self.song.toggle(self.track_index, what), name))
 
         def undo(self, redo=False):
             words = self.song.redo() if redo else self.song.undo()
@@ -1751,7 +1769,8 @@ def run_gui():
             self.volume_changed()
             if self.mix.record_volume(step):
                 return              # written as automation (ui_mix.py)
-            self.changed(self.song.step_volume(self.track_index, step))
+            name = self.current_track()["name"]
+            self.changed(verbosity.track_change(self.song.step_volume(self.track_index, step), name))
 
         def step_song_volume(self, step):
             self.volume_changed()
@@ -2101,11 +2120,14 @@ def run_gui():
             dialog.destroy()
             return text if answer == Gtk.ResponseType.OK and text else None
 
-        def ask_choice(self, question, buttons):
+        def ask_choice(self, question, buttons, parent=None, title=None):
             """buttons: [(label, answer)]; Escape gives None."""
             question = self.words(question)
-            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+            dialog = Gtk.MessageDialog(transient_for=parent or self, modal=True, message_type=Gtk.MessageType.QUESTION,
                                        text=question)
+            if title:
+                dialog.set_title(title)
+                dialog.get_accessible().set_name(question)
             for i, (label, _answer) in enumerate(buttons):
                 dialog.add_button(label, i)
             dialog.set_default_response(len(buttons) - 1)
@@ -2117,7 +2139,7 @@ def run_gui():
             """F1: the guide in the web browser (part: a section of it, like
             "whats-new"). SONA_STUDIO_OPEN names another program to open it
             with (the tests use a stand-in)."""
-            path = guide_path()
+            path = self.power.guide_file(guide_path())     # with the person's own keys, if they have any
             opener = os.environ.get("SONA_STUDIO_OPEN") or "xdg-open"
             if path:
                 target = f"file://{path}#{part}" if part else path
@@ -2139,7 +2161,9 @@ def run_gui():
             view = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
             # The keys by where you are, then every command by menu
             # (sonastudio/commands.py, the same list the menus are made of).
-            view.get_buffer().set_text(self.words(HELP.strip()) + "\n\n" + self.words(commands.key_list()))
+            p = self.power
+            listed = commands.key_list(p.keys_of if p.keys.any_changed() else None, extra=p.extra_commands())
+            view.get_buffer().set_text(self.words(HELP.strip()) + "\n\n" + self.words(listed))
             view.get_buffer().place_cursor(view.get_buffer().get_start_iter())
             view.get_accessible().set_name(f"{NAME} keys")
             sc = Gtk.ScrolledWindow()
@@ -2479,6 +2503,8 @@ def run_gui():
             self.menus.note_key(key, ctrl, shift)       # Alt pressed alone opens the menu bar (ui_menus.py)
             if self.mic.key_press(key, lower, ctrl, shift, alt, typing):     # Control+R, Control+Shift+R
                 return True             # (first: while the microphone records, every key is its own)
+            if self.power.key_press(key, ctrl, shift, alt, typing):    # a key the person gave a command (ui_power.py)
+                return True
             if self.rec.key_press(key, lower, ctrl, shift, alt, typing):     # Shift+R, Shift+I, Y ... (ui_rec.py)
                 return True
             if self.mix.window_key(key, lower, ctrl, shift, alt, typing):    # Control+Shift+A, Control+Shift+F

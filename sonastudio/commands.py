@@ -91,6 +91,7 @@ COMMANDS = [
     # ----- Edit -----
     _c("undo", "Edit", "Undo", "Control+Z"),
     _c("redo", "Edit", "Redo", ("Control+Y", "Control+Shift+Z")),
+    _c("history", "Edit", "Undo history: go back to any step...", "Control+Alt+Z"),
     _c("cut", "Edit", "Cut the loop at the playhead", "Control+X", where="Song", group=1),
     _c("copy", "Edit", "Copy", "Control+C", group=1),
     _c("paste", "Edit", "Paste", "Control+V", group=1),
@@ -227,6 +228,7 @@ COMMANDS = [
     _c("move-up", "Track", "Move up", "Alt+Shift+Up", where="Song", group=4),
     _c("move-down", "Track", "Move down", "Alt+Shift+Down", where="Song", group=4),
     _c("delete-track", "Track", "Delete this track", "Control+Delete", where="Song", group=4),
+    _c("mpe", "Track", "MPE: each note its own bend, pressure and slide", where="Song", kind="check", group=5),
 
     # ----- Mix -----
     _c("song-louder", "Mix", "The whole song louder", "Control+Shift+Up"),
@@ -261,6 +263,13 @@ COMMANDS = [
     _c("get-effects", "Tools", "Get more effects...", group=2),
     _c("windows-plugins", "Tools", "Windows plugins...", group=2),
     _c("look-plugins", "Tools", "Look for new plugins", group=2),
+    _c("keys-window", "Tools", "Keys: change any command's key...", group=3),
+    _c("macro-record", "Tools", "Record a macro", "Alt+Shift+M", kind="check", group=3),
+    _c("macros", "Tools", "Macros...", group=3),
+    _c("run-macro", "Tools", "Run a macro", kind="choose", group=3),
+    _c("run-script", "Tools", "Run a script", kind="choose", group=3),
+    _c("scripts-folder", "Tools", "Open the scripts folder", group=3),
+    _c("surface", "Tools", "Control surface (Mackie Control)", kind="choose", group=3),
 
     # ----- View -----
     # (The lines that show and hide the parts of the window come first;
@@ -278,6 +287,8 @@ COMMANDS = [
     _c("played-length", "View", "Played grooves: lengths", kind="choose", group=1),
     _c("bbt", "View", "Positions as bars, beats and ticks", "Alt+Slash", kind="check", group=2),
     _c("words", "View", "Words", kind="choose", group=2),
+    _c("verbosity", "View", "How much is said", kind="choose", group=2),
+    _c("verbosity-next", "View", "Say more or less: the next of everything, less, the least", "Alt+Shift+V", group=2),
     _c("preview", "View", "Preview loops with the song", "P", where="Loops", kind="check", group=3),
     _c("preview-key", "View", "Previews follow the song's key", kind="check", group=3),
     _c("preview-louder", "View", "Previews louder", "Control+Up", where="Loops", group=3),
@@ -357,6 +368,14 @@ def keys_words(cmd):
     return " or ".join(cmd.keys)
 
 
+def with_keys(cmd, keys_of=None):
+    """The command with the person's own keys (keys.py), if they have any."""
+    if keys_of is None:
+        return cmd
+    keys = tuple(keys_of(cmd))
+    return cmd if keys == cmd.keys else cmd._replace(keys=keys)
+
+
 def where_words(cmd):
     return f" in {cmd.where}" if cmd.where else ""
 
@@ -387,14 +406,21 @@ def find(words, commands=None):
 
 # ----- the key list (Shift+F1) and the guide -----
 
-def key_list():
-    """Every command by menu, as plain text for the key list."""
+def key_list(keys_of=None, extra=()):
+    """Every command by menu, as plain text for the key list; keys_of
+    gives a command's keys as the person has them (keys.py); extra: their
+    macros and scripts, which have menus of their own here."""
     lines = ["Every command, by menu (the menu bar: F10, or Alt and the menu's letter):"]
-    for menu, mnemonic in MENUS:
-        letter = mnemonic[mnemonic.index("_") + 1].upper()
+    if keys_of is not None:
+        lines[0] += " Your own keys are shown: Tools, Keys changes them."
+    groups = [(menu, f"Alt+{mnemonic[mnemonic.index('_') + 1].upper()}") for menu, mnemonic in MENUS]
+    for menu in dict.fromkeys(c.menu for c in extra):
+        groups.append((menu, "Find a command, F3"))
+    for menu, letter in groups:
         lines.append("")
-        lines.append(f"  {menu} (Alt+{letter})")
-        for c in in_menu(menu):
+        lines.append(f"  {menu} ({letter})")
+        listed = in_menu(menu) if letter.startswith("Alt+") else [c for c in extra if c.menu == menu]
+        for c in [with_keys(c, keys_of) for c in listed]:
             if c.keys:
                 lines.append(f"    {c.label.rstrip('.')}: {keys_words(c)}{where_words(c)}")
             else:
@@ -406,15 +432,17 @@ def _html(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def guide_html():
+def guide_html(keys_of=None):
     """The commands as the guide lists them (section 17, between its
-    two markers); tools/commands-in-guide.py writes it there."""
+    two markers); tools/commands-in-guide.py writes it there. With
+    keys_of, the person's own keys (the guide Sona Studio opens is then a
+    copy made with them: ui_power.py)."""
     out = []
     for menu, mnemonic in MENUS:
         letter = mnemonic[mnemonic.index("_") + 1].upper()
         out.append(f'<h4 id="menu-{menu.lower()}">{menu} (Alt+{letter})</h4>')
         out.append("<ul>")
-        for c in in_menu(menu):
+        for c in [with_keys(c, keys_of) for c in in_menu(menu)]:
             line = _html(c.label.rstrip("."))
             if c.keys:
                 line += ": " + " or ".join(f"<kbd>{_html(k)}</kbd>" for k in c.keys) + _html(where_words(c))

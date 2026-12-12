@@ -71,12 +71,9 @@ class MenusUI:
         else:
             mi = Gtk.MenuItem(label=cmd.label)
         mi.cmd = cmd
-        accel = commands.accelerator(cmd.keys[0]) if cmd.keys else None
-        if accel:
-            key, mods = Gtk.accelerator_parse(accel)
-            if key:
-                mi.get_child().set_accel(key, mods)
-        elif cmd.keys:
+        cmd = self.win.power.with_keys(cmd)       # the person's own keys (ui_power.py, keys.py)
+        self.set_accel(mi, cmd)
+        if cmd.keys and not commands.accelerator(cmd.keys[0]):
             mi.set_label(f"{cmd.label} ({commands.keys_words(cmd)})")
         if cmd.kind == "choose":
             mi.set_submenu(Gtk.Menu())
@@ -84,6 +81,13 @@ class MenusUI:
             mi.connect("activate", lambda _m, cid=cmd.id: self.chosen(cid))
         self.items[cmd.id] = mi
         return mi
+
+    @staticmethod
+    def set_accel(mi, cmd):
+        """The key shown at the end of a menu line (the first of its keys)."""
+        accel = commands.accelerator(cmd.keys[0]) if cmd.keys else None
+        key, mods = Gtk.accelerator_parse(accel) if accel else (0, 0)
+        mi.get_child().set_accel(key or 0, mods if key else 0)
 
     def chosen(self, cid):
         if self.blocking:
@@ -93,6 +97,10 @@ class MenusUI:
 
     def run(self, cid):
         """Does a command (from a menu, or Find a command)."""
+        power = self.win.power
+        power.noted(cid)                # a macro being recorded keeps it (ui_power.py)
+        if power.run_extra(cid):        # a macro or a script
+            return
         action = self.actions.get(cid)
         if action is None:
             self.win.say("That can't be done here.")
@@ -102,6 +110,7 @@ class MenusUI:
     def label_of(self, cmd):
         """A line's words now: musicians' words when they are on, and what
         it is set to for some."""
+        cmd = self.win.power.with_keys(cmd)
         label = cmd.label
         extra = details(self.win, self, cmd.id)
         if extra:
@@ -118,6 +127,7 @@ class MenusUI:
         try:
             for cmd in commands.in_menu(menu):
                 mi = self.items[cmd.id]
+                self.set_accel(mi, self.win.power.with_keys(cmd))
                 text = self.label_of(cmd)
                 if mi.get_label() != text:
                     mi.set_label(text)
@@ -263,6 +273,7 @@ class FindWindow:
     def __init__(self, menus):
         self.menus = menus
         win = self.win = menus.win
+        win.power.fresh()           # scripts added since are found too
         d = self.dialog = Gtk.Dialog(title="Find a command", transient_for=win, modal=True)
         d.set_default_size(620, 460)
         box = d.get_content_area()
@@ -296,10 +307,11 @@ class FindWindow:
     def show(self, say=True):
         for child in self.list.get_children():
             self.list.remove(child)
-        self.found = commands.find(self.entry.get_text())
+        power = self.win.power
+        self.found = commands.find(self.entry.get_text(), [power.with_keys(c) for c in power.all_commands()])
         for cmd in self.found:
             text = self.win.words(commands.path_words(cmd)) if cmd.id not in ("words", "song-words") \
-                else commands.path_words(cmd)
+                and cmd.menu not in ("Macros", "Scripts") else commands.path_words(cmd)
             row = Gtk.ListBoxRow()
             row.cmd = cmd
             lab = Gtk.Label(label=text, xalign=0)
@@ -380,6 +392,7 @@ class FindWindow:
         if cmd is None:
             return
         if cmd.kind == "choose":
+            self.win.power.noted(cmd.id)
             GLib.idle_add(lambda: self.choose(cmd) and False)
         else:
             GLib.idle_add(lambda: self.menus.run(cmd.id) and False)
@@ -408,6 +421,7 @@ def actions(win, menus):
     from . import ui_effectpacks, ui_instrumentpacks, ui_midifile, ui_plugins, ui_preview, ui_samples, ui_windows
     from . import ui_guard
     a, m, e, t, n, x = win.arrange, win.mix, win.edit, win.time, win.nudge, win.midi
+    p = win.power
     ae = win.audioedit.actions()
 
     def nudge(key, ctrl=False, shift=False, alt=False):
@@ -606,6 +620,10 @@ def actions(win, menus):
         "preview-quieter": lambda: win.say(preview.step_level(-1)),
         # Help
         "guide": win.open_guide, "keys": win.show_keys, "find": menus.find,
+        # The power user's things (ui_power.py).
+        "history": p.open_history, "mpe": p.toggle_mpe, "keys-window": p.open_keys,
+        "macro-record": p.toggle_recording, "macros": p.open_macros, "scripts-folder": p.open_scripts_folder,
+        "verbosity-next": p.next_verbosity,
         "whats-new": lambda: win.open_guide("whats-new"), "about": about,
     }
     for part, _name in commands.HIDEABLE:
@@ -625,6 +643,8 @@ def checks(win, menus, cid):
     track = win.current_track()
     if cid.startswith("show-"):
         return cid[5:] not in menus.hidden
+    if cid in ("macro-record", "mpe"):
+        return win.power.checks(cid)
     if cid.startswith("ae-"):
         return win.audioedit.checks().get(cid, False)
     return {
@@ -664,6 +684,8 @@ def details(win, menus, cid):
         return musical.FAMILY_NAMES.get(song.words, "none yet")
     if cid == "words":
         return musical.MENU_LABELS[musical.choice()]
+    if cid in ("verbosity", "surface", "macros"):
+        return win.power.details(cid)
     return ""
 
 
@@ -672,6 +694,14 @@ def details(win, menus, cid):
 def choices(win, menus, cid):
     """[(label, chosen now, action)]."""
     m = win.mix
+    if cid == "run-macro":
+        return win.power.macro_choices()
+    if cid == "run-script":
+        return win.power.script_choices()
+    if cid == "surface":
+        return win.power.surface_choices()
+    if cid == "verbosity":
+        return win.power.verbosity_choices()
     if cid == "new-template":
         names = templates.names(win.edit.studio_folder())
         if not names:
