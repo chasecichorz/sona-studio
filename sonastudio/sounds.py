@@ -438,15 +438,17 @@ def surge_categories(patches):
 
 def usable(plugins):
     """The plugins as they are offered: when a plugin is there in more than
-    one format, only one of them: VST3, else LV2, else VST2 (which JUCE
-    calls "VST"). (A plugin made for Windows, windows.py, is always
+    one format, only one of them: VST3, else CLAP, else LV2, else VST2 (which
+    JUCE calls "VST"). (A plugin made for Windows, windows.py, is always
     offered, and said to be one: it may be there for Linux too.)"""
     linux = [p for p in plugins if not p.get("windows")]
     vst3 = {p["name"] for p in linux if p.get("format") == "VST3"}
+    clap = {p["name"] for p in linux if p.get("format") == "CLAP"}
     lv2 = {p["name"] for p in linux if p.get("format") == "LV2"}
     return [p for p in plugins
-            if not (p.get("format") == "LV2" and p["name"] in vst3)
-            and not (p.get("format") == "VST" and not p.get("windows") and (p["name"] in vst3 or p["name"] in lv2))]
+            if not (p.get("format") == "CLAP" and not p.get("windows") and p["name"] in vst3)
+            and not (p.get("format") == "LV2" and (p["name"] in vst3 or p["name"] in clap))
+            and not (p.get("format") == "VST" and not p.get("windows") and (p["name"] in vst3 or p["name"] in clap or p["name"] in lv2))]
 
 
 def format_words(plugin):

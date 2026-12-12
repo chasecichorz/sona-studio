@@ -307,6 +307,10 @@ the microphone check too.
     O   Sounds. Tab moves between Kinds of sound, Search and Sounds. Up and
         Down hear each sound with the track's own notes, Enter takes it,
         Escape leaves the track as it was. F5 looks for new plugins.
+    Shift+O  MIDI output to hardware: send this track's notes and live
+        playing to a hardware synth or drum machine on a chosen channel,
+        with optional program and bank. Tools, MIDI clock to hardware
+        sends 24 PPQN MIDI clock and Start/Stop/Continue to external gear.
     P   Settings of the track's sound, each as "Name: value". Left and
         Right change it, Page Down and Page Up more, Home and End go to the
         lowest and the highest, Enter types a value, Backspace puts it
@@ -511,6 +515,7 @@ def run_gui():
     from sonastudio import ui_windows      # the Windows plugins window
     from sonastudio import ui_arrange      # pan, bars and sections
     from sonastudio import ui_controls     # the knobs and buttons of a MIDI controller
+    from sonastudio import ui_hardware     # MIDI output and MIDI clock to hardware synths
     from sonastudio import ui_midifile     # MIDI files: import, open, export
     from sonastudio import ui_samples      # getting sampled instruments
     from sonastudio import ui_instruments  # Instruments in Library
@@ -720,6 +725,7 @@ def run_gui():
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
+            self.hardware = ui_hardware.HardwareUI(self)                    # MIDI output and clock to hardware synths
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
             from sonastudio import ui_audioedit
             self.audioedit = ui_audioedit.AudioEditUI(self, cache_folder)    # trim, fades, reverse, peaks, freeze...
@@ -1047,6 +1053,8 @@ def run_gui():
                 pass                    # a knob moved while automation is recorded (ui_mix.py)
             elif self.controls.on_event(msg):
                 pass                    # a knob or a button of a MIDI controller (ui_controls.py)
+            elif self.hardware.on_event(msg):
+                pass                    # hardware MIDI output connected or disconnected (ui_hardware.py)
             else:
                 self.midi.on_event(msg)
 
@@ -1060,7 +1068,8 @@ def run_gui():
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve, overrides=held)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
                              master_db=self.song.master_db(), automation=self.song.engine_automation(held),
-                             effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
+                             effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine(),
+                             midi_clock=self.song.engine_midi_clock())
             self.midi.retarget()
             self.controls.sync()        # the knobs and buttons that have a job
             self.rec.sync_monitors()    # the inputs heard through their tracks (ui_rec.py)
@@ -2396,7 +2405,10 @@ def run_gui():
                 ui_plugins.track_menu(self, row or self.track_list)
                 return True
             if key in ("o", "O"):
-                ui_plugins.open_sounds(self)
+                if shift:
+                    self.hardware.open_track_midi_out()
+                else:
+                    ui_plugins.open_sounds(self)
                 return True
             if key in ("p", "P"):
                 ui_plugins.open_settings(self)

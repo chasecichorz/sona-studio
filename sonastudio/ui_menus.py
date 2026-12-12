@@ -561,7 +561,8 @@ def actions(win, menus):
         # Track
         "track-menu": lambda: ui_plugins.track_menu(win, win.track_list.get_selected_row() or win.track_list),
         "about-loop": win.about_loop_here,
-        "sound": lambda: ui_plugins.open_sounds(win), "sound-settings": lambda: ui_plugins.open_settings(win),
+        "sound": lambda: ui_plugins.open_sounds(win), "midi-out": win.hardware.open_track_midi_out,
+        "sound-settings": lambda: ui_plugins.open_settings(win),
         "effects": lambda: ui_plugins.open_effects(win), "sends": m.open_sends, "automation": m.open_automation,
         "switch-on": song_only(lambda: ui_guard.switch_on(win)),
         "mute": lambda: win.toggle("mute"), "solo": lambda: win.toggle("solo"),
@@ -579,7 +580,9 @@ def actions(win, menus):
         "new-bus": m.new_bus,
         # Tools
         "play-notes": notes_track(x.toggle_mode), "notes": notes_track(x.open_notes),
-        "say-notes": x.toggle_say_notes, "touch-pads": win.touch.open, "keyboards": x.say_keyboards, "midi-controls": win.controls.open,
+        "say-notes": x.toggle_say_notes, "touch-pads": win.touch.open, "keyboards": x.say_keyboards,
+        "midi-controls": win.controls.open, "midi-clock": win.hardware.open_midi_clock,
+        "midi-panic": win.hardware.panic,
         "mic-check": win.mic.open_check, "get-library": win.get_library,
         "get-everything": lambda: ui_samples.get_everything(win),
         "get-instruments": lambda: ui_instrumentpacks.open_packs(win),

@@ -1637,23 +1637,24 @@ obxd-tal, string-machine, jc303, synthv1, gm-fluidr3, gm-musescore). All
 of them are free software.</p>
 
 <h3 id="plugins-linux">Plugins</h3>
-<p>Sona Studio uses instruments and effects in the VST3, LV2 and VST2
+<p>Sona Studio uses instruments and effects in the VST3, CLAP, LV2 and VST2
 formats. It finds those installed with Sona Manager, and those you put in
 these folders in your home folder:</p>
 <ul>
   <li>.vst3 for VST3 plugins,</li>
+  <li>.clap for CLAP plugins (files whose names end in .clap),</li>
   <li>.lv2 for LV2 plugins,</li>
   <li>.vst or .lxvst for VST2 plugins made for Linux (files whose names
   end in .so).</li>
 </ul>
 <ul>
   <li>A plugin that is there in more than one format is offered once:
-  VST3 first, then LV2, then VST2.</li>
+  VST3 first, then CLAP, then LV2, then VST2.</li>
   <li>A plugin's own programs (its presets) are sounds in Sounds, VST2
   plugins' too.</li>
-  <li>CLAP plugins can't be used yet: the sound engine Sona Studio is
-  built on can't load them. Many come as VST3 or LV2 too; Surge XT
-  does.</li>
+  <li>CLAP plugins run natively in Sona Studio with their own settings,
+  saved state, automation and crash guard, and are scanned in a separate
+  process so a misbehaving plugin cannot stop the engine.</li>
   <li>The first time you open Sounds or Effects, and again after an
   update that brought new instruments or effects, Sona Studio looks for
   plugins by itself, and says "Looking for plugins." if it takes a
@@ -1669,6 +1670,32 @@ these folders in your home folder:</p>
   of the plugin. (Odin2's own sounds are VST3 presets that come with Sona
   Studio.) They are listed under the plugin in Sounds. LV2 presets
   are a plugin's own sounds and are listed with them.</li>
+</ul>
+
+<h3 id="hardware-midi">Hardware synthesizers, MIDI output and MIDI clock</h3>
+<p>Sona Studio can play external hardware synthesizers, drum machines and
+sound modules over MIDI, and keep them in time with MIDI clock:</p>
+<ul>
+  <li><kbd>Shift+O</kbd> on a track in Song (or Track, MIDI output to
+  hardware, or the track's menu) opens its hardware MIDI output window.
+  Choose a connected MIDI output port, a MIDI channel (1 to 16), an
+  optional program (1 to 128) and bank, and whether the track's own
+  software sound should play alongside the hardware or stay quiet.</li>
+  <li>Notes on the track and live notes played from a MIDI keyboard or
+  Play notes go straight to the chosen hardware port and channel. When
+  playback stops, Sona Studio releases any sounding notes so hardware
+  does not hang.</li>
+  <li>Tools, MIDI clock to hardware opens a list of connected MIDI output
+  ports. Press <kbd>Space</kbd> or <kbd>Enter</kbd> on a port to send
+  24 pulses per quarter note MIDI clock to it, following tempo changes.
+  You can also turn Start, Stop and Continue messages on or off.</li>
+  <li>Tools, All notes off (hardware MIDI panic) sends All Notes Off and
+  releases the sustain pedal on every hardware MIDI output if an external
+  synth ever gets a stuck note.</li>
+  <li>Hardware synths make their sound outside the computer, so offline
+  export does not include them automatically. To include a hardware synth
+  in an exported song, record its audio back through a line input with
+  <kbd>Control+R</kbd>.</li>
 </ul>
 
 <h3 id="plugins-commercial">Plugins you buy</h3>
@@ -3164,6 +3191,7 @@ without a key are only in the menu (and in Find a command,
 <li>The track's menu: <kbd>Enter</kbd> or <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> in Song</li>
 <li>About the loop at the playhead: <kbd>I</kbd> in Song</li>
 <li>Sound: <kbd>O</kbd> in Song</li>
+<li>MIDI output to hardware: <kbd>Shift+O</kbd> in Song</li>
 <li>Settings of the sound: <kbd>P</kbd> in Song</li>
 <li>Effects of this track: <kbd>E</kbd> in Song</li>
 <li>Input and monitoring: <kbd>Shift+I</kbd> in Song</li>
@@ -3211,6 +3239,8 @@ without a key are only in the menu (and in Find a command,
 <li>Touch pads: drum pads, XY pad, notes pad: <kbd>Control+Shift+D</kbd></li>
 <li>MIDI keyboards: <kbd>Control+M</kbd></li>
 <li>MIDI controls: <kbd>Control+Shift+M</kbd></li>
+<li>MIDI clock to hardware</li>
+<li>All notes off (hardware MIDI panic)</li>
 <li>Check the microphone: <kbd>Control+Shift+R</kbd></li>
 <li>Get the loop library</li>
 <li>Get sampled instruments</li>

@@ -1472,6 +1472,7 @@ def track_menu(win, widget):
         from . import ui_guard
         item(f"Switch {guard.plugin_name(track['instrument'])} on again (it crashed)", lambda: ui_guard.switch_on(win))
     item("Sound... (O)", lambda: open_sounds(win), notes)
+    item("MIDI output to hardware... (Shift+O)", win.hardware.open_track_midi_out, notes)
     item("Settings of the sound... (P)", lambda: open_settings(win), notes)
     item("Effects of this track... (E)", lambda: open_effects(win), has)
     item("Effects of the whole song... (Shift+E)", lambda: open_effects(win, True))

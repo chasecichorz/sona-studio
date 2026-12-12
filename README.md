@@ -400,24 +400,45 @@ name (`plainName` in `plugins.h`, and `GuardedPlugin::getName`), and add
 (`sounds.usable`): VST3, else LV2, else VST2. A VST2 plugin's programs
 are its own programs, like any plugin's (`programs`).
 
-**CLAP: not yet.** Neither JUCE (9.0.5, the pinned commit) nor Tracktion
-Engine (the pinned commit) can host CLAP plugins; JUCE has no CLAP
-format, and Tracktion Engine knows CLAP only as a name in its DAWproject
-import. No maintained, free CLAP hosting format for JUCE was found:
-free-audio's clap-juce-extensions makes CLAP plugins from JUCE ones and
-does not host them, and the one public attempt at a `CLAPPluginFormat`
-for JUCE (2022, MIT) has programs, MIDI out and parts of parameter
-timing left as TODO and has not been touched since. Doing it well means
-writing a `juce::AudioPluginFormat` and `AudioPluginInstance` for CLAP
-against the CLAP headers (MIT): scanning in the second process (CLAP
-factories can hold several plugins in one file), note and MIDI events
-both ways, parameters with their own events and flush, state through
-the state extension, presets through the preset-discovery factory,
-latency and tail, the thread-check and other host extensions, and the
-main-thread rules CLAP has; then teaching the engine's keys and the
-lists about the format. Weeks of careful work, and a crash in it would
-be a crash of the engine. Until then, CLAP plugins that also come as
-VST3 or LV2 (Surge XT, Dexed and most free ones) are used in that form.
+**CLAP (`engine/clap.h`).** Sona Studio includes a native `juce::AudioPluginFormat`
+(`ClapPluginFormat`) and `juce::AudioPluginInstance` (`ClapPluginInstance`)
+built against the official CLAP C headers (`nixpkgs#clap`, MIT). `.clap`
+files are searched in `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap`,
+`CLAP_PATH`, and `lib/clap` under `SONA_STUDIO_PLUGIN_PATH` and Nix profiles.
+Scanning runs out-of-process (`sona-studio-engine --ClapScan FILE`) with
+the same scan timeout watchdog as VST3 and VST2 so crashing or hanging
+plugins are skipped and blacklisted safely. Every CLAP plugin is wrapped
+by `GuardedPlugin` (`guard.h`) and supports audio/note ports, CLAP note
+and MIDI1 events both ways, parameters (`CLAP_EXT_PARAMS` with live
+events and `flush`), state (`CLAP_EXT_STATE`), latency (`CLAP_EXT_LATENCY`),
+tail (`CLAP_EXT_TAIL`), transport info, and thread-check/log host
+extensions. Format priority (`sounds.usable` and `Plugins::find`) is
+VST3, then CLAP, then LV2, then VST2.
+
+## Hardware MIDI output and MIDI clock (`engine/midiout.h`, `hardware.py`, `ui_hardware.py`)
+
+- **Track MIDI out (`Shift+O` in Song):** a track may carry `"midi_out":
+  {"port", "channel", "program", "bank", "mute_internal"}` (omitted when
+  off). `MidiOutPlugin` sits at the front of the track's plugin list,
+  remaps channel messages to `channel` (1..16), sends Bank Select +
+  Program Change when configured, tracks active notes to release them on
+  stop, and clears the MIDI buffer when `mute_internal` is true. During
+  offline render (`rc.isRendering`) it sends nothing to hardware.
+- **MIDI clock (`Tools > MIDI clock to hardware`):** a song may carry
+  `"midi_clock": {"ports": [...], "transport": true}` (omitted when
+  default). `MidiClockPlugin` on the master plugin list emits 24 PPQN
+  clock pulses (`0xF8`) derived from `edit.tempoSequence` (following
+  tempo changes), plus `Start` (`0xFA`), `Song Position Pointer` (`0xF2`)
+  + `Continue` (`0xFB`), and `Stop` (`0xFC`).
+- **Real-time sender:** outgoing packets are pushed from the audio thread
+  into a lock-free ring buffer drained by a dedicated sender thread.
+- **Engine commands & events:** `midi_outputs` (lists outputs and clock
+  state), `midi_clock` (`ports`, `transport`), `midi_panic` (All Notes Off
+  + Sustain Off on all open ports), `midi_out_log` (tests only, with
+  `SONA_STUDIO_TEST_MIDI=1` or `SONA_STUDIO_TEST_MIDI_OUT=1`, returning
+  recorded events sent to stand-in ports `"Test Synth"` and `"Test Drum
+  Machine"`). Event `{"event": "midi_outputs", "outputs": [...]}` when
+  outputs are hot-plugged or unplugged.
 
 ## Packs of more effects
 

@@ -114,6 +114,7 @@ juce::var okReply()
 }
 
 #include "midi.h"
+#include "midiout.h"        // MIDI output and MIDI clock to hardware synths
 #include "audioin.h"        // recording from a microphone
 #include "levels.h"         // how loud a sound file is (render, file_peak)
 #include "meter.h"          // time signatures: where the click plays
@@ -354,6 +355,7 @@ juce::MemoryBlock readFxpChunk (const juce::File& file)
 
 //==============================================================================
 // Instruments, effects and their settings.
+#include "clap.h"
 #include "plugins.h"
 
 // The knobs and buttons of a MIDI controller that were given a job.
@@ -415,8 +417,10 @@ public:
             [this] (const juce::String& id)
             {
                 auto found = slots.find (id);
-                return found != slots.end() && found->second.instrument != nullptr;
+                return found != slots.end() && (found->second.instrument != nullptr || found->second.midiOut != nullptr);
             });
+
+        midiOut = std::make_unique<MidiOutRig> (engine, *edit);   // midiout.h
 
         if (nullAudio != nullptr)
             nullAudio->tap = midi.get();
@@ -531,6 +535,11 @@ public:
         if (cmd == "midi")           return midi->midi (msg);
         if (cmd == "midi_echo")      return midi->echo (msg);
         if (cmd == "midi_test")      return midi->test (msg);
+        // midiout.h: hardware synths and MIDI clock
+        if (cmd == "midi_outputs")   return midiOut->outputsCommand();
+        if (cmd == "midi_clock")     return midiOut->clockCommand (msg);
+        if (cmd == "midi_panic")     return midiOut->panicCommand();
+        if (cmd == "midi_out_log")   return midiOut->testLogCommand (msg);
         if (cmd == "record")         return record (msg);
         if (cmd == "record_stop")    return recordStop();
         // audioin.h: the microphone
@@ -567,6 +576,7 @@ private:
     std::unique_ptr<Plugins> plugins;       // plugins.h
     EffectChain songEffects;                // plugins.h: the effects of the whole song
     std::unique_ptr<MidiRig> midi;      // MIDI keyboards, playing live, recording
+    std::unique_ptr<MidiOutRig> midiOut; // midiout.h: MIDI output and clock to hardware synths
     std::unique_ptr<TestInputs> testInputs;     // audioin.h: the tests' made-up inputs, for every AudioIn
     std::unique_ptr<AudioIn> audioIn;   // audioin.h: checking a microphone
     // audioin.h: the inputs being recorded, one for each armed track (or
@@ -601,6 +611,7 @@ private:
         InstrumentState given;      // plugins.h: what the instrument was last given
         EffectChain chain;          // plugins.h: the track's effects
         te::Plugin::Ptr panner;     // pan.h: there once the track was moved out of the centre
+        te::Plugin::Ptr midiOut;    // midiout.h: MIDI output to external hardware
         te::Plugin::Ptr inputMonitor;               // audioin.h: its input is heard, first in its row
         std::shared_ptr<MonitorFeed> feed;          // and what feeds it
         bool audible = true;
@@ -1827,6 +1838,7 @@ private:
                 mix::setGate (*edit, *slot.track, slot.gate, hasLane (t["automation"], "mute"));
                 mix::setSends (*edit, *slot.track, slot.sends, t["sends"], slot.panner.get(), slot.gate.get());
                 slot.audible = static_cast<bool> (t.getProperty ("audible", true));
+                midiOut->setTrackMidiOut (*slot.track, slot.midiOut, t["midi_out"], slot.audible);
                 slot.transpose = juce::jlimit (-48, 48, static_cast<int> (t.getProperty ("transpose", 0)));
                 notes += setClips (slot, t["clips"], problems, inUse);
             }
@@ -1837,6 +1849,9 @@ private:
 
         if (msg.hasProperty ("effects"))
             plugins->setEffects (edit->getMasterPluginList(), nullptr, songEffects, msg["effects"], problems);
+
+        if (msg.hasProperty ("midi_clock") && msg["midi_clock"].isObject())
+            midiOut->clockCommand (msg["midi_clock"]);
 
         for (auto it = slots.begin(); it != slots.end();)
         {
@@ -3884,7 +3899,13 @@ int main (int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     // Started a second time by the scanner, to look at one plugin after
-    // another away from the engine (plugins.h): then that is all it does.
+    // another away from the engine (plugins.h, clap.h): then that is all it does.
+    if (argc >= 3 && std::strcmp (argv[1], "--ClapScan") == 0)
+    {
+        endWithEngine (startedBy);
+        return sona_clap::runChildScan (juce::String::fromUTF8 (argv[2]), answerFd);
+    }
+
     {
         juce::StringArray args;
 

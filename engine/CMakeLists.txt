@@ -43,7 +43,7 @@ if(FST_AT EQUAL -1)
 endif()
 string(REPLACE "t_fstSpeakerProperties speakers[];" "t_fstSpeakerProperties speakers[8];" FST_TEXT "${FST_TEXT}")
 file(WRITE ${VST2_HEADERS}/pluginterfaces/vst2.x/fst.h "${FST_TEXT}")
-target_include_directories(sona-studio-engine PRIVATE ${VST2_HEADERS})
+target_include_directories(sona-studio-engine PRIVATE ${VST2_HEADERS} ${CLAP_DIR}/include)
 
 target_compile_definitions(sona-studio-engine PRIVATE
     JUCE_PLUGINHOST_VST3=1
