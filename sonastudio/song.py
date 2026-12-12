@@ -121,6 +121,9 @@ class Song:
         self.name = name
         self.tempos = tempos.TempoMap(110)     # the first tempo and its changes (tempo.py)
         self.markers = []           # named places, at any beat: [{"beat", "name"}] (markers.py)
+        self.chords = []            # the chord track: [{"beat", "root", "quality"}] (chords.py)
+        self.chords_heard = False   # "Hear the chords": a pad plays them while the song plays
+        self.chords_sound = None    # what plays them then (chords.SOUNDS); None: the warm pad
         self.grid = None            # quantize and humanize as chosen for this song (grid.py); None: as Q always did
         self.root = 0
         self.mode = "major"
@@ -202,6 +205,11 @@ class Song:
             if item:
                 here.append(f"{self.track_words(track)}, {item['loop']['name']}")
         where = place_words(beat, m=self.meter)
+        if self.chords:
+            from . import chords
+            chord = chords.at(self, beat)
+            if chord is not None:
+                where += f", {chords.name(chord, self)}"
         if not here:
             return f"{where}: nothing." if self.tracks else f"{where}: nothing. The song is empty."
         return f"{where}: " + "; ".join(here) + "."
@@ -214,6 +222,8 @@ class Song:
             words += f", {pan.words(pan.of(track))}"       # left or right of the centre (pan.py)
         if octave.of(track):
             words += f", {octave.words(octave.of(track))}"
+        if track.get("follow_chords"):
+            words += ", following the chords"
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
         if mixing.is_bus(track):
@@ -234,7 +244,7 @@ class Song:
     # ----- changes that can be undone -----
     def _snapshot(self):
         return {"tempo": self.tempo, "tempo_changes": self.tempos.to_json(),
-                "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
+                "markers": copy.deepcopy(self.markers), "chords": copy.deepcopy(self.chords), "root": self.root, "mode": self.mode, "volume": self.volume,
                 "scale": copy.deepcopy(self.scale),
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
@@ -244,6 +254,7 @@ class Song:
     def _restore(self, snap):
         self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
         self.markers = copy.deepcopy(snap.get("markers", []))
+        self.chords = copy.deepcopy(snap.get("chords", []))
         self.root, self.mode = snap["root"], snap["mode"]
         self.scale = copy.deepcopy(snap.get("scale"))
         self.volume = snap.get("volume", 0)
@@ -687,7 +698,11 @@ class Song:
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
             recordings.engine_clip(clip, lp, self.tempos)     # a microphone recording begins a moment before its bar
         else:
-            clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
+            heard = loops.realise(lp, self.root, self.mode)
+            if track is not None and track.get("follow_chords") and self.chords:
+                from . import chords
+                heard = chords.fit_notes(self, heard, item["start"])     # moved to fit the chord track
+            clip["notes"] = octave.notes(heard, octave.semitones(track))
             if lp.get("events"):
                 from . import events
                 clip["events"] = events.engine(lp["events"], clip["length"])     # controllers, bends (events.py)
@@ -782,6 +797,8 @@ class Song:
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
             if t.get("rec"):
                 out["rec"] = copy.deepcopy(t["rec"])     # armed, its input, monitoring (recsetup.py)
+            if t.get("follow_chords"):
+                out["follow_chords"] = True              # plays moved to fit the chord track (chords.py)
             if t.get("frozen"):
                 out["frozen"] = dict(t["frozen"])        # played from a sound file (audioedit.py)
             lanes = automation.write(self, t)
@@ -804,6 +821,11 @@ class Song:
             data["tempo_changes"] = self.tempos.to_json()      # tempo.py: changes after the first tempo
         if self.markers:
             data["markers"] = markers.write(self.markers)       # markers.py
+        if self.chords:
+            from . import chords
+            data["chords"] = chords.write(self.chords)          # the chord track (chords.py)
+        if self.chords_heard or self.chords_sound:
+            data["chords_heard"] = {"on": bool(self.chords_heard), "sound": self.chords_sound}
         from . import scales
         if scales.write(self):
             data["scale"] = scales.write(self)                  # scales.py: another scale, snapping
@@ -838,6 +860,12 @@ class Song:
         try:
             song.tempos.set(tempos.read(data.get("tempo_changes")), first=tempos.tidy(data.get("tempo", 110)) or 110)
             song.markers = markers.read(data.get("markers"))
+            from . import chords
+            song.chords = chords.read(data.get("chords"))
+            heard = data.get("chords_heard")
+            if isinstance(heard, dict):
+                song.chords_heard = bool(heard.get("on"))
+                song.chords_sound = heard.get("sound") if heard.get("sound") in dict(chords.SOUNDS) else None
             song.grid = grid.read(data.get("grid"))
             song.recording = recsetup.read_options(data.get("recording"))
             key = data.get("key") or {}
@@ -881,6 +909,8 @@ class Song:
                     track["controls"] = controls.read_list(t.get("controls"))
                 if octave.read(t.get("octave"), sound):
                     track["octave"] = octave.read(t.get("octave"), sound)
+                if t.get("follow_chords") is True and sounds.family(sound) != "audio":
+                    track["follow_chords"] = True
                 if recsetup.read_rec(t.get("rec")):
                     track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
                 frozen = t.get("frozen")

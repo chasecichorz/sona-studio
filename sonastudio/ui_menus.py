@@ -21,7 +21,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import GLib, Gdk, Gtk  # noqa: E402
 
-from . import a11y, automation, autosave, commands, exporting, preview, recsetup, samples, templates, ticks  # noqa: E402
+from . import a11y, automation, autosave, chords, commands, exporting, preview, recsetup, samples, templates, ticks  # noqa: E402
 from . import words as musical  # noqa: E402
 from .song import EXTENSION  # noqa: E402
 
@@ -558,6 +558,10 @@ def actions(win, menus):
         "marker-previous": lambda: t.jump(-1), "marker-number": marker_number,
         "section-name": a.name_section, "sections": a.open_sections, "section-next": lambda: a.jump(1),
         "section-previous": lambda: a.jump(-1),
+        "chords": win.chords.open_window, "chord-here": win.chords.say_here,
+        "chord-add": win.chords.add_chords, "chord-guess": win.chords.guess,
+        "chord-hear": win.chords.toggle_heard, "chord-make-track": win.chords.make_track,
+        "chord-clear": win.chords.clear,
         # Track
         "track-menu": lambda: ui_plugins.track_menu(win, win.track_list.get_selected_row() or win.track_list),
         "about-loop": win.about_loop_here,
@@ -569,6 +573,7 @@ def actions(win, menus):
         "pan-left": lambda: a.pan_step(-1), "pan-right": lambda: a.pan_step(1),
         "pan-left-fine": lambda: a.pan_step(-1, fine=True), "pan-right-fine": lambda: a.pan_step(1, fine=True),
         "pan-centre": a.pan_centre, "octave-up": lambda: win.step_octave(1), "octave-down": lambda: win.step_octave(-1),
+        "follow-chords": song_only(win.chords.toggle_follow),
         "rename": m.rename, "move-up": lambda: m.move(-1), "move-down": lambda: m.move(1),
         "delete-track": win.delete_track,
         # Mix
@@ -630,6 +635,7 @@ def checks(win, menus, cid):
         "mute": bool(track and track.get("mute")), "solo": bool(track and track.get("solo")),
         "record-automation": win.mix.recorder.armed, "play-notes": bool(win.midi.mode),
         "arm": bool(track and recsetup.rec_of(track)["arm"]), "punch": recsetup.options(win.song)["punch"],
+        "chord-hear": bool(win.song.chords_heard), "follow-chords": bool(track and chords.follows(track)),
         "say-notes": win.midi.say_notes, "bbt": ticks.bbt_on(), "preview": preview.with_song(),
         "preview-key": preview.follow_key(),
     }.get(cid, False)
@@ -658,6 +664,11 @@ def details(win, menus, cid):
     if cid == "sections":
         k = len(song.sections)
         return f"{k}" if k else "none yet"
+    if cid == "chords":
+        k = len(chords.of(song))
+        return f"{k}" if k else "none yet"
+    if cid == "chord-sound":
+        return dict(chords.SOUNDS).get(song.chords_sound or chords.SOUNDS[0][0], chords.SOUNDS[0][1])
     if cid == "song-words":
         return musical.FAMILY_NAMES.get(song.words, "none yet")
     if cid == "words":
@@ -695,6 +706,9 @@ def choices(win, menus, cid):
     if cid == "automation-mode":
         return [(automation.MODE_WORDS[k][0].upper() + automation.MODE_WORDS[k][1:], k == m.recorder.mode,
                  lambda k=k: m.set_mode(k)) for k in automation.MODES]
+    if cid == "chord-sound":
+        now = win.song.chords_sound or chords.SOUNDS[0][0]
+        return [(label, sid == now, lambda sid=sid: win.chords.set_sound(sid)) for sid, label in chords.SOUNDS]
     if cid == "words":
         return [(musical.MENU_LABELS[k], musical.choice() == k, lambda k=k: win.set_words(k))
                 for k in musical.CHOICES]

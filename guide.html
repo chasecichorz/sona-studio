@@ -47,6 +47,16 @@ See <a href="#keys">17. Every key, by where you are</a>.</p>
 <p>The newest first. Each line links to the part of this guide that
 explains it.</p>
 <ul>
+  <li>December 12, 2026: <a href="#chords">the chord track</a>
+  (<kbd>Control+Shift+C</kbd>): the song's chords bar by bar, typed (like
+  C Am F G, Bb maj7, G/B, V7 or N.C.), picked from the chords of the key,
+  or guessed from the parts already there (<kbd>G</kbd>).
+  <kbd>Shift+C</kbd> says the chord at the playhead and the next one;
+  <kbd>Shift+F</kbd> in Song makes a track's loops and parts follow the
+  chord track without changing the parts themselves. <kbd>H</kbd> hears the
+  chords on a pad while the song plays (not in an export), and Make a track
+  from the chords turns them into a real track. Note generators use the
+  chord track too.</li>
   <li>December 11, 2026: <a href="#audio-editing">audio editing</a> of
   recordings and recorded loops, in a new Clip menu (<kbd>Alt+C</kbd>):
   trimming to the playhead (<kbd>Alt+[</kbd>, <kbd>Alt+]</kbd>), nudging by
@@ -981,6 +991,50 @@ change as it goes.</p>
 <p>Not there yet: volume changes inside a clip (a gain envelope), moving
 the hits of a drum recording onto the grid, and editing several clips
 at once.</p>
+
+<h3 id="chords">The chord track</h3>
+<p>The chord track holds the song's chords bar by bar, as a list. Each
+chord lasts until the next one; the last lasts until the end of the song.
+<kbd>Control+Shift+C</kbd> (or Song, Chord track) opens it.
+<kbd>Shift+C</kbd> anywhere says the chord at the playhead (or where the
+song is while it plays) and the next chord. Moving the playhead across a
+chord change says the new chord, and <kbd>W</kbd> includes the chord here
+too.</p>
+<ul>
+  <li>In the chord track: <kbd>Up</kbd> and <kbd>Down</kbd> move through
+  the chords, <kbd>Enter</kbd> goes to a chord and closes, <kbd>A</kbd> or
+  <kbd>Insert</kbd> adds chords at the playhead, <kbd>F2</kbd> changes the
+  chosen chord, <kbd>Delete</kbd> takes it away (the chord before goes on),
+  <kbd>G</kbd> guesses the chords from the parts in the marked bars or the
+  whole song, <kbd>H</kbd> hears the chords on a pad while the song plays,
+  <kbd>Space</kbd> plays or stops, <kbd>Control+Z</kbd> and
+  <kbd>Control+Y</kbd> undo and redo, and <kbd>Escape</kbd> closes.</li>
+  <li>Adding chords: type one chord (like <code>C</code>, <code>Am</code>,
+  <code>F7</code>, <code>Bb maj7</code>, <code>G/B</code>, a Roman numeral
+  like <code>V7</code> in the song's key, or <code>N.C.</code> for no
+  chord), several one a bar (<code>C Am F G</code>), or bars split by
+  commas or bars (<code>C, Am, F G</code> where F and G share bar 3). Or
+  press <kbd>Down</kbd> from the box to pick from the chords of the song's
+  key (and borrowed chords).</li>
+  <li>Following the chords: <kbd>Shift+F</kbd> on a track of notes in Song
+  (or Track, Follow the chord track) makes its loops, grooves and parts
+  move to fit each chord as they play. The parts themselves are not
+  changed: change the chords and the track follows again; <kbd>Shift+F</kbd>
+  again plays it as written. Drums and recorded sound do not follow the
+  chord track (recorded loops still follow the song's key with
+  <kbd>K</kbd>).</li>
+  <li>Hearing and keeping them: <kbd>H</kbd> in the chord track (or Song,
+  Hear the chords while playing) plays the chords on a pad while the song
+  plays in the window, never in an export. Song, Sound for hearing the
+  chords chooses Warm pad, Electric piano or Organ. Song, Make a track from
+  the chords (or the Make a track button in the chord track) writes the
+  chords as a part on a real track of its own, which is exported and can be
+  edited.</li>
+  <li>Note generators (<kbd>G</kbd> in Song) offer "the song's chord track"
+  first under Mood when the song has chords. Chords move with inserted,
+  deleted, copied and pasted bars, and are said in the chosen word set
+  (called "chord chart" in classical, jazz and band words).</li>
+</ul>
 
 <!-- ================================================================ -->
 <h2 id="mixing">7. Mixing: volume, left and right, octave</h2>
@@ -3157,6 +3211,14 @@ without a key are only in the menu (and in Find a command,
 <li>Sections: <kbd>Control+Shift+H</kbd></li>
 <li>Next section: <kbd>H</kbd> in Song</li>
 <li>Previous section: <kbd>Shift+H</kbd> in Song</li>
+<li>Chord track: <kbd>Control+Shift+C</kbd></li>
+<li>The chord at the playhead: <kbd>Shift+C</kbd></li>
+<li>Add chords at the playhead</li>
+<li>Guess the chords from the parts</li>
+<li>Hear the chords while playing</li>
+<li>Sound for hearing the chords</li>
+<li>Make a track from the chords</li>
+<li>Delete the chords</li>
 <li>This song's words</li>
 </ul>
 <h4 id="menu-track">Track (Alt+T)</h4>
@@ -3182,6 +3244,7 @@ without a key are only in the menu (and in Find a command,
 <li>Back to the centre: <kbd>Alt+Down</kbd> in Song</li>
 <li>An octave higher: <kbd>Shift+Up</kbd> in Song</li>
 <li>An octave lower: <kbd>Shift+Down</kbd> in Song</li>
+<li>Follow the chord track: <kbd>Shift+F</kbd> in Song</li>
 <li>Rename: <kbd>Shift+F2</kbd> in Song</li>
 <li>Move up: <kbd>Alt+Shift+Up</kbd> in Song</li>
 <li>Move down: <kbd>Alt+Shift+Down</kbd> in Song</li>

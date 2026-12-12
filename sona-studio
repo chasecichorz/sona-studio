@@ -193,6 +193,8 @@ Keys:
     Shift+B             a new bus (a reverb bus, a drums bus): a track of
                         its own kind that mixes what is sent to it
     Shift+F2            rename this track or bus
+    Shift+F             this track follows the chord track, or plays as
+                        written again
     Alt+Shift+Up, Alt+Shift+Down  move this track up or down in Song
 
   Anywhere
@@ -214,6 +216,11 @@ Keys:
                         Chorus. It is said when the playhead comes into it
     Control+Shift+H     the sections of the song, as a list: Enter goes to
                         one, F2 renames it, Delete takes its name away
+    Control+Shift+C     the chord track, as a list: type chords (like C Am F
+                        G or V7), pick from the key, guess from the parts,
+                        or hear them on a pad while the song plays
+    Shift+C             the chord at the playhead (while playing: where the
+                        song is), and the next one
     Shift+T             a tempo change at the playhead: the tempo (decimals
                         too, 20 to 400), at once or gradually over some
                         bars; on a change, change it or take it away
@@ -416,7 +423,7 @@ for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
         sys.path.insert(0, os.path.abspath(_p))
         break
 
-from sonastudio import a11y, clips, commands, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
+from sonastudio import a11y, chords, clips, commands, demos, drums, guard, library, loops, meter, octave, parts, recordings, samples, sounds  # noqa: E402
 from sonastudio import instrumentpacks  # noqa: E402
 from sonastudio import recsetup, takes, tempo  # noqa: E402
 from sonastudio import words as musical  # noqa: E402
@@ -714,7 +721,8 @@ def run_gui():
             self.rec = RecUI(self, Gtk, Gdk, GLib)      # arming, inputs, monitoring, punch, takes (ui_rec.py)
             self.arrange = ui_arrange.ArrangeUI(self)   # pan, bars and sections
             self.time = ui_time.TimeUI(self)            # tempo changes, markers, quantize, humanize
-            from sonastudio import ui_miditools
+            from sonastudio import ui_chords, ui_miditools
+            self.chords = ui_chords.ChordsUI(self)      # the chord track (chords.py)
             self.touch = ui_touch.TouchUI(self)        # Touch pads: drum pads, the XY pad, the notes pad
             self.miditools = ui_miditools.MidiToolsUI(self)     # roll, generate, transform, variation, scale
             self.edit = ui_edit.EditUI(self, studio_folder, cache_folder)   # clips, levels, exports, templates
@@ -1058,6 +1066,9 @@ def run_gui():
             # ui_mix.py, automation.py.)
             held = self.mix.overrides()
             tracks = self.song.engine_tracks(self.drums, self.patches, self.resolve, overrides=held)
+            ct = chords.engine_track(self.song, self.drums, self.patches)
+            if ct is not None:
+                tracks.append(ct)
             self.engine.send("song", self.on_synced, bpm=self.song.tempo, tempos=self.song.engine_tempos(),
                              master_db=self.song.master_db(), automation=self.song.engine_automation(held),
                              effects=self.song.engine_effects(), tracks=tracks, meter=self.song.meter.engine())
@@ -1604,6 +1615,11 @@ def run_gui():
                 words = place_words(beat)
                 words += self.arrange.entering(came_from, beat)     # ", Chorus": it came into a section
                 words += self.time.entering(beat)                   # ", marker Hit": a marker is here
+                if self.song.chords:
+                    c = chords.at(self.song, beat)
+                    if c is not None and (chords.starting_at(self.song, beat) is not None
+                                          or not chords.same(c, chords.at(self.song, came_from) or {})):
+                        words += f", {chords.name(c, self.song)}"
                 track = self.current_track()
                 item = self.song.item_at(track, beat) if track else None
                 if item:
@@ -1935,10 +1951,11 @@ def run_gui():
             if self.engine is None or not self.engine_ok:
                 self.say("The sound engine is not running.")
                 return
-            if not any(t["items"] for t in self.song.tracks):
+            has_chords = bool(self.song.chords_heard and self.song.chords)
+            if not any(t["items"] for t in self.song.tracks) and not has_chords:
                 self.say("The song is empty. Copy a loop and paste it first.")
                 return
-            if not any(self.song.audible(t) and t["items"] for t in self.song.tracks):
+            if not any(self.song.audible(t) and t["items"] for t in self.song.tracks) and not has_chords:
                 self.say("Every track is muted.")
                 return
             if self.audition_timer:
@@ -1947,7 +1964,8 @@ def run_gui():
             self.auditioning = self.previewing = False
             loop = list(self.loop_bars()) if self.loop_on else None
             start = self.playhead
-            if not loop and start >= self.song.end():
+            song_end = max(self.song.end(), chords.end_of(self.song, self.song.chords[-1]) if has_chords else 0.0)
+            if not loop and start >= song_end:
                 start = 0.0
                 self.say("The playhead is after the end, so the song plays from the start.")
             self.play_from = start
@@ -2462,6 +2480,9 @@ def run_gui():
                 return True
             # D roll, G generate, X transform, V variation, Shift+K scale (ui_miditools.py).
             if self.miditools.window_key(key, lower, ctrl, shift, alt, typing):
+                return True
+            # Control+Shift+C chord track, Shift+C chord here, Shift+F follow chords (ui_chords.py).
+            if self.chords.window_key(key, lower, ctrl, shift, alt, typing):
                 return True
             # Bars, sections, paste on a new track: ui_arrange.py.
             if self.arrange.window_key(key, lower, ctrl, shift, alt, typing):
