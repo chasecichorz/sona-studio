@@ -1306,6 +1306,47 @@ public:
         return false;
     }
 
+    /* An instrument that has its own switch for MPE (Vitalium: "MPE
+       Enabled", and its "Pitch Bend Range", which MPE wants at 48
+       semitones) is set for MPE, or back (the bend range to 2, as it
+       comes). True if it had them. Instruments that take MPE's own
+       message (Surge XT) need nothing here. */
+    bool setMpeSettings (te::Plugin& plugin, bool on)
+    {
+        const guard::Scope scope (plugin, "settings");      // guard.h
+        bool had = false;
+
+        for (auto& p : paramsOf (plugin))
+        {
+            const auto name = p.name();
+
+            if (name == "MPE Enabled")
+            {
+                p.set (on ? 1.0f : 0.0f);
+                had = true;
+            }
+            else if (name == "Pitch Bend Range")
+            {
+                const juce::String want = on ? "48" : "2";
+
+                for (int i = 0; i <= 480; ++i)
+                {
+                    const float v = (float) i / 480.0f;
+
+                    if (p.wordFor (v).upToFirstOccurrenceOf (" ", false, false) == want)
+                    {
+                        p.set (v);
+                        break;
+                    }
+                }
+
+                had = true;
+            }
+        }
+
+        return had;
+    }
+
     std::function<void (te::Plugin*)> onForget;
 
 private:

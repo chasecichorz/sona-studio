@@ -398,7 +398,8 @@ _WORDS = {"bar": "measure", "bars": "measures", "track": "part", "tracks": "part
           "part": "passage", "parts": "passages", "clip": "passage", "clips": "passages",
           "timing": "rhythm"}
 _WORD_RE = re.compile(r"\b(" + "|".join(sorted(_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"), ("beats a minute", "beats per minute")]
+_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"), ("beats a minute", "beats per minute"),
+            ("half steps", "semitones"), ("half step", "semitone")]
 
 # (The chord track is a "chord chart" to musicians: chords.py.)
 
