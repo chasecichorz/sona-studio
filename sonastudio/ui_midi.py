@@ -188,9 +188,11 @@ class MidiUI:
     def say_played(self):
         self.say_timer = 0
         # (Named as they sound: moved by the track's octave.)
-        by = octave.semitones(self.track())
+        from . import sampler
+        track = self.track()
+        by = octave.semitones(track)
         said = words.played_words({octave.shifted(p, by) for p in self.fresh | self.sounding}, self.flats(),
-                                  self.is_drums())
+                                  self.is_drums(), pad_names=sampler.pad_names(track))
         self.fresh.clear()
         if said:
             self.win.say(said, log=False)

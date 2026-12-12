@@ -47,10 +47,13 @@ class Browser:
         plugins = self.plugins or []
         # The drum kits, and Geonkick's kicks (sounds for drum tracks too).
         drum_kinds = [dict(k, drums=True) for k in sounds.kinds("drums", plugins, self.win.patches, getting=getting)
-                      if k["label"] in ("Drum kits", sounds.GEONKICK_KICKS)]
+                      if k["label"] in ("My instruments", "Drum kits", sounds.GEONKICK_KICKS)]
         for kind in drum_kinds:
+            if kind["label"] == "My instruments":
+                kind["label"] = "My instruments (drum kits)"
             for s in kind["sounds"]:
                 s["drums"] = True
+                s["kind_label"] = kind["label"]
         return drum_kinds + sounds.kinds("", plugins, self.win.patches, getting=getting)
 
     def show(self, announce=False):
@@ -266,6 +269,8 @@ def paste(win, new_track=False):
 
         def took(inst):
             if index < len(song.tracks) and song.tracks[index] is track:
+                from . import recordings, sampler
+                inst = sampler.adopt(song, inst, recordings.song_folder(song))
                 win.volume_changed()
                 win.changed(sounds.set_instrument(song, index, inst))
         ui_plugins.with_gain(_Measure(win), clip["instrument"], track["sound"], took)
@@ -276,6 +281,8 @@ def paste(win, new_track=False):
         base = "electric-piano"
 
     def made(inst):
+        from . import recordings, sampler
+        inst = sampler.adopt(song, inst, recordings.song_folder(song))
         song.change(f"new track {name}")
         new = song.new_track(base)
         new["instrument"] = dict(inst) if inst else None

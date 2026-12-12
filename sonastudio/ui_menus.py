@@ -409,6 +409,7 @@ def actions(win, menus):
     from . import ui_guard
     a, m, e, t, n, x = win.arrange, win.mix, win.edit, win.time, win.nudge, win.midi
     ae = win.audioedit.actions()
+    sm = win.sampler.actions()
 
     def nudge(key, ctrl=False, shift=False, alt=False):
         return lambda: n.track_key(key, ctrl, shift, alt)
@@ -597,6 +598,10 @@ def actions(win, menus):
         "ae-peak-previous": ae["ae-peak-previous"], "ae-peak-loudest": ae["ae-peak-loudest"],
         "ae-import": ae["ae-import"], "ae-bounce": ae["ae-bounce"], "ae-freeze": ae["ae-freeze"],
         "ae-hear": ae["ae-hear"],
+        # Sampler, drum sampler, slicer, sound to notes (ui_sampler.py)
+        "sampler-make": sm["sampler-make"], "sampler-kit": sm["sampler-kit"],
+        "sampler-edit": sm["sampler-edit"], "sampler-save": sm["sampler-save"],
+        "sampler-slice": sm["sampler-slice"], "sampler-notes": sm["sampler-notes"],
         # View
         "bbt": lambda: win.say(n.toggle_bbt()),
         "preview": lambda: ui_preview.toggle(win), "preview-key": lambda: win.say(preview.toggle_follow_key()),

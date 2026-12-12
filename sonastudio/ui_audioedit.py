@@ -603,6 +603,11 @@ class AudioEditUI:
         item("Previous peak (Alt+Page Up)", lambda: self.peak(-1))
         item("Its loudest moment (Alt+Home)", lambda: self.peak(0))
         item(f"Hear each edit: {'on' if self.settings['hear'] else 'off'}", self.toggle_hear)
+        if hasattr(self.win, "sampler"):
+            menu.append(Gtk.SeparatorMenuItem())
+            item("Make a sampler instrument from this clip...", lambda: self.win.sampler.make_sampler(from_clip=True))
+            item("Slice this clip into drum pads...", self.win.sampler.slice_clip)
+            item("Turn this clip into notes...", lambda: self.win.sampler.sound_to_notes(from_clip=True))
 
     # ----- the Clip menu of the menu bar (ui_menus.py) -----
     def actions(self):

@@ -1353,7 +1353,9 @@ def open_sounds(win):
             if dialog.taken == "again":
                 win.changed(guard.switch_on(win.song, index))      # the sound that had crashed
             else:
-                win.changed(sounds.set_instrument(win.song, index, dialog.taken))
+                from . import recordings, sampler
+                taken = sampler.adopt(win.song, dialog.taken, recordings.song_folder(win.song))
+                win.changed(sounds.set_instrument(win.song, index, taken))
         else:
             win.say(f"{track['name']} keeps its sound.", log=False)
     with_plugins(win, show)
@@ -1387,6 +1389,10 @@ def open_settings(win, where=None, parent=None):
         if guard.is_off(track.get("instrument")):
             win.say(f"The sound {guard.plugin_name(track['instrument'])} of this track crashed and is switched "
                     f"off, so its settings can't be reached. The track's menu (Enter) switches it on again.")
+            return
+        from . import sampler
+        if sampler.is_sampler(track.get("instrument")) and hasattr(win, "sampler"):
+            win.sampler.open_sampler(win.track_index)
             return
         where = ("track", win.track_index)
     if win.engine is None or not win.engine_ok:
@@ -1473,6 +1479,9 @@ def track_menu(win, widget):
         item(f"Switch {guard.plugin_name(track['instrument'])} on again (it crashed)", lambda: ui_guard.switch_on(win))
     item("Sound... (O)", lambda: open_sounds(win), notes)
     item("Settings of the sound... (P)", lambda: open_settings(win), notes)
+    from . import sampler
+    if has and sampler.is_sampler(track.get("instrument")) and hasattr(win, "sampler"):
+        item("Keep this sampler in My instruments...", win.sampler.save_mine)
     item("Effects of this track... (E)", lambda: open_effects(win), has)
     item("Effects of the whole song... (Shift+E)", lambda: open_effects(win, True))
     menu.append(Gtk.SeparatorMenuItem())

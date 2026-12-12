@@ -721,8 +721,12 @@ def run_gui():
             self.nudge = ui_nudge.NudgeUI(self)         # the nudge amount, slip, trim, positions in ticks
             self.controls = ui_controls.ControlsUI(self, studio_folder)     # a MIDI controller's knobs and buttons
             self.mix = ui_mix.MixUI(self, studio_folder, cache_folder)       # automation, buses, sends, exports, autosave
-            from sonastudio import ui_audioedit
+            from sonastudio import sampler, ui_audioedit, ui_sampler
+            sampler.FOLDERS["recordings"] = self.recordings_dir
+            sampler.FOLDERS["studio"] = studio_folder()
+            sampler.FOLDERS["cache"] = cache_folder()
             self.audioedit = ui_audioedit.AudioEditUI(self, cache_folder)    # trim, fades, reverse, peaks, freeze...
+            self.sampler = ui_sampler.SamplerUI(self, studio_folder, cache_folder)  # sampler, drum sampler, slicer, sound to notes
             self.connect("key-press-event", self.on_window_key)
             self.connect("key-release-event", self.on_window_key_release)
             self.connect("focus-out-event", lambda *_a: self.menus.focus_left() or (self.midi.window_left() and False))
@@ -2223,6 +2227,10 @@ def run_gui():
                          + ("Get the loop library to hear them. " if from_library and not self.library else "")
                          + "The rest of the song plays, and nothing is lost when it is saved.")
             gone = samples.missing_words(song)          # sampled instruments (samples.py)
+            if gone:
+                self.say(gone)
+            from sonastudio import sampler
+            gone = sampler.missing_words(song)          # sampler instruments (sampler.py)
             if gone:
                 self.say(gone)
             gone = instrumentpacks.missing_sets_words(song)     # sound sets of Real instruments

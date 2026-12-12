@@ -101,14 +101,14 @@ def chord_name(pitches, flats=False):
     return found
 
 
-def played_words(pitches, flats=False, drum_track=False):
+def played_words(pitches, flats=False, drum_track=False, pad_names=None):
     """What to say for the notes held now: one note's name, a chord's
     name, or the names of the notes."""
     pitches = sorted({int(p) for p in pitches})
     if not pitches:
         return ""
     if drum_track:
-        return ", ".join(drum_name(p) or note_name(p, flats) for p in pitches[:4])
+        return ", ".join((pad_names or {}).get(p) or drum_name(p) or note_name(p, flats) for p in pitches[:4])
     if len(pitches) == 1:
         return note_name(pitches[0], flats)
     chord = musical.chord(pitches, flats) if musical.symbols() else chord_name(pitches, flats)
@@ -199,13 +199,14 @@ def place_words(beat, capital=False, m=None):
     return words[0].upper() + words[1:] if capital else words
 
 
-def describe(note, part_start=0.0, flats=False, drum_track=False):
+def describe(note, part_start=0.0, flats=False, drum_track=False, pad_names=None):
     """A note as a line of the Notes list: 'C 4, bar 1 beat 2, a quarter
     note, loud'. On a drum track: 'snare, bar 1 beat 2, loud'."""
     where = place_words(part_start + note["beat"])
     loud = loudness_words(note.get("velocity", 100))
     if drum_track:
-        return f"{drum_name(note['pitch']) or note_name(note['pitch'], flats)}, {where}, {loud}"
+        name = (pad_names or {}).get(note["pitch"]) or drum_name(note["pitch"]) or note_name(note["pitch"], flats)
+        return f"{name}, {where}, {loud}"
     if musical.on():
         # 'C sharp 4, quarter note, measure 3, beat 2, forte': the note as written first.
         said = f"{note_name(note['pitch'], flats)}, {length_words(note['length'])}, {where}"

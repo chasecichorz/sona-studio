@@ -208,6 +208,8 @@ class Notes:
         self.item = item
         self.loop = item["loop"]
         self.drums = is_drums(self.track["sound"])
+        from . import sampler
+        self.pad_names = sampler.pad_names(self.track)
         self.shift = octave.semitones(self.track)      # notes are named as they sound on this track
         self.flats = words.uses_flats(song.root, song.mode)
         self.start = item["start"]
@@ -234,7 +236,7 @@ class Notes:
         if "kind" in note:
             from . import events
             return events.describe(note, self.start)
-        said = words.describe(self.sounding(note), self.start, self.flats, self.drums)
+        said = words.describe(self.sounding(note), self.start, self.flats, self.drums, pad_names=self.pad_names)
         from . import scales
         if not self.drums and scales.settings(self.song)["degrees"]:
             root, sid = scales.of(self.song)
@@ -263,7 +265,8 @@ class Notes:
 
     def name(self, note):
         if self.drums:
-            return words.drum_name(note["pitch"]) or words.note_name(note["pitch"], self.flats)
+            return (self.pad_names or {}).get(note["pitch"]) or words.drum_name(note["pitch"]) or words.note_name(
+                note["pitch"], self.flats)
         return words.note_name(self.sounding(note)["pitch"], self.flats)
 
     def _resort(self, note):

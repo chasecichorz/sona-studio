@@ -153,6 +153,8 @@ COMMANDS = [
     _c("ae-import", "Clip", "Bring in sound files at the playhead...", group=4),
     _c("ae-bounce", "Clip", "Bounce this track in place", group=4),
     _c("ae-freeze", "Clip", "Freeze this track", "F", where="Song", kind="check", group=4),
+    _c("sampler-slice", "Clip", "Slice this clip into drum pads...", group=4),
+    _c("sampler-notes", "Clip", "Turn a clip or sound file into notes...", group=4),
     _c("ae-hear", "Clip", "Hear each edit", kind="check", group=5),
 
     # ----- Song -----
@@ -246,6 +248,10 @@ COMMANDS = [
     _c("keyboards", "Tools", "MIDI keyboards", "Control+M"),
     _c("midi-controls", "Tools", "MIDI controls...", "Control+Shift+M"),
     _c("mic-check", "Tools", "Check the microphone...", "Control+Shift+R", group=1),
+    _c("sampler-make", "Tools", "Sampler: play a sound across the keys...", group=1),
+    _c("sampler-kit", "Tools", "Drum sampler: a kit of your own sounds...", group=1),
+    _c("sampler-edit", "Tools", "Edit this track's sampler or drum kit...", group=1),
+    _c("sampler-save", "Tools", "Keep this track's sampler in My instruments...", group=1),
     _c("get-library", "Tools", "Get the loop library", group=2),
     _c("get-samples", "Tools", "Get sampled instruments", kind="choose", group=2),
     _c("get-everything", "Tools", "Get every collection of sampled instruments...", group=2),
