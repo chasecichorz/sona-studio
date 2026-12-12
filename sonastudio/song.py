@@ -190,6 +190,8 @@ class Song:
             words += ", muted"
         if track.get("solo"):
             words += ", solo"
+        if track.get("frozen"):
+            words += ", frozen"
         return words
 
     def what_is_at(self, beat):
@@ -708,15 +710,18 @@ class Song:
                 # Its own sound, or the instrument it was given (sounds.py).
                 sound = sounds.engine_sound(track.get("instrument"), track["sound"], drums_dir, surge_patches)
                 gain = sounds.gain_of(track.get("instrument"), track["sound"])
-            clips = []
+            lists = []
             for i in track["items"]:
                 if takes.has_takes(i["loop"]) and takes.kind(i["loop"]) == "audio":
                     # A recording with takes: each section from its take (takes.py).
-                    clips += takes.engine_clips(self, i, resolve)
+                    lists.append(takes.engine_clips(self, i, resolve))
                     continue
                 # A recorded loop that follows the tempo is cut where the
                 # tempo changes, each piece stretched to its own (tempo.py).
-                clips += tempos.split_clip(self.engine_clip(i, resolve, track), self.tempos)
+                lists.append(tempos.split_clip(self.engine_clip(i, resolve, track), self.tempos))
+            from . import audioedit
+            audioedit.engine_crossfades(self, track, lists)     # clips that crossfade overlap (audioedit.py)
+            clips = [c for one in lists for c in one]
             out.append({
                 "id": track["id"],
                 "sound": sound,
@@ -736,6 +741,8 @@ class Song:
                                             overrides=overrides)
             if lanes:
                 out[-1]["automation"] = lanes               # settings that move by themselves (automation.py)
+            if audioedit.is_frozen(track):
+                audioedit.engine_frozen(self, track, out[-1], resolve)     # plays its frozen sound file
         return out
 
     def engine_automation(self, overrides=None):
@@ -779,6 +786,8 @@ class Song:
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
             if t.get("rec"):
                 out["rec"] = copy.deepcopy(t["rec"])     # armed, its input, monitoring (recsetup.py)
+            if t.get("frozen"):
+                out["frozen"] = dict(t["frozen"])        # played from a sound file (audioedit.py)
             lanes = automation.write(self, t)
             if lanes:
                 out["automation"] = lanes
@@ -879,6 +888,10 @@ class Song:
                                      + octave.read(t.get("semitones"), sound, octave.HALF_LIMIT))
                 if recsetup.read_rec(t.get("rec")):
                     track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
+                frozen = t.get("frozen")
+                if isinstance(frozen, dict) and isinstance(frozen.get("file"), str):
+                    track["frozen"] = {"file": frozen["file"], "start": max(0.0, float(frozen.get("start") or 0)),
+                                       "seconds": max(0.0, float(frozen.get("seconds") or 0))}
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):
@@ -887,7 +900,7 @@ class Song:
                         # A recorded loop: its file (inside the library or My
                         # loops), its tempo and length. Kept even when the
                         # file is missing; the window says so.
-                        if not (isinstance(loop.get("file"), str) and int(loop.get("beats") or 0) >= 1
+                        if not (isinstance(loop.get("file"), str) and float(loop.get("beats") or 0) > 0
                                 and isinstance(loop.get("name"), str)):
                             continue
                         loop = checked_timing(loop)

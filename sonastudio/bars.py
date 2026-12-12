@@ -176,8 +176,11 @@ def _keep_fades(loop, cut_before, cut_after):
         return
     if cut_before:
         own.pop("fade_in", None)
+        own.pop("fade_in_shape", None)
+        own.pop("xfade", None)          # (a crossfade belongs to the clip's start: audioedit.py)
     if cut_after:
         own.pop("fade_out", None)
+        own.pop("fade_out_shape", None)
     if not own:
         loop.pop("clip", None)
 
