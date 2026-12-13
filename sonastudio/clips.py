@@ -55,8 +55,12 @@ def settings(loop):
 
 
 def _store(loop, new):
-    """Keeps only what is not as it came; no "clip" at all when nothing is."""
-    kept = {k: (int(v) if k == "db" and float(v).is_integer() else v) for k, v in new.items() if abs(v) > EPS}
+    """Keeps only what is not as it came; no "clip" at all when nothing is.
+    What audio editing keeps in "clip" too (audioedit.py: shapes,
+    crossfade, backwards, pitch...) stays as it is."""
+    old = loop.get("clip") if isinstance(loop.get("clip"), dict) else {}
+    kept = {k: v for k, v in old.items() if k not in ("db", "fade_in", "fade_out")}
+    kept.update({k: (int(v) if k == "db" and float(v).is_integer() else v) for k, v in new.items() if abs(v) > EPS})
     if kept:
         loop["clip"] = kept
     else:
@@ -94,7 +98,8 @@ def describe(loop):
         words.append(f"fades in over {beats_words(s['fade_in'])}")
     if s["fade_out"]:
         words.append(f"fades out over {beats_words(s['fade_out'])}")
-    return (" This clip: " + ", ".join(words) + ".") if words else ""
+    from . import audioedit
+    return ((" This clip: " + ", ".join(words) + ".") if words else "") + audioedit.describe(loop)
 
 
 # ----- what is where -----
@@ -283,11 +288,19 @@ def as_it_came(song, track_index, beat):
     if item is None:
         return why
     loop = item["loop"]
-    if not loop.get("clip"):
+    if not loop.get("clip") or loop.get("clip") == {"reverse": True}:
         return f"{loop['name']} is as it came already."
     song.change(f"{loop['name']} as it came")
+    # Backwards stays: its places are counted in the backwards sound
+    # (audioedit.reverse), so only Reverse again turns it round.
+    back = loop["clip"].get("reverse") if isinstance(loop.get("clip"), dict) else False
     loop.pop("clip", None)
-    return f"{loop['name']} is as it came: its own volume and fades are gone."
+    words = (f"{loop['name']} is as it came: its own volume, fades, crossfade and changes of its sound "
+             f"are gone.")
+    if back:
+        loop["clip"] = {"reverse": True}
+        words += " It still plays backwards: Reverse in the clip's menu turns it round."
+    return words
 
 
 def peak_question(loop, path, tempo):
@@ -313,8 +326,13 @@ def peak_question(loop, path, tempo):
 def engine_clip(clip, item, tempo):
     """The clip's own volume and fades, added to what the engine is given
     for it (called last in Song.engine_clip)."""
-    if not clip or "audio" not in clip or not item["loop"].get("clip"):
+    if not clip or "audio" not in clip:
         return clip
+    from . import audioedit
+    audioedit.engine_sound(clip["audio"], item["loop"])     # backwards, pitch, a stretch (audioedit.py)
+    if not item["loop"].get("clip"):
+        return clip
+    audioedit.engine_shapes(clip["audio"], item["loop"])
     from . import tempo as tempos
     s = settings(item["loop"])
     audio = clip["audio"]
@@ -355,7 +373,7 @@ def _kind(loop):
 
 def _snap(x):
     from . import ticks
-    return ticks.snap(x)
+    return ticks.place(x)       # to the nearest tick, unless the nudge is a time
 
 
 def _in_the_way(song, track, item, start, length):
@@ -465,12 +483,12 @@ def move_by(song, track_index, beat, direction):
         return None, "The song is empty."
     if item is None:
         return None, f"Nothing on {track['name']} here to move."
-    amount = ticks.nudge_beats()
+    amount, amount_words = ticks.nudge_amount(song, item["start"])
     beats = amount * direction
     name = item["loop"]["name"]
     length = _song().loop_beats(item["loop"])
     start = _snap(item["start"] + beats)
-    how = f"{ticks.amount_words(amount)} {'later' if beats > 0 else 'earlier'}"
+    how = f"{amount_words} {'later' if beats > 0 else 'earlier'}"
     if start < -EPS:
         return None, f"{name} is at the start of the song: it can't go earlier."
     if start + length > song.limit() + EPS:
@@ -494,9 +512,9 @@ def slip(song, track_index, beat, direction):
         return "The song is empty."
     if item is None:
         return f"Nothing on {track['name']} here to slip."
-    amount = ticks.nudge_beats()
+    amount, amount_words = ticks.nudge_amount(song, item["start"])
     name = item["loop"]["name"]
-    how = f"{ticks.amount_words(amount)} {'later' if direction > 0 else 'earlier'}"
+    how = f"{amount_words} {'later' if direction > 0 else 'earlier'}"
     trial = {"start": item["start"], "loop": copy.deepcopy(item["loop"])}
     why = _shift_content(song, trial, amount * direction)
     if why:
@@ -527,16 +545,17 @@ def trim(song, track_index, beat, end, direction):
         return None, "The song is empty."
     if item is None:
         return None, f"Nothing on {track['name']} here to trim."
-    amount = ticks.nudge_beats()
     loop = item["loop"]
+    amount, amount_words = ticks.nudge_amount(song, item["start"] if end == "start"
+                                              else item["start"] + _song().loop_beats(loop))
     name = loop["name"]
     length = _song().loop_beats(loop)
     start = item["start"]
     kind = _kind(loop)
     which = "start" if end == "start" else "end"
-    how = f"its {which} {ticks.amount_words(amount)} {'later' if direction > 0 else 'earlier'}"
+    how = f"its {which} {amount_words} {'later' if direction > 0 else 'earlier'}"
     shorter = (end == "start") == (direction > 0)
-    if shorter and length - amount < 1.0 / ticks.PPQ - EPS:
+    if shorter and length - amount < min(amount, 1.0 / ticks.PPQ) - EPS:
         return None, f"{name} is as short as it goes."
     new = copy.deepcopy(loop)
     new_start = start
@@ -595,7 +614,7 @@ def trim(song, track_index, beat, end, direction):
     item["start"], item["loop"] = new_start, new
     track["items"].sort(key=lambda i: i["start"])
     end_at = new_start + new_length
-    playhead = min(max(beat, new_start), _snap(end_at - 1.0 / ticks.PPQ))
+    playhead = min(max(beat, new_start), max(new_start, _snap(end_at - min(new_length / 2, 1.0 / ticks.PPQ))))
     where = ticks.fine_words(new_start if end == "start" else end_at, m=song.meter)
     return playhead, f"{name}: {how}, it {'begins' if end == 'start' else 'ends'} at {where}."
 
@@ -604,7 +623,7 @@ def exact_words(song, track_index, beat):
     """The playhead and the clip at it, exactly, with the nudge amount:
     the Slash key."""
     from . import ticks
-    words = f"Playhead at {ticks.fine_words(beat, m=song.meter)}. Nudge: {ticks.nudge_words()}."
+    words = f"Playhead at {ticks.fine_words(beat, m=song.meter)}. Nudge: {ticks.nudge_said(song, beat)}."
     track, item = at(song, track_index, beat)
     if item is not None:
         end = item["start"] + _song().loop_beats(item["loop"])

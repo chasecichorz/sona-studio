@@ -242,7 +242,7 @@ def _copy_track(song, track, name):
     """A new track right after "track", with its sound, instrument and
     volume (not its loops, automation or sends)."""
     new = song.new_track(track["sound"])
-    for key in ("instrument", "volume", "octave"):
+    for key in ("instrument", "volume", "octave", "semitones"):
         if track.get(key) is not None:
             new[key] = copy.deepcopy(track[key])
     names = {t["name"] for t in song.tracks if t is not new}
@@ -633,6 +633,28 @@ DEFAULT_GEN = {"kind": "melody", "bars": 4, "seed": 1, "density": 50, "syncopati
                "replace": True}
 
 
+TRACK_MOOD = ("track", "the song's chord track")
+
+
+def track_chords(song, start, length, root_here):
+    """The chord track's chords over a stretch, as the generators use
+    them: [(start, length, (step above root_here, quality))], beats from
+    the stretch's start; places with no chord are left out. And the words
+    for them."""
+    from . import chords as chord_track
+    out = []
+    for s, e, c in chord_track.segments(song, start, start + length):
+        if c.get("root") is None:
+            continue
+        out.append((s - start, e - s, ((c["root"] - root_here) % 12, c["quality"])))
+    names, last = [], None
+    for _s, _e, c in chord_track.segments(song, start, start + length):
+        if c.get("root") is not None and (last is None or not chord_track.same(c, last)):
+            names.append(chord_track.name(c, song))
+        last = c
+    return out, ", ".join(names) or "no chords"
+
+
 def mood_progression(song, mood):
     _w, progs = MOOD_BY_ID.get(mood, MOOD_BY_ID["pop"])
     return progs["minor" if scales.quality(scales.of(song)[1]) == "minor" else "major"]
@@ -773,10 +795,18 @@ def generated(song, track, start, length, opts):
         return notes, words
     if drums:
         return None, "That makes notes of a scale; on a drum track, use Rhythm or Euclidean rhythm."
-    prog_text = mood_progression(song, o["mood"])
-    chords = chords_of(prog_text, bar_beats, length)
-    voicer = grooves.Voicer(root_here, low, high)
     flats = False
+    if o["mood"] == "track" and getattr(song, "chords", None):
+        # The song's own chord track (chords.py) instead of a mood.
+        chords, said = track_chords(song, start, length, root_here)
+        if not chords:
+            return None, "The chord track has no chords in those bars. Control+Shift+C adds some."
+        prog_words = said
+    else:
+        prog_text = mood_progression(song, o["mood"] if o["mood"] != "track" else "pop")
+        chords = chords_of(prog_text, bar_beats, length)
+        prog_words = grooves.progression_words(grooves.progression(prog_text, bar_beats), root_here, flats)
+    voicer = grooves.Voicer(root_here, low, high)
     if kind == "chords":
         pulse = {"held": None, "halves": 2.0, "quarters": 1.0, "eighths": 0.5}.get(o["rhythm"])
         for s, ln, c in chords:
@@ -791,8 +821,8 @@ def generated(song, track, start, length, opts):
                 for p in shape:
                     notes.append({"pitch": p, "beat": round(s + t, 6), "length": round(d * 0.95, 6),
                                   "velocity": 92 if k == 0 else 80})
-        words = (f"a chord progression, {MOOD_BY_ID[o['mood']][0] if o['mood'] in MOOD_BY_ID else o['mood']}: "
-                 f"{grooves.progression_words(grooves.progression(prog_text, bar_beats), root_here, flats)}, "
+        mood_words = MOOD_BY_ID[o['mood']][0] if o['mood'] in MOOD_BY_ID else TRACK_MOOD[1]
+        words = (f"a chord progression, {mood_words}: {prog_words}, "
                  f"{dict(CHORD_RHYTHMS).get(o['rhythm'], o['rhythm'])}")
         return notes, words
     if kind == "arpeggio":
@@ -801,8 +831,7 @@ def generated(song, track, start, length, opts):
                 notes.append({"pitch": p, "beat": s, "length": ln, "velocity": 90})
         notes = arpeggiated(notes, 0.0, length, o)
         words = (f"an arpeggio, {ARP_STYLES_WORDS.get(o['style'], o['style'])}, {RATE_WORDS.get(o['rate'], '')}, "
-                 f"{o['octaves']} octave{'s' if int(o['octaves']) != 1 else ''}, over "
-                 f"{grooves.progression_words(grooves.progression(prog_text, bar_beats), root_here, flats)}")
+                 f"{o['octaves']} octave{'s' if int(o['octaves']) != 1 else ''}, over {prog_words}")
         return notes, words
     if kind == "bass":
         style = o["bass"]
@@ -831,8 +860,7 @@ def generated(song, track, start, length, opts):
                     if t < ln - EPS:
                         p = fifth if t in (1.5,) else r
                         notes.append({"pitch": p, "beat": s + t, "length": min(d, ln - t) * 0.95, "velocity": v})
-        words = (f"a bass line, {dict(BASS_STYLES).get(style, style)}, under "
-                 f"{grooves.progression_words(grooves.progression(prog_text, bar_beats), root_here, flats)}")
+        words = f"a bass line, {dict(BASS_STYLES).get(style, style)}, under {prog_words}"
         return notes, words
     if kind == "melody":
         pcs = scales.pitches(root_here, sid, low, high)

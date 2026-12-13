@@ -45,6 +45,7 @@ song, says the recording is missing, plays the rest and keeps it.
 
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -123,7 +124,13 @@ def parse_sources(text):
         if src["name"].endswith(".monitor") or props.get("device.class") == "monitor":
             continue
         name = src.get("description") or props.get("device.description") or src["name"]
-        found.append({"id": src["name"], "name": str(name)})
+        one = {"id": src["name"], "name": str(name)}
+        # How many channels it has ("s32le 4ch 48000Hz"), for choosing them.
+        spec = str(src.get("sample_specification") or "")
+        got = re.search(r"(\d+)ch", spec)
+        if got:
+            one["channels"] = int(got.group(1))
+        found.append(one)
     return found
 
 
@@ -152,8 +159,10 @@ def inputs(engine_answer, system=system_inputs):
         if not own:
             return []
         first = {"id": "", "name": "The computer's microphone", "words": "The computer's microphone"}
-        return [first] + [{"id": i["id"], "name": str(i.get("name") or i["id"]),
-                           "words": str(i.get("name") or i["id"])} for i in own]
+        return [first] + [dict({"id": i["id"], "name": str(i.get("name") or i["id"]),
+                                "words": str(i.get("name") or i["id"])},
+                               **({"channels": int(i["channels"])} if isinstance(i.get("channels"), int) else {}))
+                          for i in own]
     found, default = system()
     if found is None:
         return None
@@ -240,6 +249,21 @@ def song_folder(song, now=None):
     return kept
 
 
+def next_takes(folder, count):
+    """[(number, file name)] of so many takes in a folder that no sound
+    file there has yet, in order."""
+    try:
+        there = {f.lower() for f in os.listdir(folder)}
+    except OSError:
+        there = set()
+    out, n = [], 1
+    while len(out) < count:
+        if f"take {n}.wav" not in there and not any(f.startswith(f".take {n}.") for f in there):
+            out.append((n, f"take {n}.wav"))
+        n += 1
+    return out
+
+
 def next_take(folder):
     """(number, file name) of the next take in a folder: the first number
     no sound file there has yet."""
@@ -259,7 +283,15 @@ def resolver(base, folder):
     Recordings); everything else is left to base."""
     def resolve(loop):
         if loop.get("source") != SOURCE:
-            return base(loop) if base else None
+            path = base(loop) if base else None
+            if path is None and loop.get("packed"):
+                # A loop that came in a song package (songpackage.py): its
+                # copy there, when this computer does not have it.
+                rel = str(loop["packed"])
+                if folder and not os.path.isabs(rel) and ".." not in rel.replace("\\", "/").split("/"):
+                    packed = os.path.join(folder, rel)
+                    return packed if os.path.isfile(packed) else None
+            return path
         rel = str(loop.get("file", ""))
         if not rel or not folder or os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
             return None

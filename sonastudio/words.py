@@ -398,7 +398,10 @@ _WORDS = {"bar": "measure", "bars": "measures", "track": "part", "tracks": "part
           "part": "passage", "parts": "passages", "clip": "passage", "clips": "passages",
           "timing": "rhythm"}
 _WORD_RE = re.compile(r"\b(" + "|".join(sorted(_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_PHRASES = [("beats a minute", "beats per minute")]
+_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"), ("beats a minute", "beats per minute"),
+            ("half steps", "semitones"), ("half step", "semitone")]
+
+# (The chord track is a "chord chart" to musicians: chords.py.)
 
 # Names Sona Studio gives by itself, which are words too: "Part 2" (a
 # recorded part) is "Passage 2", "Track 3" (from a MIDI file) is "Part 3".
@@ -418,7 +421,8 @@ def _same_case(new, old):
 _JAZZ_WORDS = {"track": "part", "tracks": "parts", "part": "take", "parts": "takes", "timing": "time",
                "tidy": "tighten", "tidied": "tightened", "muted": "laying out"}
 _JAZZ_RE = re.compile(r"\b(" + "|".join(sorted(_JAZZ_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_JAZZ_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M lays it out"),
+_JAZZ_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"),
+                 ("is tidy already", "is tight already"), ("M mutes it", "M lays it out"),
                  ("plays again", "comes back in"), ("is muted", "is laying out"), (", muted", ", laying out"),
                  (" muted.", " is laying out.")]
 
@@ -428,7 +432,8 @@ _JAZZ_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M lays
 _BAND_WORDS = {"track": "part", "tracks": "parts", "part": "take", "parts": "takes",
                "tidy": "tighten up", "tidied": "tightened up", "muted": "sitting out"}
 _BAND_RE = re.compile(r"\b(" + "|".join(sorted(_BAND_WORDS, key=len, reverse=True)) + r")\b", re.IGNORECASE)
-_BAND_PHRASES = [("is tidy already", "is tight already"), ("M mutes it", "M sits it out"),
+_BAND_PHRASES = [("chord track", "chord chart"), ("Chord track", "Chord chart"),
+                 ("is tidy already", "is tight already"), ("M mutes it", "M sits it out"),
                  ("plays again", "comes back in"), ("is muted", "is sitting out"), (", muted", ", sitting out"),
                  (" muted.", " is sitting out.")]
 
@@ -531,18 +536,26 @@ def note_place(beat, capital=False, m=None):
     eight is 'the and of beat 1', 'the a of beat 1'; seven-eight counts
     eighths, 'the and of beat 3' being the sixteenth after the third."""
     bar, pulse, part, subs, off = counted_place(beat, m)
-    if subs == 3:
-        own, jazz_own = _COUNTED_3, _JAZZ_COUNTED_3
-    elif subs == 2:
-        own, jazz_own = {0: _COUNTED[0], 1: _COUNTED[2]}, {0: _JAZZ_COUNTED[0], 1: _JAZZ_COUNTED[2]}
+    if subs > 4:
+        if _mode == JAZZ:
+            beat_word = _BEAT_WORDS.get(pulse, str(pulse))
+            counted = ("on the one" if pulse == 1 else f"beat {beat_word}") if part == 0 else f"beat {beat_word}, part {part + 1}"
+            words = f"bar {bar}, {counted}"
+        else:
+            words = f"{_bar_word()} {bar}, beat {pulse}" + ("" if part == 0 else f", part {part + 1}")
     else:
-        own, jazz_own = _COUNTED, _JAZZ_COUNTED
-    if _mode == JAZZ:
-        beat_word = _BEAT_WORDS.get(pulse, str(pulse))
-        counted = "on the one" if pulse == 1 and part == 0 else jazz_own[part].format(b=beat_word)
-        words = f"bar {bar}, {counted}"
-    else:
-        words = f"{_bar_word()} {bar}, " + own[part].format(b=pulse)
+        if subs == 3:
+            own, jazz_own = _COUNTED_3, _JAZZ_COUNTED_3
+        elif subs == 2:
+            own, jazz_own = {0: _COUNTED[0], 1: _COUNTED[2]}, {0: _JAZZ_COUNTED[0], 1: _JAZZ_COUNTED[2]}
+        else:
+            own, jazz_own = _COUNTED, _JAZZ_COUNTED
+        if _mode == JAZZ:
+            beat_word = _BEAT_WORDS.get(pulse, str(pulse))
+            counted = "on the one" if pulse == 1 and part == 0 else jazz_own[part].format(b=beat_word)
+            words = f"bar {bar}, {counted}"
+        else:
+            words = f"{_bar_word()} {bar}, " + own[part].format(b=pulse)
     if off > 0.04:
         words = "a little after " + words
     elif off < -0.04:
@@ -570,10 +583,15 @@ def pushed(beat, length, m=None):
     return f"pushed into bar {bar + 1}"
 
 
-def time_signature(beats=BEATS_PER_BAR, unit=4):
-    """'four-four time': said, not written as 4/4, which a screen reader
-    may read as a date or a fraction."""
-    return f"{meters.name((beats, unit))} time"
+def time_signature(beats=BEATS_PER_BAR, unit=None, groups=None):
+    """'four-four time' or 'seven-eight time as two plus two plus three':
+    said, not written as 4/4, which a screen reader may read as a date or a
+    fraction. Accepts either a Sig/tuple or (beats, unit[, groups])."""
+    if isinstance(beats, (tuple, list)):
+        return meters.time_words(beats)
+    unit = 4 if unit is None else unit
+    sig = meters.Sig(beats, unit, groups) if groups else (beats, unit)
+    return meters.time_words(sig)
 
 
 # ----- tempo -----

@@ -15,7 +15,7 @@ import os
 
 from . import bars, clips, controls, guard, kits, library, loops, markers, meter, octave, pan, recordings, samples, sounds
 from . import automation, mixer, mixing
-from . import grid, tempo as tempos, ticks
+from . import grid, hardware, recsetup, takes, tempo as tempos, ticks
 from . import words as musical
 
 BEATS_PER_BAR = 4       # in a loop of Sona Studio's own, and in four-four
@@ -121,6 +121,9 @@ class Song:
         self.name = name
         self.tempos = tempos.TempoMap(110)     # the first tempo and its changes (tempo.py)
         self.markers = []           # named places, at any beat: [{"beat", "name"}] (markers.py)
+        self.chords = []            # the chord track: [{"beat", "root", "quality"}] (chords.py)
+        self.chords_heard = False   # "Hear the chords": a pad plays them while the song plays
+        self.chords_sound = None    # what plays them then (chords.SOUNDS); None: the warm pad
         self.grid = None            # quantize and humanize as chosen for this song (grid.py); None: as Q always did
         self.root = 0
         self.mode = "major"
@@ -142,6 +145,8 @@ class Song:
         self.meter = meter.Meter()  # the time signatures: four-four until changed (meter.py)
         self.automation = []        # the whole song's automation: its volume, its effects' settings (automation.py)
         self.export = None          # how the song is exported, as last chosen (exporting.py); None: as always
+        self.recording = None       # punch, pre-roll, count-in, loop takes (recsetup.py); None: as they come
+        self.midi_clock = hardware.normalize_clock(None)  # MIDI clock to external gear (hardware.py)
         self.next_effect = 1
         self.tracks = []
         self.next_track = 1
@@ -190,6 +195,8 @@ class Song:
             words += ", muted"
         if track.get("solo"):
             words += ", solo"
+        if track.get("frozen"):
+            words += ", frozen"
         return words
 
     def what_is_at(self, beat):
@@ -200,6 +207,11 @@ class Song:
             if item:
                 here.append(f"{self.track_words(track)}, {item['loop']['name']}")
         where = place_words(beat, m=self.meter)
+        if self.chords:
+            from . import chords
+            chord = chords.at(self, beat)
+            if chord is not None:
+                where += f", {chords.name(chord, self)}"
         if not here:
             return f"{where}: nothing." if self.tracks else f"{where}: nothing. The song is empty."
         return f"{where}: " + "; ".join(here) + "."
@@ -210,8 +222,12 @@ class Song:
         words = self.track_words(track)
         if pan.of(track):
             words += f", {pan.words(pan.of(track))}"       # left or right of the centre (pan.py)
-        if octave.of(track):
-            words += f", {octave.words(octave.of(track))}"
+        if octave.semitones(track):
+            words += f", {octave.shift_words(octave.semitones(track))}"     # moved by octaves, half steps
+            if octave.half_of(track):
+                words += f", in {octave.key_of(self, octave.semitones(track))}"
+        if track.get("follow_chords"):
+            words += ", following the chords"
         if track.get("volume"):
             words += f", {volume_words(track['volume'])}"
         if mixing.is_bus(track):
@@ -219,6 +235,10 @@ class Song:
         if track.get("output"):
             words += f", {mixing.output_words(self, track)}"
         words += automation.summary(self, track)         # ", volume automated"
+        words += recsetup.row_note(track)                # ", armed, monitoring automatic"
+        hw = hardware.track_row_note(track)
+        if hw:
+            words += f", {hw}"
         return words + guard.row_note(track)       # its sound crashed and is switched off
 
     def audible(self, track):
@@ -231,16 +251,18 @@ class Song:
     # ----- changes that can be undone -----
     def _snapshot(self):
         return {"tempo": self.tempo, "tempo_changes": self.tempos.to_json(),
-                "markers": copy.deepcopy(self.markers), "root": self.root, "mode": self.mode, "volume": self.volume,
+                "markers": copy.deepcopy(self.markers), "chords": copy.deepcopy(self.chords), "root": self.root, "mode": self.mode, "volume": self.volume,
                 "pan_law": self.pan_law, "scale": copy.deepcopy(self.scale),
                 "effects": copy.deepcopy(self.effects), "next_effect": self.next_effect,
                 "sections": copy.deepcopy(self.sections), "meter": list(self.meter.changes),
                 "tracks": copy.deepcopy(self.tracks), "next_track": self.next_track,
-                "automation": copy.deepcopy(self.automation)}
+                "automation": copy.deepcopy(self.automation),
+                "midi_clock": copy.deepcopy(self.midi_clock)}
 
     def _restore(self, snap):
         self.tempos.set(snap.get("tempo_changes") or [], first=snap["tempo"])
         self.markers = copy.deepcopy(snap.get("markers", []))
+        self.chords = copy.deepcopy(snap.get("chords", []))
         self.root, self.mode = snap["root"], snap["mode"]
         self.scale = copy.deepcopy(snap.get("scale"))
         self.volume = snap.get("volume", 0)
@@ -251,6 +273,7 @@ class Song:
         self.meter.set(snap.get("meter") or [])     # (the same Meter: the window keeps following it)
         self.tracks, self.next_track = copy.deepcopy(snap["tracks"]), snap["next_track"]
         self.automation = copy.deepcopy(snap.get("automation", []))
+        self.midi_clock = hardware.normalize_clock(snap.get("midi_clock"))
         self.volume_run = None
 
     def change(self, words):
@@ -280,6 +303,20 @@ class Song:
         self._restore(snap)
         self.changed = True
         return f"Redid: {words}."
+
+    def history(self):
+        """What was done, oldest first, as (words, done): the steps that
+        can be undone (done), then the ones undone that can be redone (not
+        done), the next to redo first. The Undo history window lists them."""
+        done = [(words, True) for words, _snap in self.undo_stack]
+        undone = [(words, False) for words, _snap in reversed(self.redo_stack)]
+        return done + undone
+
+    def steps_to(self, place):
+        """How to get to the song as it was after step "place" of history()
+        (0: before the first): negative, that many undos; positive, redos."""
+        place = max(0, min(place, len(self.undo_stack) + len(self.redo_stack)))
+        return place - len(self.undo_stack)
 
     def new_track(self, sound):
         name = sound_name(sound)
@@ -399,8 +436,8 @@ class Song:
             return ""
         end = beat + length * times
         bar = self.meter.bar_of(end - 0.001)
-        words = (f"{loop['name']} is in {musical.time_signature(*own)} and the song is in "
-                 f"{musical.time_signature(*here)} here, so its bars are not the song's")
+        words = (f"{loop['name']} is in {musical.time_signature(own)} and the song is in "
+                 f"{musical.time_signature(here)} here, so its bars are not the song's")
         if self.meter.on_bar_line(end):
             return words + f": it ends with bar {bar}."
         words += f": it ends inside bar {bar}, at {place_words(end, False, self.meter)}."
@@ -514,13 +551,15 @@ class Song:
         words to say."""
         sig = meter.valid(sig)
         if sig is None:
-            return "That is not a time signature. The top number is 1 to 16, the bottom 2, 4, 8 or 16."
+            return (f"That is not a time signature. The top number is 1 to "
+                    f"{meter.MOST_BEATS}, the bottom 1 to 64 (like 4, 8, 16, 32, 64, or 3, 6, 12), "
+                    f"or grouped like 2+2+3/8.")
         bar = max(1, min(MAX_BARS, int(bar)))
         now = self.meter.sig_at_bar(bar)
-        said = musical.time_signature(*sig)
+        said = musical.time_signature(sig)
         if now == sig:
             return f"Bar {bar} is in {said} already."
-        self.change(f"time signature from bar {bar}, {musical.time_signature(*now)} to {said}")
+        self.change(f"time signature from bar {bar}, {musical.time_signature(now)} to {said}")
         self.meter.set_from(bar, sig)
         for s in self.sections:
             s["beat"] = self.meter.bar_start_of(s["beat"])
@@ -532,7 +571,7 @@ class Song:
         else:
             words = f"Now in {said} from bar {bar}."
         if later:
-            words += f" At bar {later[0][0]} it changes to {musical.time_signature(*later[0][1])}."
+            words += f" At bar {later[0][0]} it changes to {musical.time_signature(later[0][1])}."
         return words
 
     def meter_words(self, beat=None):
@@ -542,9 +581,9 @@ class Song:
         changes = self.meter.changes
         if beat is not None and len(changes) > 1:
             bar = self.meter.bar_of(beat)
-            return f"{musical.time_signature(*self.meter.sig_at_bar(bar))} here"
-        first = musical.time_signature(*changes[0][1])
-        rest = [f"{musical.time_signature(*sig)} from bar {b}" for b, sig in changes[1:]]
+            return f"{musical.time_signature(self.meter.sig_at_bar(bar))} here"
+        first = musical.time_signature(changes[0][1])
+        rest = [f"{musical.time_signature(sig)} from bar {b}" for b, sig in changes[1:]]
         return ", ".join([first] + rest)
 
     def set_key(self, root, mode):
@@ -589,6 +628,26 @@ class Song:
         track["volume"] = new
         if musical.on():
             return musical.change(track["name"], old, new)     # 'Drum kit: louder, now forte.'
+        return f"{track['name']}: {volume_words(new)}."
+
+    def set_volume(self, track_index, db):
+        """This track at a volume given in decibels (a fader of a control
+        surface); None for the whole song. Steps in a row undo as one."""
+        if track_index is None:
+            old = self.volume
+            new = max(SONG_VOLUME[0], min(SONG_VOLUME[1], int(round(db))))
+            if new != old:
+                self._volume_step("song", "the whole song", old, new)
+                self.volume = new
+            return f"The whole song: {volume_words(new)}."
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        old = int(track.get("volume", 0))
+        new = max(TRACK_VOLUME[0], min(TRACK_VOLUME[1], int(round(db))))
+        if new != old:
+            self._volume_step(track["id"], track["name"], old, new)
+            track["volume"] = new
         return f"{track['name']}: {volume_words(new)}."
 
     def step_song_volume(self, step):
@@ -662,6 +721,24 @@ class Song:
         return (library.needs_credit(self.audio_loops()) or samples.needs_credit(self.sampled())
                 or kits.geonkick_needs_credit(self.instruments()) or playedgrooves.uses(self))
 
+    def toggle_mpe(self, track_index):
+        """An MPE controller plays this track as MPE, or not: each note
+        with its own bend, pressure and slide (an instrument that knows
+        MPE: Surge XT, Vitalium). Kept with the song; undone."""
+        if not 0 <= track_index < len(self.tracks):
+            return "There is no track here."
+        track = self.tracks[track_index]
+        if mixing.is_bus(track) or sounds.family(track.get("sound")) == "audio":
+            return f"{track['name']} has no instrument to play."
+        on = not track.get("mpe")
+        self.change(f"MPE {'on' if on else 'off'} for {track['name']}")
+        if on:
+            track["mpe"] = True
+            return (f"MPE on for {track['name']}: an MPE controller plays each note with its own bend, pressure "
+                    f"and slide, on an instrument that knows MPE, such as Surge XT and Vitalium.")
+        track.pop("mpe", None)
+        return f"MPE off for {track['name']}: every note comes on one channel, as from any keyboard."
+
     def toggle(self, track_index, what):
         """Mute or solo (not undone: they are for listening, not the song)."""
         track = self.tracks[track_index]
@@ -685,7 +762,11 @@ class Song:
             clip["audio"] = library.engine_audio(lp, path, self.root, self.mode, self.follow_key)
             recordings.engine_clip(clip, lp, self.tempos)     # a microphone recording begins a moment before its bar
         else:
-            clip["notes"] = octave.notes(loops.realise(lp, self.root, self.mode), octave.semitones(track))
+            heard = loops.realise(lp, self.root, self.mode)
+            if track is not None and track.get("follow_chords") and self.chords:
+                from . import chords
+                heard = chords.fit_notes(self, heard, item["start"])     # moved to fit the chord track
+            clip["notes"] = octave.notes(heard, octave.semitones(track))
             if lp.get("events"):
                 from . import events
                 clip["events"] = events.engine(lp["events"], clip["length"])     # controllers, bends (events.py)
@@ -706,11 +787,18 @@ class Song:
                 # Its own sound, or the instrument it was given (sounds.py).
                 sound = sounds.engine_sound(track.get("instrument"), track["sound"], drums_dir, surge_patches)
                 gain = sounds.gain_of(track.get("instrument"), track["sound"])
-            clips = []
+            lists = []
             for i in track["items"]:
+                if takes.has_takes(i["loop"]) and takes.kind(i["loop"]) == "audio":
+                    # A recording with takes: each section from its take (takes.py).
+                    lists.append(takes.engine_clips(self, i, resolve))
+                    continue
                 # A recorded loop that follows the tempo is cut where the
                 # tempo changes, each piece stretched to its own (tempo.py).
-                clips += tempos.split_clip(self.engine_clip(i, resolve, track), self.tempos)
+                lists.append(tempos.split_clip(self.engine_clip(i, resolve, track), self.tempos))
+            from . import audioedit
+            audioedit.engine_crossfades(self, track, lists)     # clips that crossfade overlap (audioedit.py)
+            clips = [c for one in lists for c in one]
             out.append({
                 "id": track["id"],
                 "sound": sound,
@@ -722,15 +810,22 @@ class Song:
             })
             if pan.of(track):
                 out[-1]["pan"] = pan.engine(track)      # left or right of the centre (pan.py)
-            if octave.of(track):
+            if octave.semitones(track):
                 # The notes played live on the track are moved as well.
                 out[-1]["transpose"] = octave.semitones(track)
+            hw_out = hardware.to_engine_midi_out(track)
+            if hw_out:
+                out[-1]["midi_out"] = hw_out                # MIDI output to hardware synth (hardware.py)
+            if track.get("mpe"):
+                out[-1]["mpe"] = True       # an MPE controller plays it as MPE (the track's menu)
             mixing.engine_fields(self, track, out[-1])      # a bus, sends, where its sound goes (mixing.py)
             mixer.engine_fields(track, out[-1])             # input trim, phase, width (mixer.py)
             lanes = automation.engine_lanes(self, track, gain,
                                             overrides=overrides)
             if lanes:
                 out[-1]["automation"] = lanes               # settings that move by themselves (automation.py)
+            if audioedit.is_frozen(track):
+                audioedit.engine_frozen(self, track, out[-1], resolve)     # plays its frozen sound file
         return out
 
     def engine_automation(self, overrides=None):
@@ -744,6 +839,10 @@ class Song:
     def engine_effects(self):
         """The effects of the whole song, for the engine."""
         return mixing.engine_effect_fields(self, self.effects, sounds.engine_effects(self.effects))
+
+    def engine_midi_clock(self):
+        """MIDI clock settings for the engine (hardware.py)."""
+        return hardware.to_engine_clock(self)
 
     # ----- files -----
     def to_json(self):
@@ -765,12 +864,26 @@ class Song:
                 out["pan"] = pan.of(t)      # only when it is not in the centre
             if octave.of(t):
                 out["octave"] = octave.of(t)
+            if octave.half_of(t):
+                out["semitones"] = octave.half_of(t)     # half steps beyond the octaves (octave.py)
+            if t.get("mpe"):
+                out["mpe"] = True
             if t.get("controls"):
                 # MIDI knobs that turn the instrument's settings (controls.py);
                 # those of an effect are written with the effect.
                 out["controls"] = copy.deepcopy(t["controls"])
             mixing.write_track(self, t, out)        # a bus, sends, output, sidechains (mixing.py)
             mixer.write_track(t, out)               # input trim, phase, width (mixer.py)
+            if t.get("rec"):
+                out["rec"] = copy.deepcopy(t["rec"])     # armed, its input, monitoring (recsetup.py)
+            if t.get("midi_out"):
+                hw_out = hardware.normalize_midi_out(t["midi_out"])
+                if hw_out:
+                    out["midi_out"] = hw_out             # hardware MIDI output (hardware.py)
+            if t.get("follow_chords"):
+                out["follow_chords"] = True              # plays moved to fit the chord track (chords.py)
+            if t.get("frozen"):
+                out["frozen"] = dict(t["frozen"])        # played from a sound file (audioedit.py)
             lanes = automation.write(self, t)
             if lanes:
                 out["automation"] = lanes
@@ -792,11 +905,20 @@ class Song:
             data["tempo_changes"] = self.tempos.to_json()      # tempo.py: changes after the first tempo
         if self.markers:
             data["markers"] = markers.write(self.markers)       # markers.py
+        if self.chords:
+            from . import chords
+            data["chords"] = chords.write(self.chords)          # the chord track (chords.py)
+        if self.chords_heard or self.chords_sound:
+            data["chords_heard"] = {"on": bool(self.chords_heard), "sound": self.chords_sound}
         from . import scales
         if scales.write(self):
             data["scale"] = scales.write(self)                  # scales.py: another scale, snapping
         if self.grid:
             data["grid"] = dict(self.grid)                      # grid.py: quantize and humanize
+        if self.recording:
+            data["recording"] = dict(self.recording)            # recsetup.py: punch, pre-roll, count-in
+        if not hardware.is_default_clock(self.midi_clock):
+            data["midi_clock"] = hardware.normalize_clock(self.midi_clock)
         return data
 
     def save(self, path):
@@ -824,7 +946,15 @@ class Song:
         try:
             song.tempos.set(tempos.read(data.get("tempo_changes")), first=tempos.tidy(data.get("tempo", 110)) or 110)
             song.markers = markers.read(data.get("markers"))
+            from . import chords
+            song.chords = chords.read(data.get("chords"))
+            heard = data.get("chords_heard")
+            if isinstance(heard, dict):
+                song.chords_heard = bool(heard.get("on"))
+                song.chords_sound = heard.get("sound") if heard.get("sound") in dict(chords.SOUNDS) else None
             song.grid = grid.read(data.get("grid"))
+            song.recording = recsetup.read_options(data.get("recording"))
+            song.midi_clock = hardware.normalize_clock(data.get("midi_clock"))
             key = data.get("key") or {}
             song.root = int(key.get("root", 0)) % 12
             song.mode = "minor" if key.get("mode") == "minor" else "major"
@@ -864,8 +994,22 @@ class Song:
                 controls.read_effects(track["effects"], t.get("effects"))
                 if sounds.family(sound) != "audio" and controls.read_list(t.get("controls")):
                     track["controls"] = controls.read_list(t.get("controls"))
-                if octave.read(t.get("octave"), sound):
-                    track["octave"] = octave.read(t.get("octave"), sound)
+                if t.get("mpe") is True and sounds.family(sound) != "audio":
+                    track["mpe"] = True
+                if octave.read(t.get("octave"), sound) or octave.read(t.get("semitones"), sound, octave.HALF_LIMIT):
+                    octave.set_total(track, 12 * octave.read(t.get("octave"), sound)
+                                     + octave.read(t.get("semitones"), sound, octave.HALF_LIMIT))
+                if t.get("follow_chords") is True and sounds.family(sound) != "audio":
+                    track["follow_chords"] = True
+                if recsetup.read_rec(t.get("rec")):
+                    track["rec"] = recsetup.read_rec(t.get("rec"))      # armed, its input (recsetup.py)
+                hw_out = hardware.normalize_midi_out(t.get("midi_out"))
+                if hw_out:
+                    track["midi_out"] = hw_out                          # hardware MIDI output (hardware.py)
+                frozen = t.get("frozen")
+                if isinstance(frozen, dict) and isinstance(frozen.get("file"), str):
+                    track["frozen"] = {"file": frozen["file"], "start": max(0.0, float(frozen.get("start") or 0)),
+                                       "seconds": max(0.0, float(frozen.get("seconds") or 0))}
                 for i in t.get("items", []):
                     loop = i["loop"]
                     if not isinstance(loop, dict):
@@ -874,12 +1018,13 @@ class Song:
                         # A recorded loop: its file (inside the library or My
                         # loops), its tempo and length. Kept even when the
                         # file is missing; the window says so.
-                        if not (isinstance(loop.get("file"), str) and int(loop.get("beats") or 0) >= 1
+                        if not (isinstance(loop.get("file"), str) and float(loop.get("beats") or 0) > 0
                                 and isinstance(loop.get("name"), str)):
                             continue
                         loop = checked_timing(loop)
                     elif not (int(loop.get("bars", 0)) >= 1 and isinstance(loop.get("notes"), list)):
                         continue
+                    takes.read(loop)        # its takes and comp, if it has any (takes.py)
                     track["items"].append({"start": max(0.0, float(i["start"])), "loop": loop})
                 track["items"].sort(key=lambda i: i["start"])
                 raw_tracks.append((track, t))

@@ -9,7 +9,7 @@ other modules without a display.
 
 import os
 
-from . import a11y, loops, notes as words, octave, parts
+from . import a11y, loops, notes as words, octave, parts, recsetup
 from .song import MAX_BARS, is_audio
 
 # For the tests of the window only: with this set, F9 to F12 stand in for a
@@ -34,6 +34,7 @@ class MidiUI:
         self.win, self.Gtk, self.Gdk, self.GLib = win, Gtk, Gdk, GLib
         self.mode = False               # the computer's keys play notes
         self.octave = 4                 # the octave the middle row of letters starts in
+        self.start = 0                  # half steps above its C the A key is (C and V move it)
         self.level = words.DEFAULT_LEVEL
         self.down = {}                  # computer key -> the note it holds
         self.target = None              # the id of the track the engine was told to play
@@ -46,6 +47,7 @@ class MidiUI:
         self.record_from = 0.0
         self.record_index = 0
         self.notes_window = None        # the Notes window, while it is open
+        self.on_stop = None             # called once when a recording stops (the Touch pads: ui_touch.py)
 
     # ----- small helpers -----
     def engine(self):
@@ -77,7 +79,10 @@ class MidiUI:
             self.target = target
             self.down.clear()
             self.sounding.clear()
-        engine.send("live", track=target)
+        # Armed tracks of notes play what their keyboard plays too.
+        also = [{"track": t["id"], "keyboard": recsetup.rec_of(t)["keyboard"]}
+                for t in recsetup.armed_notes(self.win.song) if t["id"] != target]
+        engine.send("live", track=target, also=also)
 
     def engine_started(self):
         self.target = None
@@ -184,9 +189,11 @@ class MidiUI:
     def say_played(self):
         self.say_timer = 0
         # (Named as they sound: moved by the track's octave.)
-        by = octave.semitones(self.track())
+        from . import sampler
+        track = self.track()
+        by = octave.semitones(track)
         said = words.played_words({octave.shifted(p, by) for p in self.fresh | self.sounding}, self.flats(),
-                                  self.is_drums())
+                                  self.is_drums(), pad_names=sampler.pad_names(track))
         self.fresh.clear()
         if said:
             self.win.say(said, log=False)
@@ -209,7 +216,7 @@ class MidiUI:
             return
         self.retarget()
         self.mode = True
-        win.say(words.keys_words(self.octave, self.is_drums()) + octave.keys_words(track))
+        win.say(words.keys_words(self.octave, self.is_drums(), self.start, self.flats()) + octave.keys_words(track))
 
     def leave_mode(self, say=True):
         if not self.mode:
@@ -228,18 +235,33 @@ class MidiUI:
             self.sounding.discard(pitch)
         self.down.clear()
 
-    def play_key(self, key, lower):
+    def play_key(self, key, lower, shift=False):
         """A key while the computer's keys are a piano. True if it was
         one of the piano's."""
         name = lower if len(lower) == 1 else key
         win = self.win
         drums = self.is_drums()
+        if name in ("c", "v") and not drums:
+            # Where the keys start: V up, C down, by note name (the A key
+            # plays C, then D, E, F...); with Shift, a half step. Only the
+            # computer's keys move, as with Z and X: not the track, and what
+            # is recorded is the notes that were played.
+            moved = words.keys_moved(self.octave, self.start, name == "v", half=shift)
+            if moved is None:
+                win.say(f"The A key is {self.a_key_name()}: as {'high' if name == 'v' else 'low'} as the keys go.",
+                        log=False)
+            else:
+                self.all_up()
+                self.octave, self.start = moved
+                win.say(f"The A key is {self.a_key_name()}." + octave.keys_words(self.track()), log=False)
+            return True
         if name in ("z", "x") and not drums:
             keys = self.octave + (1 if name == "x" else -1)
-            if 0 <= keys <= 7:
+            if words.KEYS_LOWEST <= keys <= words.KEYS_HIGHEST:
                 self.all_up()
                 self.octave = keys
-                win.say(f"Octave {keys}: the A key is C {keys}." + octave.keys_words(self.track()), log=False)
+                win.say(f"Octave {keys}: the A key is {self.a_key_name()}." + octave.keys_words(self.track()),
+                        log=False)
             else:
                 win.say(f"Octave {self.octave} is as {'high' if name == 'x' else 'low'} as the keys go.", log=False)
             return True
@@ -249,7 +271,7 @@ class MidiUI:
                 self.level = level
             win.say(words.LEVELS[self.level][0].capitalize() + ".", log=False)
             return True
-        pitch = words.key_pitch(name, self.octave, drums)
+        pitch = words.key_pitch(name, self.octave, drums, self.start)
         if pitch is None:
             return False
         from . import scales
@@ -269,6 +291,11 @@ class MidiUI:
         engine.send("note", on=True, pitch=pitch, velocity=words.LEVELS[self.level][1])
         self.heard(True, pitch)
         return True
+
+    def a_key_name(self):
+        """'D 4': the note the A key plays now (as the keys have it, before
+        the track's own octave and key)."""
+        return words.note_name(12 * (self.octave + 1) + self.start, self.flats())
 
     def key_release(self, key):
         if not key:
@@ -306,7 +333,7 @@ class MidiUI:
             if key in ("space", "Escape") or (lower == "r" and not ctrl):
                 self.stop_recording()
                 return True
-            if not ctrl and self.mode and self.play_key(key, lower):
+            if not ctrl and self.mode and self.play_key(key, lower, shift):
                 return True
             if not ctrl and lower == "c":
                 return False            # the click, on or off
@@ -338,7 +365,7 @@ class MidiUI:
             if key == "Escape" or lower == "n":
                 self.leave_mode()
                 return True
-            if self.play_key(key, lower):
+            if self.play_key(key, lower, shift):
                 return True
         elif in_song and lower == "n":
             self.toggle_mode()
@@ -383,25 +410,32 @@ class MidiUI:
         if not parts.has_instrument(track["sound"]):
             win.say(self.no_instrument_words(track))
             return
-        start = win.song.meter.bar_start_of(win.playhead)
-        if win.song.meter.bar_of(start) >= MAX_BARS:
-            win.say("That is the last bar: there is no room to record.")
+        # Punch, pre-roll, the count-in and loop recording (recsetup.py).
+        plan = recsetup.plan(win.song, win.playhead, win.loop_on, win.loop_bars() if win.loop_on else None)
+        if isinstance(plan, str):
+            win.say(plan)
             return
+        start = plan["from"]
         win.stop()
         win.stop_audition()
         self.all_up()
         self.retarget()
+        self.plan = plan
         self.record_from = start
         self.record_index = win.track_index
         self.recording = True
+        self.last_beat = None
         win.playing = True
         win.play_beat = start
-        engine.send("record", self.on_record_started, **{"from": start, "count_in": win.song.meter.bar_length_at(win.song.meter.bar_of(start))})
+        args = {"from": start, "count_in": plan["count_in"], "preroll": plan["preroll"]}
+        if plan["loop"]:
+            args["loop"] = list(plan["loop"])
+        engine.send("record", self.on_record_started, **args)
         if not win.poll_timer:
             win.poll_timer = self.GLib.timeout_add(250, win.poll)
         win.update_status()
         # Short: the count-in has begun.
-        win.say(f"Recording from bar {win.song.meter.bar_of(start)}.")
+        win.say(recsetup.start_words(plan) or f"Recording from bar {win.song.meter.bar_of(start)}.")
 
     def on_record_started(self, msg):
         if not msg.get("ok") and self.recording:
@@ -418,7 +452,11 @@ class MidiUI:
             return
         win.play_beat = float(msg.get("beat", 0))
         win.update_status()
-        if not msg.get("playing") or win.song.meter.bar_of(win.play_beat) >= MAX_BARS:
+        if self.on_stop is not None:
+            win.mix.polled(win.play_beat)       # the XY pad's moves are written as automation too
+        plan = getattr(self, "plan", None)
+        if (not msg.get("playing") or win.song.meter.bar_of(win.play_beat) >= MAX_BARS
+                or (plan and plan.get("stop_at") is not None and win.play_beat >= plan["stop_at"])):
             self.stop_recording()
 
     def status_words(self):
@@ -432,6 +470,9 @@ class MidiUI:
         win = self.win
         if not self.recording:
             return
+        if self.on_stop is not None:
+            then, self.on_stop = self.on_stop, None
+            then()
         self.recording = False
         win.playing = False
         win.stop_polling()
@@ -449,7 +490,13 @@ class MidiUI:
             win.update_status()
             win.say("The recording was lost. " + msg.get("error", ""))
             return
-        index, said = parts.from_recording(win.song, self.record_index, self.record_from, msg.get("notes") or [])
+        plan = getattr(self, "plan", None) or {"kind": "plain", "from": self.record_from, "loop": None, "to": None}
+        if not 0 <= self.record_index < len(win.song.tracks):
+            win.say("There is no track to record on.")
+            return
+        from .ui_mic import land_played
+        mode = recsetup.rec_of(win.song.tracks[self.record_index])["midi"]
+        index, said = land_played(win.song, self.record_index, msg.get("notes") or [], plan, mode)
         if index is None:
             win.update_status()
             win.say(said)

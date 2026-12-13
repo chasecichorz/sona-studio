@@ -106,6 +106,7 @@ BUILTIN_EFFECTS = [
     ("sonaTremolo", "Tremolo (the sound pulses louder and softer)"),
     ("sonaVibrato", "Vibrato (the pitch wavers)"),
     ("autopan", "Auto pan (moves the sound left and right by itself)"),     # Sona Studio's own (engine/pan.h)
+    ("touchfx", "Touch effects (filter, echo, beat repeat and gate, played on the XY pad)"),   # engine/touchfx.h
     # Tracktion's own, as they always were.
     ("4bandEq", "Tone (bass, middle, treble)"),
     ("compressor", "Simple compressor (evens out loud and quiet)"),
@@ -311,6 +312,9 @@ def plugin_of(track):
     name = instrument_name(inst, track["sound"])
     kind = inst.get("kind")
     if kind == "plugin":
+        from . import sampler
+        if sampler.is_sampler(inst):
+            return f"{name} (Sampler)"
         maker = inst.get("plugin_name") or ""
         return f"{name} ({maker})" if maker and maker != name else name
     if track["sound"] == "drums" and kind in (None, "sona"):
@@ -319,6 +323,11 @@ def plugin_of(track):
 
 
 # ----- for the engine -----
+
+def _is_sampler(instrument):
+    from . import sampler
+    return sampler.is_sampler(instrument)
+
 
 def engine_sound(instrument, track_sound, drums_dir, surge_patches):
     """The sound the engine is to make for a track: its own (loops), or
@@ -363,6 +372,11 @@ def engine_sound(instrument, track_sound, drums_dir, surge_patches):
         if state is None:
             return loops.engine_sound(track_sound, drums_dir, surge_patches)
         return {"kind": "plugin", "plugin": instrumentpacks.HELM, "name": "Helm", "state": state}
+    elif kind == "plugin" and _is_sampler(instrument):
+        from . import sampler
+        sound = sampler.engine_sound(instrument)
+        if sound is None:
+            return loops.engine_sound(track_sound, drums_dir, surge_patches)
     elif kind == "plugin" and samples.is_sampled(instrument):
         path = samples.full_path(instrument["sfz"])
         if path is None:
@@ -493,15 +507,17 @@ def surge_categories(patches):
 
 def usable(plugins):
     """The plugins as they are offered: when a plugin is there in more than
-    one format, only one of them: VST3, else LV2, else VST2 (which JUCE
-    calls "VST"). (A plugin made for Windows, windows.py, is always
+    one format, only one of them: VST3, else CLAP, else LV2, else VST2 (which
+    JUCE calls "VST"). (A plugin made for Windows, windows.py, is always
     offered, and said to be one: it may be there for Linux too.)"""
     linux = [p for p in plugins if not p.get("windows")]
     vst3 = {p["name"] for p in linux if p.get("format") == "VST3"}
+    clap = {p["name"] for p in linux if p.get("format") == "CLAP"}
     lv2 = {p["name"] for p in linux if p.get("format") == "LV2"}
     return [p for p in plugins
-            if not (p.get("format") == "LV2" and p["name"] in vst3)
-            and not (p.get("format") == "VST" and not p.get("windows") and (p["name"] in vst3 or p["name"] in lv2))]
+            if not (p.get("format") == "CLAP" and not p.get("windows") and p["name"] in vst3)
+            and not (p.get("format") == "LV2" and (p["name"] in vst3 or p["name"] in clap))
+            and not (p.get("format") == "VST" and not p.get("windows") and (p["name"] in vst3 or p["name"] in clap or p["name"] in lv2))]
 
 
 def format_words(plugin):
@@ -657,6 +673,11 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
     if fam == "audio":
         return out
     if fam == "drums":
+        from . import sampler
+        my_kits = [{"label": e["name"], "instrument": sampler.mine_instrument(e)}
+                   for e in sampler.my_list() if e.get("drums")]
+        if my_kits:
+            add("My instruments", my_kits)
         kit_lines = [{"label": "Sona Studio's drum kit", "instrument": None}]
         for p in drum_kits(plugins):
             name = p["name"].replace(" Drumkit", " drum kit")
@@ -673,6 +694,11 @@ def kinds(track_sound, plugins, surge_patches, user_folder=None, sampled=None, g
         add("Drum kits", kit_lines + geonkick_kits)
         add(GEONKICK_KICKS, geonkick_kicks)
     else:
+        from . import sampler
+        my_insts = [{"label": e["name"], "instrument": sampler.mine_instrument(e)}
+                    for e in sampler.my_list() if not e.get("drums")]
+        if my_insts:
+            add("My instruments", my_insts)
         own = []
         for sound_id, sound in loops.SOUNDS.items():
             if sound_id == "drums":

@@ -2,8 +2,8 @@
 #
 # Two parts:
 #   sona-studio-engine  the sound: Tracktion Engine on JUCE, in C++, with
-#                       no window. It hosts VST3, VST2 and LV2 instruments
-#                       and effects, and is told what to do in JSON lines.
+#                       no window. It hosts VST3, VST2, LV2 and CLAP
+#                       instruments and effects, and is told what to do in JSON lines.
 #   sona-studio         the window: Python and GTK 3, made for the screen
 #                       reader, like Sona Media Center.
 #
@@ -33,8 +33,8 @@
 , alsa-lib, libjack2, freetype, fontconfig, libx11, libxext, libxinerama
 , libxrandr, libxcursor, libxcomposite, libxi, libGL, ladspa-sdk, surge-xt, ffmpeg-headless
 , x42-gmsynth, x42-avldrums, dexed, dragonfly-reverb, master_me, sfizz-ui
-, odin2, distrho-ports, zynaddsubfx, drumgizmo, geonkick, runCommand, removeReferencesTo
-, pulseaudio, _7zz }:
+, odin2, distrho-ports, zynaddsubfx, drumgizmo, geonkick, clap, runCommand, removeReferencesTo
+, pulseaudio, _7zz, aubio }:
 
 let
   # Tracktion Engine, the "develop" branch on December 5, 2026. Its own
@@ -93,6 +93,7 @@ let
       "-DJUCE_DIR=${juce}"
       "-DTRACKTION_DIR=${tracktion}"
       "-DFST_DIR=${fst}"
+      "-DCLAP_DIR=${clap}"
       "-DCMAKE_BUILD_TYPE=Release"
     ];
 
@@ -250,10 +251,10 @@ stdenv.mkDerivation {
       --set-default SONA_STUDIO_DRUMS $out/share/sona-studio/drums \
       --set-default SONA_STUDIO_GEONKICK ${geonkick-lv2}/share/geonkick/presets \
       --prefix SONA_STUDIO_VST3_PRESETS : $out/share/sona-studio/vst3-presets \
-      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz ]}
+      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz aubio ]}
   '';
 
-  passthru = { inherit engine tracktion juce fst surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2 geonkick-lv2; };
+  passthru = { inherit engine tracktion juce fst clap surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2 geonkick-lv2 aubio; };
 
   meta = {
     description = "Make songs from loops by ear and with the keyboard (an early first version)";

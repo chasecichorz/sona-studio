@@ -205,7 +205,9 @@ class ArrangeUI:
         win.volume_changed()        # one side gets louder: "too loud" is listened for anew
         if win.mix.record_pan(direction, fine):
             return                  # written as automation (ui_mix.py)
-        win.changed(pan.step(win.song, win.track_index, direction, fine))
+        from . import verbosity
+        name = win.song.tracks[win.track_index]["name"] if 0 <= win.track_index < len(win.song.tracks) else ""
+        win.changed(verbosity.track_change(pan.step(win.song, win.track_index, direction, fine), name))
 
     def pan_centre(self):
         win = self.win
@@ -436,8 +438,10 @@ class ArrangeUI:
         here = win.song.meter.bar_of(win.playhead)
         item(f"Time signature from bar {here}, now {meter.name(win.song.meter.sig_at_bar(here))}... "
              f"(Control+Shift+T)", self.time_signature)
+        item(f"Grouped time signature from bar {here}...", self.grouped_time_signature)
         menu.append(Gtk.SeparatorMenuItem())
         win.time.fill_song_menu(menu)      # tempo changes and markers (ui_time.py)
+        win.chords.fill_song_menu(menu)    # the chord track (ui_chords.py)
         win.nudge.fill_song_menu(menu)     # the nudge amount, positions in ticks (ui_nudge.py)
         win.edit.fill_song_menu(menu)      # how loud, exports, templates (ui_edit.py)
         win.mix.fill_song_menu(menu)       # automation, buses, export choices, autosave (ui_mix.py)
@@ -446,23 +450,95 @@ class ArrangeUI:
     # ----- time signatures -----
     def time_signature(self, bar=None):
         """Control+Shift+T: the time signature from the playhead's bar on
-        (from bar 1 for the whole song), typed like 3/4 or 6/8."""
+        (from bar 1 for the whole song), typed like 3/4, 6/8, 2+2+3/8 or 4/3."""
         win = self.win
         song = win.song
         bar = bar or song.meter.bar_of(win.playhead)
         now = song.meter.sig_at_bar(bar)
         text = win.ask_text("Time signature",
-                            f"Time signature from bar {bar}, now {musical.time_signature(*now)}. "
-                            f"Type it like 3/4, 6/8 or 7/8:", meter.written(now))
+                            f"Time signature from bar {bar}, now {musical.time_signature(now)}. "
+                            f"Type it like 3/4, 6/8, 2+2+3/8 or 4/3:", meter.written(now))
         if text is None:
             win.say("The time signature is as it was.")
             return
-        sig = meter.parse(text)
+        sig, why = meter.parse_why(text)
         if sig is None:
-            win.say(f"{text} is not a time signature Sona Studio can count. Type two numbers like 3/4: "
-                    f"the beats in a bar, 1 to 16, over 2, 4, 8 or 16.")
+            win.say(f"{text} is not a time signature Sona Studio can count. {why}")
             return
         self.set_meter(bar, sig)
+
+    def grouped_time_signature(self, bar=None):
+        """Pick one of the common grouped (additive) time signatures like
+        2+2+3/8 or 3+2/4, or type another grouped time."""
+        win = self.win
+        song = win.song
+        bar = bar or song.meter.bar_of(win.playhead)
+        choices = meter.grouped_choices()
+        dialog = Gtk.Dialog(title=win.words("Grouped time signature"), transient_for=win, modal=True)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        dialog.set_default_size(560, 420)
+        box = dialog.get_content_area()
+        box.set_spacing(6)
+        box.set_border_width(8)
+        intro = Gtk.Label(
+            label=win.words(f"Grouped time signature from bar {bar}. "
+                            "Arrow keys move, Enter chooses, Escape cancels."),
+            xalign=0,
+        )
+        intro.set_line_wrap(True)
+        box.pack_start(intro, False, False, 0)
+        lb = Gtk.ListBox()
+        lb.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        lb.get_accessible().set_name("Grouped time signatures")
+        picked = {"sig": None, "other": False}
+        for sig, written, where in choices:
+            row = Gtk.ListBoxRow()
+            text = f"{written}, {meter.name(sig)}: {where}"
+            lbl = Gtk.Label(label=text, xalign=0)
+            lbl.set_line_wrap(True)
+            row.add(lbl)
+            row.get_accessible().set_name(text)
+            row.sig = sig
+            row.other = False
+            lb.add(row)
+        other_row = Gtk.ListBoxRow()
+        other_text = "Type another grouped time signature..."
+        other_row.add(Gtk.Label(label=other_text, xalign=0))
+        other_row.get_accessible().set_name(other_text)
+        other_row.sig = None
+        other_row.other = True
+        lb.add(other_row)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(lb)
+        box.pack_start(scroll, True, True, 0)
+
+        def on_select(_lb, r):
+            if r is not None:
+                picked["sig"] = r.sig
+                picked["other"] = r.other
+
+        def accept(*_a):
+            on_select(lb, lb.get_selected_row())
+            dialog.response(Gtk.ResponseType.OK)
+
+        lb.connect("row-selected", on_select)
+        lb.connect("row-activated", accept)
+        first = lb.get_row_at_index(0)
+        if first is not None:
+            lb.select_row(first)
+            GLib.idle_add(lambda: first.grab_focus() and False)
+        dialog.show_all()
+        answer = ui_plugins.run(win, dialog)
+        if answer != Gtk.ResponseType.OK:
+            win.say("The time signature is as it was.")
+            return
+        if picked["other"]:
+            self.time_signature(bar=bar)
+            return
+        if picked["sig"] is not None:
+            self.set_meter(bar, picked["sig"])
 
     def set_meter(self, bar, sig):
         """The time signature from a bar on, with the words to say: what it

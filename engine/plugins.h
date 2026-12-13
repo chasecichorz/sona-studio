@@ -58,7 +58,7 @@ inline bool isWindowsPlugin (const juce::PluginDescription& d)
    (LV2 plugins are described by text files, read at once). */
 inline bool scannedApart (const juce::String& format)
 {
-    return format == "VST3" || format == "VST";
+    return format == "VST3" || format == "VST" || format == "CLAP";
 }
 
 /* The name a plugin is called by. JUCE names a VST2 plugin on Linux after
@@ -158,7 +158,7 @@ inline void endScanProcesses()
 
                 text[n] = 0;
 
-                if (strstr (text, " --PluginScan:") != nullptr)
+                if (strstr (text, " --PluginScan:") != nullptr || strstr (text, " --ClapScan ") != nullptr)
                     found.push_back (pid);
             }
         }
@@ -502,9 +502,10 @@ public:
     Plugins (te::Engine& e, te::Edit& ed)  : engine (e), edit (ed)
     {
         auto& pm = engine.getPluginManager();
+        pm.pluginFormatManager.addFormat (std::make_unique<sona_clap::ClapPluginFormat>());
         pm.createBuiltInType<te::ExternalPlugin>();
         pm.createBuiltInType<ProgramSender>();
-        pm.createBuiltInType<GuardedPlugin>();      // guard.h: every VST3, VST2 and LV2 plugin is one
+        pm.createBuiltInType<GuardedPlugin>();      // guard.h: every VST3, VST2, LV2 and CLAP plugin is one
         pm.setUsesSeparateProcessForScanning (true);
         pm.setNumberOfThreadsForScanning (1);
 
@@ -641,11 +642,29 @@ public:
 
     /* Everything known: instruments, effects, Tracktion's own effects, what
        failed (by name), and what the last scan found that was new. */
+    static int formatRank (const juce::PluginDescription& p)
+    {
+        if (isWindowsPlugin (p))
+            return p.pluginFormatName == "VST3" ? 1 : 0;
+
+        return p.pluginFormatName == "VST3" ? 5
+             : (p.pluginFormatName == "CLAP" ? 4
+             : (p.pluginFormatName == "LV2" ? 3 : 2));
+    }
+
     Reply listing()
     {
         juce::Array<juce::var> instruments, effects, failed, fresh;
+        auto types = engine.getPluginManager().knownPluginList.getTypes();
+        std::stable_sort (types.begin(), types.end(), [] (const juce::PluginDescription& a, const juce::PluginDescription& b)
+        {
+            const int cmp = plainName (a).compareIgnoreCase (plainName (b));
+            if (cmp != 0)
+                return cmp < 0;
+            return formatRank (a) > formatRank (b);
+        });
 
-        for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+        for (auto& d : types)
             (d.isInstrument ? instruments : effects).add (describePlugin (d));
 
         for (auto& f : lastFailed)
@@ -677,7 +696,9 @@ public:
                     if (isWindowsPlugin (p))
                         return p.pluginFormatName == "VST3" ? 1 : 0;
 
-                    return p.pluginFormatName == "VST3" ? 4 : (p.pluginFormatName == "LV2" ? 3 : 2);
+                    return p.pluginFormatName == "VST3" ? 5
+                         : (p.pluginFormatName == "CLAP" ? 4
+                         : (p.pluginFormatName == "LV2" ? 3 : 2));
                 };
 
                 if (d.name == name || plainName (d) == name)
@@ -1042,7 +1063,8 @@ public:
         for (auto* type : { te::ReverbPlugin::xmlTypeName, te::DelayPlugin::xmlTypeName, te::EqualiserPlugin::xmlTypeName,
                             te::CompressorPlugin::xmlTypeName, te::ChorusPlugin::xmlTypeName, te::PhaserPlugin::xmlTypeName,
                             te::LowPassPlugin::xmlTypeName,
-                            pan::AutoPan::xmlTypeName })        // pan.h: Sona Studio's own
+                            pan::AutoPan::xmlTypeName,          // pan.h: Sona Studio's own
+                            touchfx::TouchEffects::xmlTypeName })     // touchfx.h: Sona Studio's own
             list.add (juce::String (type));
 
         for (auto* type : fx::types())                      // effects.h: Sona Studio's own
@@ -1315,6 +1337,47 @@ public:
         return false;
     }
 
+    /* An instrument that has its own switch for MPE (Vitalium: "MPE
+       Enabled", and its "Pitch Bend Range", which MPE wants at 48
+       semitones) is set for MPE, or back (the bend range to 2, as it
+       comes). True if it had them. Instruments that take MPE's own
+       message (Surge XT) need nothing here. */
+    bool setMpeSettings (te::Plugin& plugin, bool on)
+    {
+        const guard::Scope scope (plugin, "settings");      // guard.h
+        bool had = false;
+
+        for (auto& p : paramsOf (plugin))
+        {
+            const auto name = p.name();
+
+            if (name == "MPE Enabled")
+            {
+                p.set (on ? 1.0f : 0.0f);
+                had = true;
+            }
+            else if (name == "Pitch Bend Range")
+            {
+                const juce::String want = on ? "48" : "2";
+
+                for (int i = 0; i <= 480; ++i)
+                {
+                    const float v = (float) i / 480.0f;
+
+                    if (p.wordFor (v).upToFirstOccurrenceOf (" ", false, false) == want)
+                    {
+                        p.set (v);
+                        break;
+                    }
+                }
+
+                had = true;
+            }
+        }
+
+        return had;
+    }
+
     std::function<void (te::Plugin*)> onForget;
 
 private:
@@ -1347,10 +1410,13 @@ private:
     {
         const auto name = format.getName();
         const bool vst2 = name == "VST";
+        const bool clap = name == "CLAP";
         const juce::StringArray subs = name == "VST3" ? juce::StringArray ("lib/vst3")
+                                     : clap ? juce::StringArray ("lib/clap")
                                      : vst2 ? juce::StringArray ("lib/vst", "lib/lxvst")
                                             : juce::StringArray ("lib/lv2");
         const juce::StringArray vars = name == "VST3" ? juce::StringArray ("VST3_PATH")
+                                     : clap ? juce::StringArray ("CLAP_PATH")
                                      : vst2 ? juce::StringArray ("VST_PATH", "LXVST_PATH")
                                             : juce::StringArray ("LV2_PATH");
         auto path = format.getDefaultLocationsToSearch();
@@ -1452,11 +1518,11 @@ private:
             }
         }
 
-        // VST3 and VST2: those that are new. One that is no longer in any
+        // VST3, CLAP and VST2: those that are new. One that is no longer in any
         // folder goes from the list.
         juce::StringArray blacklistKept;
 
-        for (auto* name : { "VST3", "VST" })
+        for (auto* name : { "VST3", "CLAP", "VST" })
         {
             auto* format = formatNamed (name);
 
@@ -1495,14 +1561,39 @@ private:
             auto* j = job.get();
             const int timeout = scanTimeoutMs;
 
-            j->worker = std::thread ([j, &list]
+            j->worker = std::thread ([j, &list, timeout]
             {
                 for (int i = 0; i < j->files.size(); ++i)
                 {
                     const auto& file = j->files[i];
+                    auto* format = j->formats[i];
                     juce::OwnedArray<juce::PluginDescription> found;
+
+                    if (format->getName() == "CLAP")
+                    {
+                        bool clapHung = false;
+                        sona_clap::scanFileOutOfProcess (file, timeout, found, clapHung);
+
+                        if (clapHung)
+                        {
+                            list.addToBlacklist (file);
+                            j->failed.add (nameOfFile (file) + " (it did not answer)");
+                        }
+                        else if (found.isEmpty())
+                        {
+                            list.addToBlacklist (file);
+                            j->failed.add (nameOfFile (file));
+                        }
+                        else
+                        {
+                            for (auto* pd : found)
+                                list.addType (*pd);
+                        }
+                        continue;
+                    }
+
                     j->began = juce::Time::currentTimeMillis();
-                    list.scanAndAddFile (file, true, found, *j->formats[i]);
+                    list.scanAndAddFile (file, true, found, *format);
                     j->began = 0;
 
                     if (j->hung.exchange (false))
@@ -1675,6 +1766,7 @@ private:
         const auto plugin = spec["plugin"].toString();
 
         if (plugin.startsWith ("VST3:") || plugin.startsWith ("VST3 Windows:")
+             || plugin.startsWith ("CLAP:")
              || plugin.startsWith ("VST:") || plugin.startsWith ("VST Windows:"))
             return plugin.fromFirstOccurrenceOf (":", false, false).upToLastOccurrenceOf (":", false, false);
 

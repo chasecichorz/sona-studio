@@ -51,7 +51,7 @@ value.
 import copy
 import math
 
-from . import automation, markers as marks, meter as meters
+from . import automation, chords, markers as marks, meter as meters
 from . import tempo as tempos
 
 BEATS_PER_BAR = 4       # a loop's own bars (four-four); the song's follow its time signatures
@@ -176,8 +176,11 @@ def _keep_fades(loop, cut_before, cut_after):
         return
     if cut_before:
         own.pop("fade_in", None)
+        own.pop("fade_in_shape", None)
+        own.pop("xfade", None)          # (a crossfade belongs to the clip's start: audioedit.py)
     if cut_after:
         own.pop("fade_out", None)
+        own.pop("fade_out_shape", None)
     if not own:
         loop.pop("clip", None)
 
@@ -273,6 +276,7 @@ def _make_room(song, at, beats):
     # Tempo changes and markers move with what they are at.
     song.tempos.insert(at, beats)
     marks.insert(song, at, beats)
+    chords.insert(song, at, beats)          # and the chord track (chords.py)
     automation.shift(song, at, beats)       # automation's points move with the song (automation.py)
     return split, moved
 
@@ -431,6 +435,7 @@ def delete(song, beat, bars):
     names = _delete_sections(song, a, b, end)
     song.tempos.delete(a, b)        # the tempo after the gap stays as it was (tempo.py)
     marks.delete(song, a, b)
+    chords.delete(song, a, b)
     automation.shift(song, a, -shift)       # and automation's points (automation.py)
     m.delete(bar, count)            # the bars after keep their own time signatures
     _note_moved(song, "delete", a, shift)
@@ -505,11 +510,12 @@ def copy_bars(song, beat, bars):
     if not tracks:
         return None, f"{which[0].upper() + which[1:]} {'is' if bars == 1 else 'are'} empty, so nothing was copied."
     clip = {"beats": b - a, "bars": bars, "from_bar": bar, "tracks": tracks, "sections": sections,
-            "meter": [list(sig) for sig in m.sigs(bar, bars)]}      # each bar keeps its time signature
+            "meter": [meters.as_list(sig) for sig in m.sigs(bar, bars)]}      # each bar keeps its time signature
     # The tempo they were played at, and its changes, and the markers in them.
     clip["tempo"], clip["tempo_changes"] = song.tempos.cut(a, b)
     clip["markers"] = [{"beat": mk["beat"] - a, "name": mk["name"]} for mk in song.markers
                        if a - EPS <= mk["beat"] < b - EPS]
+    clip["chords"] = chords.cut(song, a, b)          # the chords sounding in them (chords.py)
     return clip, f"Copied {which}: {_loops_words(loops_n, partly, len(tracks))}."
 
 
@@ -540,6 +546,7 @@ def paste_bars(song, clip, beat):
     _paste_tempo(song, clip, at, shift, tempo_here, at + shift < last_place(song) - EPS)
     for mk in clip.get("markers") or []:
         marks.put(song, at + mk["beat"], mk["name"])
+    chords.paste(song, clip.get("chords"), at, shift)
     sigs = [meters.valid(s) for s in clip.get("meter") or []]
     if len(sigs) != bars or None in sigs:
         sigs = [meters.DEFAULT] * bars            # (copied by a Sona Studio before time signatures)
