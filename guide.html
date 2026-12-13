@@ -768,42 +768,58 @@ The Edit menu has all of them, under the clip lines.</p>
   deleted. All of it is undone with <kbd>Control+Z</kbd>.</li>
 </ul>
 
-<h3 id="time-signatures">Time signatures: three-four, six-eight, seven-eight and more</h3>
+<h3 id="time-signatures">Time signatures: three-four, six-eight, grouped and tuplet times</h3>
 <p>A new song is in four-four time: four beats in each bar. You can put
 the whole song in another time, and change time at any bar, for example
-four-four for eight bars and then three-four.</p>
+four-four for eight bars and then three-four, or seven-eight grouped as
+two plus two plus three.</p>
 <ul>
   <li>The <strong>Time signature</strong> box, after Key
   (<kbd>Tab</kbd> to it), sets the time of the whole song. It offers the
-  usual ones (4/4, 3/4, 2/4, 6/8, 12/8, 9/8, 2/2, 5/4, 7/8 and more), and
-  "Other..." for any other.</li>
+  usual ones (4/4, 3/4, 2/4, 6/8, 12/8, 9/8, 2/2, 5/4, 7/8 and more),
+  "Grouped..." for grouped rhythms like 2+2+3/8 or 3+2/4, and "Other..."
+  for any other.</li>
   <li><kbd>Control+Shift+T</kbd> sets the time from the bar of the
-  playhead on. Type it like 3/4, 6/8 or 7/8 (or in words, "six eight"),
-  then <kbd>Enter</kbd>. Sona Studio says, for example, "Now in
+  playhead on. Type it like 3/4, 6/8, 2+2+3/8 or 4/3 (or in words, "six
+  eight"), then <kbd>Enter</kbd>. Sona Studio says, for example, "Now in
   three-four time from bar 9. 3 beats a bar." It goes on until the next
   change after it. Setting a bar to the time of the bar before it takes
-  the change away again. It is in the Song menu too, and
-  <kbd>Control+Z</kbd> undoes it.</li>
-  <li>The top number is how many beats a bar has, 1 to 16; the bottom is
-  the kind of note that is a beat: 2 a half note, 4 a quarter note, 8 an
-  eighth, 16 a sixteenth.</li>
+  the change away again. Both "Time signature from this bar..." and
+  "Grouped time signature from this bar..." are in the Song menu too,
+  and <kbd>Control+Z</kbd> undoes them.</li>
+  <li>The top number is how many beats a bar has, 1 to 32. The bottom is
+  the kind of note that is a beat: any power of two from 1 to 64 (1 a
+  whole note, 2 a half note, 4 a quarter, 8 an eighth, 16 a sixteenth,
+  32 a thirty-second, 64 a sixty-fourth), or an irrational (tuplet)
+  bottom that divides a whole note into exact ticks (3, 5, 6, 10, 12,
+  15, 20, 24, 30, 40, 48 or 60: for example 4/3 is four triplet half
+  notes, 5/6 is five triplet quarter notes, 7/12 is seven triplet
+  eighths).</li>
+  <li><strong>Grouped (additive) time signatures</strong> group a bar
+  into uneven beats, written with plus signs like 2+2+3/8, 3+2+2/8,
+  3+3+2/8, 3+2/4 or 2+2+2+3/8. Choose "Grouped..." in the Time signature
+  box or Song, "Grouped time signature from this bar..." to pick from
+  common Balkan, Latin, jazz and folk rhythms, or type your own. Places
+  and <kbd>Control+Left</kbd> / <kbd>Control+Right</kbd> count by the
+  groups, and the click accents the first note of each group.</li>
   <li>Six-eight, nine-eight and twelve-eight are counted the way musicians
   count them: in dotted quarters, each three eighths. Six-eight has two
   beats in a bar, twelve-eight four. Places are said that way too, for
   example "bar 5 beat 2, second eighth" (with classical, jazz or band words,
   "the and of beat 2"). Two-two (cut time) is counted in two half notes;
-  seven-eight and five-eight in eighths.</li>
+  ungrouped seven-eight and five-eight in eighths.</li>
   <li>Everything counts the bars of the song's own time: the playhead
   (<kbd>Left</kbd> and <kbd>Right</kbd> go a bar, <kbd>Control+Left</kbd>
-  and <kbd>Control+Right</kbd> a counted beat), <kbd>Control+G</kbd>,
+  and <kbd>Control+Right</kbd> a counted beat or group), <kbd>Control+G</kbd>,
   the loop marks, pasting at a bar, inserting, deleting and copying bars,
   sections, the count-in before recording (one bar of the time you
   record in), the click, the notes list, "too loud at bar 9", and MIDI
   files.</li>
   <li><strong>The click</strong> (<kbd>C</kbd>) plays a higher click on
-  the first beat of each bar. In six-eight, nine-eight and twelve-eight it
-  plays every eighth note, the first of each dotted quarter louder, so
-  you hear "one two three, four five six".</li>
+  the first beat of each bar. In six-eight, nine-eight, twelve-eight and
+  grouped times it plays every bottom note, with the first note of each
+  dotted beat or group louder, so 6/8 plays "one two three, four five
+  six" and 2+2+3/8 plays "ONE two, ONE two, ONE two three".</li>
   <li>Loops keep their place in time when you change the time signature;
   only the bar numbers around them change. Sona Studio's own loops and
   the recorded loops of the loop library are in four-four. Pasted into a
@@ -3402,6 +3418,7 @@ without a key are only in the menu (and in Find a command,
 <li>Tempo change at the playhead: <kbd>Shift+T</kbd></li>
 <li>Tempo changes: <kbd>Control+Shift+P</kbd></li>
 <li>Time signature from this bar: <kbd>Control+Shift+T</kbd></li>
+<li>Grouped time signature from this bar</li>
 <li>Recorded loops follow the song's key: <kbd>K</kbd></li>
 <li>Scale of the song: <kbd>Shift+K</kbd> in Song</li>
 <li>Add a marker at the playhead: <kbd>Control+J</kbd></li>

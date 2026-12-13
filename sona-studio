@@ -722,6 +722,7 @@ def run_gui():
             self.meter_combo = Gtk.ComboBoxText()
             for sig in meter.COMMON:
                 self.meter_combo.append_text(f"{meter.written(sig)}, {meter.name(sig)}")
+            self.meter_combo.append_text("Grouped...")
             self.meter_combo.append_text("Other...")
             self.meter_combo.set_active(0)
             self.meter_combo.get_accessible().set_name("Time signature")
@@ -2434,7 +2435,11 @@ def run_gui():
             i = combo.get_active()
             if i < 0:
                 return
-            if i >= len(meter.COMMON):
+            if i == len(meter.COMMON):
+                self.arrange.grouped_time_signature(bar=1)   # Grouped...: additive presets
+                self.refresh_controls()
+                return
+            if i > len(meter.COMMON):
                 self.arrange.time_signature(bar=1)      # Other...: typed
                 self.refresh_controls()
                 return

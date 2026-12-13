@@ -572,6 +572,7 @@ def actions(win, menus):
         "video-timecode": win.sharing.say_timecode,
         "faster": lambda: t.step(5), "slower": lambda: t.step(-5),
         "tempo-here": lambda: t.tempo_at(t.here()), "tempos": t.open_tempos, "meter-here": a.time_signature,
+        "meter-grouped": a.grouped_time_signature,
         "follow-key": lambda: win.changed(win.song.toggle_follow_key()),
         "marker-add": t.add_marker, "markers": t.open_markers, "marker-next": lambda: t.jump(1),
         "marker-previous": lambda: t.jump(-1), "marker-number": marker_number,

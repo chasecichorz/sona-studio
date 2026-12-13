@@ -26,7 +26,6 @@ ticks: "bar 3, beat 2, plus 12 ticks".
 """
 
 import json
-import math
 import os
 import re
 
@@ -205,9 +204,8 @@ def bbt(beat, m=None):
     beat = snap(beat)
     bar = m.bar_of(beat + EPS)
     sig = m.sig_at_bar(bar)
-    unit = 4.0 / sig[1]
     within = to_ticks(beat - m.bar_start(bar))
-    per = int(round(unit * PPQ))
+    per = meters.WHOLE // sig[1]
     b = within // per
     return bar, b + 1, within - b * per
 
@@ -229,10 +227,13 @@ def fine_words(beat, capital=False, m=None):
     beat = snap(beat)
     bar = m.bar_of(beat + EPS)
     sig = m.sig_at_bar(bar)
-    plen = meters.pulse_length(sig)
-    within = beat - m.bar_start(bar)
-    pulse = min(meters.pulses(sig) - 1, int(math.floor(within / plen + 1e-6)))
-    ticks = to_ticks(within - pulse * plen)
+    starts = meters.pulse_starts(sig)
+    within = max(0.0, beat - m.bar_start(bar))
+    pulse = 0
+    for idx, st in enumerate(starts):
+        if st <= within + 1e-6:
+            pulse = idx
+    ticks = to_ticks(within - starts[pulse])
     word = musical._bar_word() if musical.on() else "bar"
     words = f"{word} {bar}, beat {pulse + 1}"
     if ticks:
@@ -252,7 +253,7 @@ def parse(text, m=None):
     if bar < 1 or b < 1:
         return None
     sig = m.sig_at_bar(bar)
-    unit = 4.0 / sig[1]
-    if b > sig[0] or t >= int(round(unit * PPQ)):
+    per = meters.WHOLE // sig[1]
+    if b > sig[0] or t >= per:
         return None
-    return snap(m.bar_start(bar) + (b - 1) * unit + t / PPQ)
+    return snap(m.bar_start(bar) + ((b - 1) * per + t) / PPQ)

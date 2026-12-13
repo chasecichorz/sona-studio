@@ -169,10 +169,8 @@ def length_words(beats):
 
 
 # The parts of a counted beat in other times (meter.subdivision): two
-# (a sixteenth of an eighth-note beat, as in seven-eight), three (the
-# eighths of a dotted beat, as in six-eight).
+# (a sixteenth of an eighth-note beat, as in seven-eight).
 _PARTS_OF_2 = {0: "", 1: " and a half"}
-_PARTS_OF_3 = {0: "", 1: ", second eighth", 2: ", third eighth"}
 
 
 def place_words(beat, capital=False, m=None):
@@ -188,10 +186,20 @@ def place_words(beat, capital=False, m=None):
         return musical.note_place(beat, capital, m)
     bar, pulse, part, subs, off = musical.counted_place(beat, m)
     m = m or meter.current()
-    parts = {2: _PARTS_OF_2, 3: _PARTS_OF_3}.get(subs, _PARTS_OF_A_BEAT)
-    if subs == 3 and m.sig_at_bar(bar)[1] == 16:
-        parts = {0: "", 1: ", second sixteenth", 2: ", third sixteenth"}
-    words = f"bar {bar} beat {pulse}{parts.get(part, '')}"
+    sig = m.sig_at_bar(bar)
+    if subs == 1 or part == 0:
+        tail = ""
+    elif subs == 2:
+        tail = _PARTS_OF_2.get(part, "")
+    elif subs == 3:
+        unit = meter.unit_name(sig).replace(" note", "")
+        tail = f", {'second' if part == 1 else 'third'} {unit}"
+    elif subs == 4:
+        tail = _PARTS_OF_A_BEAT.get(part, "")
+    else:
+        unit = meter.unit_name(sig).replace(" note", "")
+        tail = f", {meter._ordinal(part + 1)} {unit}"
+    words = f"bar {bar} beat {pulse}{tail}"
     if off > 0.04:
         words = "a little after " + words
     elif off < -0.04:

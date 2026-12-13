@@ -510,7 +510,7 @@ def copy_bars(song, beat, bars):
     if not tracks:
         return None, f"{which[0].upper() + which[1:]} {'is' if bars == 1 else 'are'} empty, so nothing was copied."
     clip = {"beats": b - a, "bars": bars, "from_bar": bar, "tracks": tracks, "sections": sections,
-            "meter": [list(sig) for sig in m.sigs(bar, bars)]}      # each bar keeps its time signature
+            "meter": [meters.as_list(sig) for sig in m.sigs(bar, bars)]}      # each bar keeps its time signature
     # The tempo they were played at, and its changes, and the markers in them.
     clip["tempo"], clip["tempo_changes"] = song.tempos.cut(a, b)
     clip["markers"] = [{"beat": mk["beat"] - a, "name": mk["name"]} for mk in song.markers

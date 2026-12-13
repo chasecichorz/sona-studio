@@ -630,7 +630,7 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
         said.append(f"The time is the file's: {_meter_words(file_meter)}.")
     elif any(m.sig_at_bar(m.bar_of(start) + bar - 1) != sig for bar, sig in file_meter):
         said.append(f"The file is in {_meter_words(file_meter)}, and the song is in "
-                    f"{musical.time_signature(*m.sig_at(start))} there, so the file's bars are not the song's. "
+                    f"{musical.time_signature(m.sig_at(start))} there, so the file's bars are not the song's. "
                     f"Control+Shift+T sets the song's time signature at a bar.")
     if len(midi["parts"]) > MAX_TRACKS:
         said.append(f"The file has {len(midi['parts'])} tracks; the first {MAX_TRACKS} were taken.")
@@ -644,16 +644,24 @@ def into_song(song, midi, at_beat, file_name, gm=True, take_tempo=False, take_ke
 
 def _meter_words(changes):
     """'three-four time', 'four-four time, three-four time from bar 9'."""
-    first = musical.time_signature(*changes[0][1])
-    rest = [f"{musical.time_signature(*sig)} from bar {bar}" for bar, sig in changes[1:]]
+    first = musical.time_signature(changes[0][1])
+    rest = [f"{musical.time_signature(sig)} from bar {bar}" for bar, sig in changes[1:]]
     return ", ".join([first] + rest)
 
 
 def time_event(sig):
     """A time signature meta event's body: numerator, the denominator as a
     power of two, MIDI clocks to a click (24 to a quarter note; a dotted
-    quarter in six-eight), and 8 thirty-second notes to a quarter."""
-    return bytes([sig[0], {2: 1, 4: 2, 8: 3, 16: 4}[sig[1]], int(round(24 * meters.pulse_length(sig))), 8])
+    quarter in six-eight), and 8 thirty-second notes to a quarter. Standard
+    MIDI only writes powers of two (1 to 64); an irrational bottom number
+    uses the nearest power of two."""
+    import math
+    pow2 = {1: 0, 2: 1, 4: 2, 8: 3, 16: 4, 32: 5, 64: 6}
+    dd = pow2.get(sig[1])
+    if dd is None:
+        dd = max(0, min(6, int(round(math.log2(max(1, sig[1]))))))
+    clocks = max(1, min(255, int(round(24 * meters.pulse_length(sig)))))
+    return bytes([max(1, min(255, sig[0])), dd, clocks, 8])
 
 
 # ----- out of a song -----

@@ -434,8 +434,8 @@ class Song:
             return ""
         end = beat + length * times
         bar = self.meter.bar_of(end - 0.001)
-        words = (f"{loop['name']} is in {musical.time_signature(*own)} and the song is in "
-                 f"{musical.time_signature(*here)} here, so its bars are not the song's")
+        words = (f"{loop['name']} is in {musical.time_signature(own)} and the song is in "
+                 f"{musical.time_signature(here)} here, so its bars are not the song's")
         if self.meter.on_bar_line(end):
             return words + f": it ends with bar {bar}."
         words += f": it ends inside bar {bar}, at {place_words(end, False, self.meter)}."
@@ -549,13 +549,15 @@ class Song:
         words to say."""
         sig = meter.valid(sig)
         if sig is None:
-            return "That is not a time signature. The top number is 1 to 16, the bottom 2, 4, 8 or 16."
+            return (f"That is not a time signature. The top number is 1 to "
+                    f"{meter.MOST_BEATS}, the bottom 1 to 64 (like 4, 8, 16, 32, 64, or 3, 6, 12), "
+                    f"or grouped like 2+2+3/8.")
         bar = max(1, min(MAX_BARS, int(bar)))
         now = self.meter.sig_at_bar(bar)
-        said = musical.time_signature(*sig)
+        said = musical.time_signature(sig)
         if now == sig:
             return f"Bar {bar} is in {said} already."
-        self.change(f"time signature from bar {bar}, {musical.time_signature(*now)} to {said}")
+        self.change(f"time signature from bar {bar}, {musical.time_signature(now)} to {said}")
         self.meter.set_from(bar, sig)
         for s in self.sections:
             s["beat"] = self.meter.bar_start_of(s["beat"])
@@ -567,7 +569,7 @@ class Song:
         else:
             words = f"Now in {said} from bar {bar}."
         if later:
-            words += f" At bar {later[0][0]} it changes to {musical.time_signature(*later[0][1])}."
+            words += f" At bar {later[0][0]} it changes to {musical.time_signature(later[0][1])}."
         return words
 
     def meter_words(self, beat=None):
@@ -577,9 +579,9 @@ class Song:
         changes = self.meter.changes
         if beat is not None and len(changes) > 1:
             bar = self.meter.bar_of(beat)
-            return f"{musical.time_signature(*self.meter.sig_at_bar(bar))} here"
-        first = musical.time_signature(*changes[0][1])
-        rest = [f"{musical.time_signature(*sig)} from bar {b}" for b, sig in changes[1:]]
+            return f"{musical.time_signature(self.meter.sig_at_bar(bar))} here"
+        first = musical.time_signature(changes[0][1])
+        rest = [f"{musical.time_signature(sig)} from bar {b}" for b, sig in changes[1:]]
         return ", ".join([first] + rest)
 
     def set_key(self, root, mode):

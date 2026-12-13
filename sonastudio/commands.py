@@ -190,6 +190,7 @@ COMMANDS = [
     _c("tempo-here", "Song", "Tempo change at the playhead...", "Shift+T", group=3),
     _c("tempos", "Song", "Tempo changes...", "Control+Shift+P", group=3),
     _c("meter-here", "Song", "Time signature from this bar...", "Control+Shift+T", group=3),
+    _c("meter-grouped", "Song", "Grouped time signature from this bar...", group=3),
     _c("follow-key", "Song", "Recorded loops follow the song's key", "K", kind="check", group=3),
     _c("midi-scale", "Song", "Scale of the song...", "Shift+K", where="Song", group=3),
     _c("marker-add", "Song", "Add a marker at the playhead", "Control+J", group=4),
