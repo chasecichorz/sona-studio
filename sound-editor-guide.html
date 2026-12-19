@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sona Sound Editor guide</title>
+</head>
+<body>
+<h1>Sona Sound Editor guide</h1>
+<p>Sona Sound Editor edits one sound file at a time, by ear and with the
+keyboard: a recording, a podcast, a voice message, a song. Open the file,
+move through it while you listen, mark a part, and cut, copy, paste,
+delete or change it. Save writes it back to the same file. There are no
+tracks, bars or tempo: places are said in minutes, seconds and
+milliseconds.</p>
+<p>F1 opens this guide. Shift+F1 lists every key in the window itself.</p>
+
+<h2 id="window">1. The window</h2>
+<p>The window has a menu bar (F10), the sound (Alt+S) and Messages
+(Alt+A), where everything said is kept to read again. Tab moves between
+the sound and Messages. The keys work on the sound.</p>
+
+<h2 id="open">2. Opening and saving</h2>
+<p>Open a file with Control+O, or name it when starting:
+<kbd>sona-sound-editor recording.mp3</kbd>. WAV, FLAC, MP3, Ogg Vorbis,
+Opus, M4A and AIFF files can be opened.</p>
+<p>Control+S saves: it writes the changes back over the file the sound came
+from, in its own kind (an MP3 stays an MP3). The first time, it asks
+whether to write over the file. MP3, Ogg, Opus and M4A lose a little
+quality each time they are written, so it says so. Control+Shift+S saves
+to another file; the ending of its name (.wav, .flac, .mp3, .ogg, .opus,
+.m4a) says what kind.</p>
+<p>Control+N starts a new, empty sound, to paste into.</p>
+
+<h2 id="moving">3. Moving by ear</h2>
+<p>The cursor is a place in the sound. Each move says where it is, and
+plays a moment of sound there (Play, Hear a moment of sound after each
+move, switches that off).</p>
+<ul>
+<li>Left and Right: a tenth of a second.</li>
+<li>Control+Left and Control+Right: a second.</li>
+<li>Page Up and Page Down: ten seconds.</li>
+<li>Comma and Period: ten milliseconds, for a cut just so.</li>
+<li>Home and End: the start and the end.</li>
+<li>Control+G: go to a time, typed as seconds (83.5) or minutes and seconds (1:23.5).</li>
+<li>Slash: where the cursor is, and how long the sound is.</li>
+</ul>
+<p>To find pauses, ums and coughs: Alt+Right goes to the next sound after a
+silence, Alt+Left to the one before; Alt+Shift+Right goes to the next
+silence, Alt+Shift+Left to the one before. Each says how long the sound
+or the silence is. Silence here is quieter than 45 decibels under full
+level for a fifth of a second or more.</p>
+
+<h2 id="playing">4. Playing</h2>
+<p>Space plays from the cursor and stops; the cursor goes back to where
+playing began, so you can listen again. Shift+Space stops with the cursor
+where it stopped: listen, and stop at the place you want to cut.
+Control+Space plays the selection. Shift+Comma plays the two seconds before
+the cursor, Shift+Period the two seconds after it.</p>
+<p>Control+R records from the microphone (the input chosen in the sound
+settings) at the cursor. Control+R again, or Escape, stops: what was
+recorded goes in at the cursor, what came after it moves on, and the
+recording is selected, so Control+Space hears it and Control+Z takes it
+away. To record a new file, press Control+N first.</p>
+
+<h2 id="selecting">5. Selecting</h2>
+<p>[ marks the start of the selection at the cursor and ] its end; each
+says how long the selection is. S says the selection again: where it is
+and how long. Control+A selects all; Shift+Home selects from the start to
+the cursor, Shift+End from the cursor to the end. Control+[ and Control+]
+take the cursor to the selection's start and end. Escape clears the
+selection.</p>
+
+<h2 id="editing">6. Editing</h2>
+<ul>
+<li>Delete takes the selection away, and what came after it moves up: the gap closes.</li>
+<li>Control+X cuts the selection (the gap closes), Control+C copies it.</li>
+<li>Control+V pastes at the cursor: what is after the cursor moves on, and
+what was pasted is selected, so Control+Space hears it. What was copied
+stays copied when another file is opened, so parts of two files can be
+put together.</li>
+<li>Control+Shift+V mixes what was copied into the sound from the cursor on,
+like a voice over music.</li>
+<li>Control+T keeps only the selection.</li>
+<li>Control+I inserts silence at the cursor.</li>
+<li>Control+Z undoes, Control+Y (or Control+Shift+Z) redoes, each saying
+what it undid. Undo puts the sound back exactly as it was.</li>
+</ul>
+<p>After each edit a moment of sound round it is played, so you hear the
+join (Play, Hear each edit, switches that off).</p>
+
+<h2 id="effects">7. Effects</h2>
+<p>The Effects menu (Alt+C) changes the selection, or the whole sound when
+nothing is selected.</p>
+<ul>
+<li>Volume: decibels louder, or quieter.</li>
+<li>Normalize: as loud as it can be, its loudest moment a decibel under full level.</li>
+<li>Fade in and Fade out, over the selection.</li>
+<li>Reverse: backwards.</li>
+<li>Mono: both sides the same.</li>
+<li>Pitch: semitones higher or lower, the speed kept.</li>
+<li>Tempo: faster or slower, the pitch kept.</li>
+<li>Speed: faster and higher, or slower and lower, like a tape.</li>
+<li>Reduce background noise: steady noise like hiss, hum or a fan, light,
+medium or strong. It learns how loud the noise is from the quietest
+stretch of the part, or, better, from noise you teach it: select a moment
+with only the background noise and choose Learn the background noise from
+the selection first.</li>
+<li>Strip silence: takes the silences out, keeping a moment before and
+after each sound.</li>
+</ul>
+
+<h2 id="commands">8. Every command</h2>
+<!-- commands: made from sonastudio/soundeditor.py by tools/commands-in-guide.py -->
+<h3>File (Alt+F)</h3>
+<ul>
+<li>New, empty sound: <kbd>Control+N</kbd></li>
+<li>Open a sound file: <kbd>Control+O</kbd></li>
+<li>Save: <kbd>Control+S</kbd></li>
+<li>Save as: <kbd>Control+Shift+S</kbd></li>
+<li>Quit: <kbd>Control+Q</kbd></li>
+</ul>
+<h3>Edit (Alt+E)</h3>
+<ul>
+<li>Undo: <kbd>Control+Z</kbd></li>
+<li>Redo: <kbd>Control+Y</kbd> or <kbd>Control+Shift+Z</kbd></li>
+<li>Cut the selection: <kbd>Control+X</kbd></li>
+<li>Copy the selection: <kbd>Control+C</kbd></li>
+<li>Paste at the cursor: <kbd>Control+V</kbd></li>
+<li>Mix paste: mix it into what is there: <kbd>Control+Shift+V</kbd></li>
+<li>Delete the selection, closing the gap: <kbd>Delete</kbd></li>
+<li>Keep only the selection: <kbd>Control+T</kbd></li>
+<li>Insert silence at the cursor: <kbd>Control+I</kbd></li>
+<li>Start of the selection at the cursor: <kbd>[</kbd></li>
+<li>End of the selection at the cursor: <kbd>]</kbd></li>
+<li>Select all: <kbd>Control+A</kbd></li>
+<li>Select from the start to the cursor: <kbd>Shift+Home</kbd></li>
+<li>Select from the cursor to the end: <kbd>Shift+End</kbd></li>
+<li>Clear the selection: <kbd>Escape</kbd></li>
+<li>Say the selection: where and how long: <kbd>S</kbd></li>
+</ul>
+<h3>Go (Alt+G)</h3>
+<ul>
+<li>Where the cursor is, and how long the sound is: <kbd>Slash</kbd></li>
+<li>Go to a time: <kbd>Control+G</kbd></li>
+<li>The start: <kbd>Home</kbd></li>
+<li>The end: <kbd>End</kbd></li>
+<li>The start of the selection: <kbd>Control+[</kbd></li>
+<li>The end of the selection: <kbd>Control+]</kbd></li>
+<li>A tenth of a second back: <kbd>Left</kbd></li>
+<li>A tenth of a second on: <kbd>Right</kbd></li>
+<li>A second back: <kbd>Control+Left</kbd></li>
+<li>A second on: <kbd>Control+Right</kbd></li>
+<li>Ten seconds back: <kbd>Page Up</kbd></li>
+<li>Ten seconds on: <kbd>Page Down</kbd></li>
+<li>Ten milliseconds back: <kbd>Comma</kbd></li>
+<li>Ten milliseconds on: <kbd>Period</kbd></li>
+<li>Next sound, after a silence: <kbd>Alt+Right</kbd></li>
+<li>Previous sound: <kbd>Alt+Left</kbd></li>
+<li>Next silence: <kbd>Alt+Shift+Right</kbd></li>
+<li>Previous silence: <kbd>Alt+Shift+Left</kbd></li>
+</ul>
+<h3>Play (Alt+P)</h3>
+<ul>
+<li>Play from the cursor, or stop: <kbd>Space</kbd></li>
+<li>Stop, and the cursor stays where it stopped: <kbd>Shift+Space</kbd></li>
+<li>Play the selection: <kbd>Control+Space</kbd></li>
+<li>Play the two seconds before the cursor: <kbd>Shift+Comma</kbd></li>
+<li>Play the two seconds after the cursor: <kbd>Shift+Period</kbd></li>
+<li>Record from the microphone at the cursor, or stop: <kbd>Control+R</kbd></li>
+<li>Hear a moment of sound after each move</li>
+<li>Hear each edit</li>
+</ul>
+<h3>Effects (Alt+C)</h3>
+<ul>
+<li>Volume, in decibels</li>
+<li>Normalize: as loud as it can be</li>
+<li>Fade in over the selection</li>
+<li>Fade out over the selection</li>
+<li>Reverse</li>
+<li>Mono: both sides the same</li>
+<li>Pitch, in semitones</li>
+<li>Tempo: faster or slower, the pitch kept</li>
+<li>Speed: faster and higher, or slower and lower</li>
+<li>Learn the background noise from the selection</li>
+<li>Reduce background noise</li>
+<li>Strip silence</li>
+</ul>
+<h3>Help (Alt+H)</h3>
+<ul>
+<li>Guide: <kbd>F1</kbd></li>
+<li>Keys: <kbd>Shift+F1</kbd></li>
+<li>About Sona Sound Editor</li>
+</ul>
+<!-- commands: end -->
+
+<h2 id="about">9. About</h2>
+<p>Sona Sound Editor comes with Sona Studio and is free software (AGPL 3
+or later). ffmpeg reads and writes the files and makes the effects (with
+Rubber Band for pitch and tempo, and ffmpeg's own FFT denoiser for
+background noise); Sona Studio's sound engine plays the sound and finds
+its silences. While a sound is edited, a working copy of it is kept in
+the cache folder (.cache/sona-sound-editor), and taken away when the
+editor closes.</p>
+</body>
+</html>

@@ -1,0 +1,1149 @@
+#!/usr/bin/env python3
+"""Sona Sound Editor: edit one sound file by ear and with the keyboard.
+
+Open a sound file (WAV, FLAC, MP3, Ogg, Opus, M4A), move through it,
+mark a part, and cut, copy, paste, delete or change it. Save writes it
+back to the same file, in its own kind. Times are said in minutes,
+seconds and milliseconds.
+
+    sona-sound-editor [FILE]
+
+Keys:
+    F10                 the menu bar: File, Edit, Go, Play, Effects, Help.
+                        Every command is in it, with its key
+    Alt+F, Alt+E, Alt+G, Alt+P, Alt+C, Alt+H  open File, Edit, Go, Play,
+                        Effects, Help
+    Alt+S, Alt+A        go to the sound, to Messages (Tab moves between them)
+
+  Moving (each move says where the cursor is, and plays a moment there)
+    Left, Right         a tenth of a second back, on
+    Control+Left, Control+Right  a second back, on
+    Page Up, Page Down  ten seconds back, on
+    Comma, Period       ten milliseconds back, on
+    Home, End           the start, the end
+    Control+[, Control+]  the start of the selection, its end
+    Alt+Right, Alt+Left  the next sound after a silence, the one before
+    Alt+Shift+Right, Alt+Shift+Left  the next silence, the one before
+    Control+G           go to a time, typed like 83.5 or 1:23.5
+    Slash               where the cursor is, and how long the sound is
+
+  Playing
+    Space               play from the cursor, or stop (the cursor goes back
+                        to where playing began)
+    Shift+Space         stop, and the cursor stays where it stopped
+    Control+Space       play the selection
+    Shift+Comma, Shift+Period  play the two seconds before the cursor,
+                        the two seconds after it
+    Control+R           record from the microphone at the cursor; Control+R
+                        again (or Escape) stops, and what was recorded goes
+                        in there, selected
+
+  Selecting
+    [ and ]             the start of the selection at the cursor, its end
+    Control+A           select all
+    Shift+Home, Shift+End  select from the start to the cursor, from the
+                        cursor to the end
+    Escape              clear the selection (while playing or recording: stop)
+    S                   say the selection: where it is and how long
+
+  Editing
+    Delete              delete the selection: what comes after it moves up
+    Control+X, Control+C  cut the selection, copy it
+    Control+V           paste at the cursor (what is after it moves on);
+                        what is pasted is selected
+    Control+Shift+V     mix paste: mix what was copied into the sound from
+                        the cursor on
+    Control+T           keep only the selection
+    Control+I           insert silence at the cursor
+    Control+Z, Control+Y  undo, redo; each says what it undid
+    Control+Shift+Z     redo too
+
+  Effects (the Effects menu, Alt+C), on the selection, or on the whole
+  sound when nothing is selected: volume, normalize, fade in, fade out,
+  reverse, mono, pitch, tempo, speed, learn the background noise, reduce
+  background noise (light, medium, strong), strip silence.
+
+  Files
+    Control+O           open a sound file
+    Control+N           a new, empty sound
+    Control+S           save: write it back over the file it came from, in
+                        its own kind (asked once)
+    Control+Shift+S     save as another file; its ending (.wav, .flac, .mp3,
+                        .ogg, .opus, .m4a) says what kind
+    Control+Q           quit
+    F1                  the guide, in the web browser
+    Shift+F1            these keys, and every command by menu
+"""
+
+import os
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for _p in (os.path.join(HERE, "..", "share", "sona-studio"), HERE):
+    if os.path.isdir(os.path.join(_p, "sonastudio")):
+        sys.path.insert(0, os.path.abspath(_p))
+        break
+
+from sonastudio import soundeditor as se  # noqa: E402
+from sonastudio import sounddoc as sd  # noqa: E402
+
+NAME = se.NAME
+DEBUG = bool(os.environ.get("SONA_SOUND_EDITOR_DEBUG"))     # what is said, on standard output
+HELP = __doc__.split("Keys:\n", 1)[1]
+
+
+def guide_path():
+    for p in (os.path.join(HERE, "..", "share", "doc", "sona-studio", "sound-editor-guide.html"),
+              os.path.join(HERE, "sound-editor-guide.html")):
+        if os.path.isfile(p):
+            return os.path.abspath(p)
+    return None
+
+
+def work_folder():
+    """Where the working files go: the cache, not the memory (a sound can
+    be big); folders of editors no longer running are taken away."""
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    top = os.path.join(base, "sona-sound-editor")
+    os.makedirs(top, exist_ok=True)
+    for name in os.listdir(top):
+        if name.isdigit() and int(name) != os.getpid():
+            try:
+                os.kill(int(name), 0)
+            except ProcessLookupError:
+                import shutil
+                shutil.rmtree(os.path.join(top, name), ignore_errors=True)
+            except OSError:
+                pass
+    return os.path.join(top, str(os.getpid()))
+
+
+def music_folder():
+    try:
+        out = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True, timeout=3).stdout.strip()
+        if out and os.path.isdir(out):
+            return out
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.expanduser("~")
+
+
+def run_gui():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import GLib, Gdk, Gtk
+    from sonastudio import a11y
+    from sonastudio.engine import Engine
+
+    class Window(Gtk.Window):
+        def __init__(self):
+            super().__init__(title=NAME)
+            self.set_default_size(640, 420)
+            self.doc = sd.SoundDoc(work_folder())
+            self.clip = None                # what was copied (sounddoc.Clip)
+            self.settings = se.load_settings()
+            self.busy = False
+            self.playing = False
+            self.whole = False              # what plays is the sound from the cursor (not a moment of it)
+            self.play_origin = 0.0          # where in the sound the file played begins, seconds
+            self.play_began = 0             # the cursor when playing began (frames)
+            self.play_to = None             # seconds in the file played where it stops
+            self.play_serial = 0
+            self.played_file = None         # a part written to play it (deleted after)
+            self.poll_timer = 0
+            self.scan = None                # (working file, sounds) from the engine
+            self.engine = None
+            self.engine_ok = False
+            self.checks = {}
+            self.recorder = None            # parecord, while recording (its process)
+            self.record_raw = None
+            self.announce_ok = self.can_announce()
+
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            self.add(box)
+            self.menubar = Gtk.MenuBar()
+            box.pack_start(self.menubar, False, False, 0)
+            self.build_menus()
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            inner.set_border_width(8)
+            box.pack_start(inner, True, True, 0)
+            self.status = Gtk.Label(label="", xalign=0)
+            self.status.set_line_wrap(True)
+            inner.pack_start(self.status, False, False, 0)
+            # The sound: one line, which has the keys (a list whose letters
+            # are the program's: a11y.py).
+            self.sound_list = a11y.own_letter_keys(Gtk.ListBox())
+            self.sound_list.set_selection_mode(Gtk.SelectionMode.BROWSE)
+            self.sound_list.get_accessible().set_name("Sound")
+            self.row = Gtk.ListBoxRow()
+            self.row_label = Gtk.Label(label="", xalign=0)
+            self.row_label.set_margin_start(6)
+            self.row.add(self.row_label)
+            self.sound_list.add(self.row)
+            self.sound_frame = self.titled(PARTS_LABEL["sound"], self.sound_list)
+            inner.pack_start(self.sound_frame, False, False, 0)
+            self.log = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
+            self.log.get_accessible().set_name("Messages")
+            sc = Gtk.ScrolledWindow()
+            sc.set_min_content_height(160)
+            sc.add(self.log)
+            self.log_frame = self.titled(PARTS_LABEL["messages"], sc)
+            inner.pack_start(self.log_frame, True, True, 0)
+            self.connect("key-press-event", self.on_key)
+            self.connect("delete-event", self.on_close)
+            self.refresh()
+            self.start_engine()
+
+        # ----- building -----
+        def titled(self, mnemonic, child):
+            frame = Gtk.Frame()
+            label = Gtk.Label(label=mnemonic, use_underline=True)
+            label.set_mnemonic_widget(child)
+            frame.set_label_widget(label)
+            frame.add(child)
+            return frame
+
+        def build_menus(self):
+            for menu_name, mnemonic in se.MENUS:
+                top = Gtk.MenuItem.new_with_mnemonic(mnemonic)
+                menu = Gtk.Menu()
+                menu.get_accessible().set_name(menu_name)
+                top.set_submenu(menu)
+                group = None
+                for cmd in se.in_menu(menu_name):
+                    if group is not None and cmd.group != group:
+                        menu.append(Gtk.SeparatorMenuItem())
+                    group = cmd.group
+                    if cmd.kind == "check":
+                        mi = Gtk.CheckMenuItem(label=cmd.label)
+                        mi.set_active(bool(self.settings.get(cmd.id)))
+                        self.checks[cmd.id] = mi
+                        mi.connect("toggled", lambda w, c=cmd.id: self.toggle_setting(c, w.get_active()))
+                    else:
+                        mi = Gtk.MenuItem(label=cmd.label)
+                        mi.connect("activate", lambda _w, c=cmd.id: GLib.idle_add(lambda: self.do(c) and False))
+                    accel = se.accelerator(cmd.keys[0]) if cmd.keys else None
+                    if accel:
+                        key, mods = Gtk.accelerator_parse(accel)
+                        if key:
+                            mi.get_child().set_accel(key, mods)
+                    menu.append(mi)
+                self.menubar.append(top)
+
+        # ----- speech (as Sona Studio speaks) -----
+        def can_announce(self):
+            try:
+                gi.require_version("Atk", "1.0")
+                from gi.repository import Atk, GObject
+                return "announcement" in GObject.signal_list_names(Atk.Object)
+            except (ImportError, ValueError):
+                return False
+
+        def say(self, text, log=True):
+            """Adds a line to Messages (unless log is False: places, which
+            would be too many), and has the screen reader say it."""
+            if not text:
+                return
+            if log:
+                buf = self.log.get_buffer()
+                follow = not self.log.is_focus() or buf.get_iter_at_mark(buf.get_insert()).is_end()
+                if buf.get_char_count():
+                    buf.insert(buf.get_end_iter(), "\n")
+                buf.insert(buf.get_end_iter(), text)
+                if buf.get_line_count() > 300:
+                    buf.delete(buf.get_start_iter(), buf.get_iter_at_line(buf.get_line_count() - 300))
+                if follow:
+                    buf.place_cursor(buf.get_end_iter())
+            if DEBUG:
+                print("say " + " ".join(text.split()), flush=True)
+            if self.announce_ok:
+                try:
+                    self.get_accessible().emit("announcement", text)
+                    return
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                subprocess.Popen(["spd-say", "-P", "message", "--", text],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+
+        def refresh(self):
+            d = self.doc
+            text = f"{d.name}{', changed' if d.changed else ''}, {sd.time_words(d.seconds())}"
+            if self.row_label.get_text() != text:
+                self.row_label.set_text(text)
+                self.row.get_accessible().set_name(text)
+            sel = d.selection()
+            status = f"{d.name}. Cursor {sd.clock(d.seconds(d.cursor))} of {sd.clock(d.seconds())}."
+            if sel:
+                status += f" Selected {sd.clock(d.seconds(sel[0]))} to {sd.clock(d.seconds(sel[1]))}."
+            self.status.set_text(status)
+            self.set_title(f"{d.name}{' (changed)' if d.changed else ''} - {NAME}")
+
+        # ----- the engine -----
+        def start_engine(self):
+            try:
+                self.engine = Engine(on_main=lambda f, m: GLib.idle_add(lambda: f(m) and False),
+                                     on_event=self.on_event, gone_error="")
+            except OSError as e:
+                self.engine = None
+                self.say(f"The sound engine could not start: {e.strerror}. The sound can be edited, not heard.")
+                return
+
+            def ready():
+                self.engine.ready.wait(60)
+                GLib.idle_add(lambda: self.engine_ready() and False)
+            threading.Thread(target=ready, daemon=True).start()
+
+        def engine_ready(self):
+            self.engine_ok = self.engine is not None and not self.engine.gone
+            if not self.engine_ok:
+                self.say("The sound engine did not start. The sound can be edited, not heard.")
+
+        def on_event(self, msg):
+            if msg.get("event") == "gone" and self.engine_ok:
+                self.engine_ok = False
+                self.playing = False
+                self.say("The sound engine stopped. Quit and open Sona Sound Editor again to hear the sound.")
+
+        def can_hear(self, say=True):
+            if self.engine is None or not self.engine_ok:
+                if say:
+                    self.say("The sound engine is not running, so nothing can be heard.")
+                return False
+            return True
+
+        def play_file(self, path, origin, start, stop=None, seconds=None):
+            """Plays a file of the sound from "start" seconds into it; it
+            begins "origin" seconds into the sound; stops at "stop"."""
+            if not self.can_hear():
+                return
+            self.play_serial += 1
+            serial = self.play_serial
+            self.play_origin, self.play_to, self.play_at = origin, stop, start
+            length = seconds if seconds is not None else self.doc.seconds()
+
+            def go(msg):
+                if serial != self.play_serial:
+                    return
+                if not msg.get("ok"):
+                    self.say(msg.get("error") or "The sound could not be played.")
+                    return
+                self.engine.send("play", self.on_play, loop=None, **{"from": start})
+            self.engine.send("song", go, **se.engine_song(path, length))
+            self.playing = True
+            self.whole = stop is None and path == self.doc.work
+            if not self.poll_timer:
+                self.poll_timer = GLib.timeout_add(50, self.poll)
+
+        def on_play(self, msg):
+            if not msg.get("ok"):
+                self.playing = False
+                self.say(msg.get("error") or "The sound could not be played.")
+
+        def play_part(self, a, b):
+            """Plays frames a to b, as a file of their own."""
+            if b <= a or not self.can_hear():
+                return
+            self.forget_played()
+            self.played_file = self.doc.region(a, b, wav=True)
+            secs = self.doc.seconds(b - a)
+            self.play_file(self.played_file, self.doc.seconds(a), 0.0, stop=secs, seconds=secs)
+
+        def forget_played(self):
+            if self.played_file:
+                try:
+                    os.remove(self.played_file)
+                except OSError:
+                    pass
+                self.played_file = None
+
+        def poll(self):
+            if not self.playing or self.engine is None:
+                self.poll_timer = 0
+                return False
+            self.engine.send("state", self.on_poll)
+            return True
+
+        def on_poll(self, msg):
+            if not self.playing or not msg.get("ok"):
+                return
+            at = float(msg.get("seconds", 0.0))
+            self.play_at = at
+            end = self.play_to if self.play_to is not None else self.doc.seconds() - self.play_origin
+            if at >= end - 0.001 or (msg.get("playing") is False and at > 0.05):
+                self.stop(quiet=True)
+                if self.play_to is None:
+                    self.say("The end.", log=False)
+
+        def stop(self, here=False, quiet=False):
+            if self.engine is not None:
+                self.engine.send("stop")
+            was = self.playing
+            self.playing = False
+            self.play_serial += 1
+            if self.poll_timer:
+                GLib.source_remove(self.poll_timer)
+                self.poll_timer = 0
+            if was and here:
+                self.doc.move(self.doc.frame_at(self.play_origin + getattr(self, "play_at", 0.0)))
+                self.refresh()
+                if not quiet:
+                    self.say(f"Stopped at {self.doc.words_at(self.doc.cursor)}.", log=False)
+            return was
+
+        def hear_around(self, frames):
+            """After an edit, a moment of sound round it, if wanted."""
+            if not self.settings["hear-edits"] or not self.can_hear(say=False):
+                return
+            d = self.doc
+            a = max(0, frames - int(se.HEAR_BEFORE * d.rate))
+            b = min(d.frames, frames + int(se.HEAR_AFTER * d.rate))
+            self.play_part(a, b)
+
+        # ----- doing things -----
+        def do(self, cid):
+            if DEBUG:
+                print(f"command {cid}", flush=True)
+            act = getattr(self, "cmd_" + cid.replace("-", "_"), None)
+            if act is None:
+                return False
+            if self.busy and cid not in ("guide", "keys", "about", "where", "say-selection", "quit"):
+                self.say("Still working on the last change. A moment.")
+                return True
+            if self.recorder is not None and cid not in ("record", "guide", "keys", "about", "where", "quit"):
+                self.say("Recording. Control+R stops it.")
+                return True
+            act()
+            return True
+
+        def toggle_setting(self, cid, on):
+            if self.settings.get(cid) == on:
+                return
+            self.settings[cid] = on
+            se.save_settings(self.settings)
+            words = {"hear-moves": ("A moment of sound is played after each move.", "Moves are only said."),
+                     "hear-edits": ("A moment of sound is played round each edit.", "Edits are only said.")}[cid]
+            self.say(f"{se.BY_ID[cid].label}: {'on' if on else 'off'}. {words[0 if on else 1]}")
+
+        def edit(self, work, hear=None, after=None):
+            """Does an edit of the sound on a thread of its own (ffmpeg can
+            take a while); says what it did, or why not."""
+            self.stop()
+            self.busy = True
+            self.say("Working.", log=False)
+
+            def job():
+                try:
+                    result = work()
+                    error = None
+                except sd.EditError as e:
+                    result, error = None, str(e)
+                except OSError as e:
+                    result, error = None, f"That could not be done: {e.strerror}."
+                GLib.idle_add(lambda: finish(result, error) and False)
+
+            def finish(result, error):
+                self.busy = False
+                self.scan = None
+                self.refresh()
+                if error:
+                    self.say(error)
+                    return
+                if after:
+                    after(result)
+                    return
+                self.say(result)
+                if hear is not None:
+                    self.hear_around(hear() if callable(hear) else hear)
+            threading.Thread(target=job, daemon=True).start()
+
+        def quick(self, fn):
+            """A change that is quick, done at once (marks, the selection)."""
+            try:
+                words = fn()
+            except sd.EditError as e:
+                words = str(e)
+            self.refresh()
+            self.say(words)
+
+        # ----- File -----
+        def keep_changes(self):
+            if not self.doc.changed:
+                return True
+            answer = self.ask_choice(f"Save the changes to {self.doc.name}?",
+                                     [("Cancel", "cancel"), ("Don't save", "no"), ("Save", "yes")])
+            if answer == "yes":
+                return self.save_now(wait=True)
+            return answer == "no"
+
+        def cmd_new(self):
+            if not self.keep_changes():
+                return
+            self.stop()
+            self.doc.new(48000, 2)
+            self.refresh()
+            self.say("A new, empty sound: stereo, 48 kilohertz. Paste into it, or insert silence.")
+
+        def cmd_open(self):
+            if not self.keep_changes():
+                return
+            dialog = Gtk.FileChooserDialog(title="Open a sound file", transient_for=self,
+                                           action=Gtk.FileChooserAction.OPEN)
+            dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            flt = Gtk.FileFilter()
+            flt.set_name("Sound files")
+            for ext in sd.READS:
+                flt.add_pattern("*" + ext)
+                flt.add_pattern("*" + ext.upper())
+            dialog.add_filter(flt)
+            folder = self.settings.get("folder") or music_folder()
+            if os.path.isdir(folder):
+                dialog.set_current_folder(folder)
+            answer = dialog.run()
+            path = dialog.get_filename()
+            dialog.destroy()
+            if answer == Gtk.ResponseType.OK and path:
+                self.open_path(path)
+
+        def open_path(self, path):
+            self.stop()
+            self.settings["folder"] = os.path.dirname(os.path.abspath(path))
+            se.save_settings(self.settings)
+            self.say(f"Opening {os.path.basename(path)}.", log=False)
+            self.edit(lambda: self.doc.open(path), after=self.opened)
+
+        def opened(self, words):
+            self.say(words + " Space plays it; Shift+F1 lists the keys.")
+            self.sound_list.select_row(self.row)
+            self.row.grab_focus()
+
+        def cmd_save(self):
+            self.save_now()
+
+        def save_now(self, wait=False):
+            d = self.doc
+            if d.path is None or os.path.splitext(d.path)[1].lower() not in sd.WRITES:
+                return self.save_as(wait)
+            if not d.confirmed:
+                ext = os.path.splitext(d.path)[1].lower()
+                kind = sd.WRITES[ext]
+                lossy = ext in (".mp3", ".ogg", ".oga", ".opus", ".m4a", ".aac")
+                answer = self.ask_choice(
+                    f"Save writes the changes over {d.name}, as {kind}."
+                    + (f" {kind} loses a little quality each time it is written." if lossy else "")
+                    + " Write over it?",
+                    [("Cancel", None), ("Save as another file", "as"), ("Write over it", "yes")])
+                if answer == "as":
+                    return self.save_as(wait)
+                if answer != "yes":
+                    self.say("Not saved.", log=False)
+                    return False
+                d.confirmed = True
+            return self.write(d.path, wait)
+
+        def cmd_save_as(self):
+            self.save_as()
+
+        def save_as(self, wait=False):
+            d = self.doc
+            dialog = Gtk.FileChooserDialog(title="Save the sound as", transient_for=self,
+                                           action=Gtk.FileChooserAction.SAVE)
+            dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            dialog.set_do_overwrite_confirmation(True)
+            folder = os.path.dirname(d.path) if d.path else (self.settings.get("folder") or music_folder())
+            if os.path.isdir(folder):
+                dialog.set_current_folder(folder)
+            dialog.set_current_name(d.name if d.path else "New sound.wav")
+            answer = dialog.run()
+            path = dialog.get_filename()
+            dialog.destroy()
+            if answer != Gtk.ResponseType.OK or not path:
+                self.say("Not saved.", log=False)
+                return False
+            if not os.path.splitext(path)[1]:
+                path += os.path.splitext(d.path)[1] if d.path else ".wav"
+            if os.path.splitext(path)[1].lower() not in sd.WRITES:
+                self.say(f"{os.path.basename(path)}: Sona Sound Editor writes .wav, .flac, .mp3, .ogg, .opus and .m4a "
+                         "files. Choose a name ending in one of them.")
+                return False
+            d.confirmed = True
+            return self.write(path, wait)
+
+        def write(self, path, wait=False):
+            if not wait:
+                self.edit(lambda: self.doc.save_to(path))
+                return True
+            try:
+                self.say(self.doc.save_to(path))
+                self.refresh()
+                return True
+            except sd.EditError as e:
+                self.say(str(e))
+                return False
+
+        def cmd_quit(self):
+            self.on_close()
+
+        # ----- recording -----
+        def cmd_record(self):
+            if self.recorder is not None:
+                self.stop_recording()
+                return
+            self.stop()
+            raw = self.doc.record_file()
+            try:
+                self.recorder = subprocess.Popen(self.doc.record_command(raw), stdin=subprocess.DEVNULL,
+                                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            except OSError:
+                self.say("parecord, which records from the microphone, is not there.")
+                return
+            self.record_raw = raw
+            self.record_began = time.monotonic()
+            self.say(f"Recording at {self.doc.words_at(self.doc.cursor)}. Control+R stops.")
+            GLib.timeout_add(500, self.recording_alive)
+
+        def recording_alive(self):
+            rec = self.recorder
+            if rec is None:
+                return False
+            if rec.poll() is None:
+                return True
+            # It stopped by itself: the microphone could not be opened.
+            err = (rec.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
+            self.recorder = None
+            self.say("Recording stopped: the microphone could not be used. " + (err[-1][:160] if err else ""))
+            self.finish_recording()
+            return False
+
+        def stop_recording(self):
+            rec, self.recorder = self.recorder, None
+            if rec is None:
+                return
+            if rec.poll() is None:
+                rec.terminate()     # (only the process started above)
+                try:
+                    rec.wait(5)
+                except subprocess.TimeoutExpired:
+                    rec.kill()
+                    rec.wait()
+            self.finish_recording()
+
+        def finish_recording(self):
+            raw, self.record_raw = self.record_raw, None
+            if raw:
+                self.edit(lambda: self.doc.insert_recording(raw), hear=lambda: self.doc.start or 0)
+
+        def on_close(self, *_a):
+            if self.busy:
+                self.say("Still working on the last change. A moment.")
+                return True
+            if self.recorder is not None:
+                self.stop_recording()
+                return True
+            if not self.keep_changes():
+                return True
+            self.stop()
+            self.forget_played()
+            if self.engine is not None:
+                self.engine.close(timeout=5)
+            self.doc.close()
+            Gtk.main_quit()
+            return False
+
+        # ----- Edit -----
+        def cmd_undo(self):
+            self.edit(self.doc.undo, hear=lambda: self.doc.cursor)
+
+        def cmd_redo(self):
+            self.edit(self.doc.redo, hear=lambda: self.doc.cursor)
+
+        def cmd_copy(self):
+            try:
+                clip = self.doc.copy()
+            except sd.EditError as e:
+                self.say(str(e))
+                return
+            self.keep_clip(clip)
+            self.say(f"Copied {sd.time_words(clip.seconds())}. Control+V pastes it at the cursor.")
+
+        def keep_clip(self, clip):
+            if self.clip is not None and self.clip.path != clip.path:
+                try:
+                    os.remove(self.clip.path)
+                except OSError:
+                    pass
+            self.clip = clip
+
+        def cmd_cut(self):
+            def work():
+                clip, words = self.doc.cut()
+                self.keep_clip(clip)
+                return words
+            self.edit(work, hear=lambda: self.doc.cursor)
+
+        def cmd_paste(self):
+            self.edit(lambda: self.doc.paste(self.clip), hear=lambda: self.doc.start or 0)
+
+        def cmd_mix_paste(self):
+            self.edit(lambda: self.doc.mix_paste(self.clip), hear=lambda: self.doc.start or 0)
+
+        def cmd_delete(self):
+            self.edit(self.doc.delete, hear=lambda: self.doc.cursor)
+
+        def cmd_trim(self):
+            self.edit(self.doc.trim)
+
+        def cmd_silence(self):
+            text = self.ask_text("Insert silence", "How many seconds of silence to insert at the cursor:", "1")
+            if text is None:
+                return
+            secs = sd.parse_time(text)
+            if secs is None:
+                self.say(f"{text} is not a time.")
+                return
+            self.edit(lambda: self.doc.insert_silence(secs))
+
+        def cmd_mark_start(self):
+            self.quick(self.doc.mark_start)
+
+        def cmd_mark_end(self):
+            self.quick(self.doc.mark_end)
+
+        def cmd_select_all(self):
+            self.quick(self.doc.select_all)
+
+        def cmd_select_to_start(self):
+            self.quick(self.doc.select_to_start)
+
+        def cmd_select_to_end(self):
+            self.quick(self.doc.select_to_end)
+
+        def cmd_clear(self):
+            self.quick(self.doc.clear_selection)
+
+        def cmd_say_selection(self):
+            self.say(self.doc.selection_words(), log=False)
+
+        # ----- Go -----
+        def go(self, frames, words=None):
+            d = self.doc
+            if self.playing and self.whole:
+                d.move(frames)
+                self.refresh()
+                self.cmd_play(restart=True)
+                return
+            d.move(frames)
+            self.refresh()
+            words = words or d.words_at(d.cursor) + (", the start" if d.cursor == 0 else
+                                                     ", the end" if d.cursor >= d.frames and d.frames else "")
+            self.say(words, log=False)
+            if self.settings["hear-moves"] and d.cursor < d.frames:
+                self.play_part(d.cursor, min(d.frames, d.cursor + int(se.PREVIEW * d.rate)))
+
+        def step(self, seconds):
+            d = self.doc
+            self.go(d.cursor + int(round(seconds * d.rate)))
+
+        def cmd_back(self):
+            self.step(-se.SMALL)
+
+        def cmd_on(self):
+            self.step(se.SMALL)
+
+        def cmd_back_large(self):
+            self.step(-se.LARGE)
+
+        def cmd_on_large(self):
+            self.step(se.LARGE)
+
+        def cmd_back_long(self):
+            self.step(-se.LONG)
+
+        def cmd_on_long(self):
+            self.step(se.LONG)
+
+        def cmd_back_tiny(self):
+            self.step(-se.TINY)
+
+        def cmd_on_tiny(self):
+            self.step(se.TINY)
+
+        def cmd_start(self):
+            self.go(0)
+
+        def cmd_end(self):
+            self.go(self.doc.frames)
+
+        def cmd_go_mark_start(self):
+            if self.doc.start is None:
+                self.say("The start of the selection is not marked. [ marks it at the cursor.")
+                return
+            self.go(self.doc.start, f"Start of the selection, {self.doc.words_at(self.doc.start)}")
+
+        def cmd_go_mark_end(self):
+            if self.doc.end is None:
+                self.say("The end of the selection is not marked. ] marks it at the cursor.")
+                return
+            self.go(self.doc.end, f"End of the selection, {self.doc.words_at(self.doc.end)}")
+
+        def cmd_where(self):
+            self.say(self.doc.where_words(), log=False)
+
+        def cmd_go_time(self):
+            d = self.doc
+            text = self.ask_text("Go to a time", "Go to, in seconds or minutes and seconds (like 83.5 or 1:23.5):",
+                                 sd.clock(d.seconds(d.cursor)))
+            if text is None:
+                return
+            secs = sd.parse_time(text)
+            if secs is None:
+                self.say(f"{text} is not a time.")
+                return
+            if secs > d.seconds():
+                self.say(f"The sound is only {sd.time_words(d.seconds())} long; the cursor goes to the end.")
+            self.go(d.frame_at(secs))
+
+        def with_scan(self, then):
+            """The stretches of sound (engine's file_scan), then then(sounds)."""
+            d = self.doc
+            if self.scan and self.scan[0] == d.work:
+                then(self.scan[1])
+                return
+            if not d.frames:
+                self.say("The sound is empty.")
+                return
+            if not self.can_hear():
+                return
+            work = d.work
+
+            def scanned(msg):
+                if not msg.get("ok"):
+                    self.say(msg.get("error") or "The sound could not be measured.")
+                    return
+                if work != self.doc.work:
+                    return
+                self.scan = (work, [tuple(x) for x in msg.get("sounds") or []])
+                then(self.scan[1])
+            self.engine.send("file_scan", scanned, file=work, threshold_db=-45, min_silence=0.2)
+
+        def jump(self, what, direction):
+            def then(sounds):
+                d = self.doc
+                total = d.seconds()
+                stretches = sounds if what == "sound" else sd.silences(sounds, total)
+                got = sd.next_of(stretches, d.seconds(d.cursor), direction)
+                if got is None:
+                    self.say(f"No {'more ' if direction > 0 else ''}{what} {'after' if direction > 0 else 'before'} "
+                             f"this.", log=False)
+                    return
+                a, b = got
+                self.go(d.frame_at(a), f"{what[0].upper() + what[1:]} at {sd.time_words(a)}, "
+                                       f"{sd.time_words(b - a)} long")
+            self.with_scan(then)
+
+        def cmd_sound_next(self):
+            self.jump("sound", 1)
+
+        def cmd_sound_previous(self):
+            self.jump("sound", -1)
+
+        def cmd_silence_next(self):
+            self.jump("silence", 1)
+
+        def cmd_silence_previous(self):
+            self.jump("silence", -1)
+
+        # ----- Play -----
+        def cmd_play(self, restart=False):
+            d = self.doc
+            if self.playing and self.whole and not restart:
+                self.stop()
+                d.move(self.play_began)
+                self.refresh()
+                return
+            if not d.frames:
+                self.say("The sound is empty.")
+                return
+            if not self.can_hear():
+                return
+            if d.cursor >= d.frames:
+                d.move(0)
+                self.say("The cursor is at the end, so it plays from the start.", log=False)
+            self.play_began = d.cursor
+            self.forget_played()
+            self.play_file(d.work, 0.0, d.seconds(d.cursor))
+
+        def cmd_stop_here(self):
+            if not self.stop(here=True):
+                self.say("Nothing is playing.", log=False)
+
+        def cmd_play_selection(self):
+            sel = self.doc.selection()
+            if sel is None:
+                self.say(self.doc.selection_words())
+                return
+            self.stop()
+            self.play_part(*sel)
+
+        def cmd_play_before(self):
+            d = self.doc
+            self.stop()
+            if not d.cursor:
+                self.say("The cursor is at the start: nothing before it.", log=False)
+                return
+            self.play_part(max(0, d.cursor - 2 * d.rate), d.cursor)
+
+        def cmd_play_after(self):
+            d = self.doc
+            self.stop()
+            if d.cursor >= d.frames:
+                self.say("The cursor is at the end: nothing after it.", log=False)
+                return
+            self.play_part(d.cursor, min(d.frames, d.cursor + 2 * d.rate))
+
+        # ----- Effects -----
+        def effect(self, fn, *args):
+            self.edit(lambda: fn(*args), hear=lambda: self.doc.part()[0])
+
+        def cmd_volume(self):
+            text = self.ask_text("Volume", f"Decibels louder, or less than 0 for quieter, for {self.doc.part()[2]}:", "3")
+            if text is None:
+                return
+            try:
+                db = float(text.replace(",", ".").lower().replace("db", "").strip())
+            except ValueError:
+                self.say(f"{text} is not a number of decibels.")
+                return
+            self.effect(self.doc.volume, db)
+
+        def cmd_normalize(self):
+            self.effect(self.doc.normalize)
+
+        def cmd_fade_in(self):
+            self.effect(self.doc.fade, "in")
+
+        def cmd_fade_out(self):
+            self.effect(self.doc.fade, "out")
+
+        def cmd_reverse(self):
+            self.effect(self.doc.reverse)
+
+        def cmd_mono(self):
+            self.effect(self.doc.mono)
+
+        def number(self, title, question, value):
+            text = self.ask_text(title, question, value)
+            if text is None:
+                return None
+            try:
+                return float(text.replace(",", ".").replace("%", "").strip())
+            except ValueError:
+                self.say(f"{text} is not a number.")
+                return None
+
+        def cmd_pitch(self):
+            n = self.number("Pitch", "Semitones higher, or less than 0 for lower (-24 to 24); the speed is kept:", "1")
+            if n is not None:
+                self.effect(self.doc.pitch, n)
+
+        def cmd_tempo(self):
+            n = self.number("Tempo", "Percent of the speed it has (50 is half as fast, 200 twice); the pitch is "
+                                     "kept:", "110")
+            if n is not None:
+                self.effect(self.doc.tempo, n)
+
+        def cmd_speed(self):
+            n = self.number("Speed", "Percent of the speed it has (50 is half as fast and an octave lower, 200 "
+                                     "twice as fast and an octave higher):", "110")
+            if n is not None:
+                self.effect(self.doc.speed, n)
+
+        def cmd_learn_noise(self):
+            self.edit(self.doc.learn_noise)
+
+        def cmd_reduce_noise(self):
+            got = self.ask_choice(f"Reduce the background noise of {self.doc.part()[2]}: how much?",
+                                  [("Cancel", None)] + [(w, k) for k, w, _nr in sd.NOISE])
+            if got:
+                self.effect(self.doc.reduce_noise, got)
+
+        def cmd_strip_silence(self):
+            from sonastudio import audioedit as ae
+            threshold = self.ask_choice("Strip silence: what counts as silence?",
+                                        [("Cancel", None)] + [(w, db) for db, w in ae.THRESHOLDS])
+            if threshold is None:
+                return
+            gap = self.ask_choice("And how long must it be quiet, at least?",
+                                  [("Cancel", None)] + [(w, s) for s, w in ae.MIN_SILENCES])
+            if gap is None or not self.can_hear():
+                return
+            d = self.doc
+            a, b, _which = d.part()
+            path = d.region(a, b, wav=True)
+            self.busy = True
+
+            def scanned(msg):
+                self.busy = False
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                if not msg.get("ok"):
+                    self.say(msg.get("error") or "The sound could not be measured.")
+                    return
+                sounds = [tuple(x) for x in msg.get("sounds") or []]
+                self.edit(lambda: d.strip_silence(sounds, ae.PAD_BEFORE, ae.PAD_AFTER), hear=lambda: d.part()[0])
+            self.engine.send("file_scan", scanned, file=path, threshold_db=threshold, min_silence=gap)
+
+        # ----- Help -----
+        def cmd_guide(self):
+            path = guide_path()
+            opener = os.environ.get("SONA_STUDIO_OPEN") or "xdg-open"
+            if path:
+                try:
+                    subprocess.Popen([opener, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                    self.say("Opening the guide in the web browser. Shift+F1 lists the keys here.")
+                    return
+                except OSError:
+                    pass
+            self.say("The guide could not be opened, so here are the keys.")
+            self.cmd_keys()
+
+        def cmd_keys(self):
+            dialog = Gtk.Dialog(title=f"{NAME} keys", transient_for=self, modal=True)
+            dialog.add_buttons("Close", Gtk.ResponseType.CLOSE)
+            dialog.set_default_size(560, 480)
+            view = Gtk.TextView(editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD)
+            view.get_buffer().set_text(HELP.strip() + "\n\n" + se.key_list())
+            view.get_buffer().place_cursor(view.get_buffer().get_start_iter())
+            view.get_accessible().set_name(f"{NAME} keys")
+            sc = Gtk.ScrolledWindow()
+            sc.add(view)
+            dialog.get_content_area().pack_start(sc, True, True, 0)
+            dialog.show_all()
+            view.grab_focus()
+            dialog.run()
+            dialog.destroy()
+
+        def cmd_about(self):
+            self.ask_choice(f"{NAME}: edit a sound file by ear and with the keyboard. Part of Sona Studio, free "
+                            "software under the AGPL 3 or later. It uses ffmpeg and Rubber Band to change the sound, "
+                            "and Sona Studio's sound engine to play it.", [("Close", None)])
+
+        # ----- asking -----
+        def ask_text(self, title, question, value):
+            dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
+            dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            box = dialog.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(8)
+            label = Gtk.Label(label=question, xalign=0)
+            label.set_line_wrap(True)
+            entry = Gtk.Entry(text=value, activates_default=True)
+            entry.get_accessible().set_name(question)
+            label.set_mnemonic_widget(entry)
+            box.pack_start(label, False, False, 0)
+            box.pack_start(entry, False, False, 0)
+            dialog.show_all()
+            answer = dialog.run()
+            text = entry.get_text().strip()
+            dialog.destroy()
+            return text if answer == Gtk.ResponseType.OK and text else None
+
+        def ask_choice(self, question, buttons):
+            """buttons: [(label, answer)]; Escape gives None."""
+            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                       text=question)
+            dialog.get_accessible().set_name(question)
+            for i, (label, _answer) in enumerate(buttons):
+                dialog.add_button(label, i)
+            dialog.set_default_response(len(buttons) - 1)
+            got = dialog.run()
+            dialog.destroy()
+            return buttons[got][1] if 0 <= got < len(buttons) else None
+
+        # ----- keys -----
+        def on_key(self, _w, event):
+            key = Gdk.keyval_name(event.keyval) or ""
+            ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+            shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+            alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+            if DEBUG:
+                # As Sona Studio writes it (checks/studio-keys-test.py reads
+                # both): lag is from the key going down, by the X server's
+                # clock (the steady clock, in milliseconds), to here.
+                lag = (int(time.monotonic() * 1000) - event.time) & 0xFFFFFFFF
+                print(f"key {key} ctrl={ctrl} shift={shift} playing={self.playing} auditioning=False "
+                      f"lag={lag} at={time.time():.3f}", flush=True)
+            if alt and not ctrl and not shift and len(key) == 1:
+                if key.lower() == "s":
+                    self.row.grab_focus()
+                    return True
+                if key.lower() == "a":
+                    self.log.grab_focus()
+                    return True
+                return False        # the menus' letters
+            if key in ("Tab", "ISO_Left_Tab") and not ctrl and not alt:
+                (self.log if self.inside(self.get_focus(), self.sound_list) else self.row).grab_focus()
+                return True
+            cid = se.command_for(key, ctrl, shift, alt)
+            if cid is None:
+                return False
+            in_sound = self.inside(self.get_focus(), self.sound_list)
+            if not in_sound and not (ctrl or alt or key.startswith("F") and key[1:].isdigit() or key == "Escape"):
+                return False        # in Messages, the arrows and letters read it
+            if cid == "clear" and self.recorder is not None:
+                self.stop_recording()
+                return True
+            if cid == "clear" and self.playing and self.whole:
+                self.stop()
+                return True
+            if cid == "clear":
+                self.stop()         # (a moment heard after a move or an edit)
+            return self.do(cid)
+
+        @staticmethod
+        def inside(widget, container):
+            while widget is not None:
+                if widget is container:
+                    return True
+                widget = widget.get_parent()
+            return False
+
+    win = Window()
+    win.show_all()
+    win.sound_list.select_row(win.row)
+    win.row.grab_focus()
+    paths = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if paths:
+        if os.path.isfile(paths[-1]):
+            win.open_path(paths[-1])
+        else:
+            win.say(f"{paths[-1]} is not there. Control+O opens a sound file.")
+    else:
+        win.say(f"{NAME}. Control+O opens a sound file; Shift+F1 lists the keys.")
+    Gtk.main()
+
+
+PARTS_LABEL = {p: label for p, label, _k in se.PARTS}
+
+
+def main():
+    if "--help" in sys.argv[1:]:
+        print(__doc__)
+        return
+    run_gui()
+
+
+if __name__ == "__main__":
+    main()

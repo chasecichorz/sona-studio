@@ -147,6 +147,11 @@ Build and try it with:
     Shift and the arrows, Control+K, Shift+Enter (the clip's menu),
     Shift+Space, Control+L, and the whole song's lines in the track's menu for how loud,
     exporting the marked bars or each track, and templates.
+- `sona-sound-editor` is a second program, Sona Sound Editor (below),
+  with its own menu entry (`sona-sound-editor.desktop`), guide
+  (`sound-editor-guide.html`, F1) and key list (its docstring, Shift+F1
+  and `--help`). `sonastudio/sounddoc.py` is its sound, with no window;
+  `sonastudio/soundeditor.py` its commands, keys and settings.
 - `windows-plugins.nix` is the optional program "Windows plugins for Sona
   Studio" (yabridge and the Wine it needs).
 - `engine/` is `sona-studio-engine`: Tracktion Engine (on JUCE) in C++,
@@ -172,6 +177,46 @@ Build and try it with:
 
 JUCE's own accessibility does not work on Linux, which is why the window
 is ours and the engine has none.
+
+## Sona Sound Editor
+
+A second program in this package: one sound file, edited by ear, the
+way a sound editor such as GoldWave works (not a copy of it: its own
+name, layout and words). No tracks, bars, tempo or loops: places are
+frames, said in minutes, seconds and milliseconds. Command
+`sona-sound-editor [FILE]`, menu entry "Sona Sound Editor".
+
+- The sound being edited is a working file in
+  `XDG_CACHE_HOME/sona-sound-editor/PID/` (32-bit float WAV at the
+  file's own rate and channels; a new file after each change, so the
+  engine never plays a file that changed under it). Every change is one
+  `replace(a, b, raw)`: frames a to b become a raw file's frames. What
+  was there is kept in a raw file of its own for undo (100 steps), so
+  undo is exact, sample for sample.
+- ffmpeg (already in this package) reads the file, writes it back in its
+  own kind (the same codec, bits and bit rate; Save asks once before it
+  writes over the file) and makes the destructive effects: volume,
+  normalize (astats, then volume), fades, reverse, mono (pan), pitch and
+  tempo (its Rubber Band filter), speed (asetrate), mix paste (amix) and
+  noise reduction (afftdn, its FFT denoiser, with the noise floor
+  measured from noise the person selected, or from the quietest stretch).
+  These are written into the file, so ffmpeg does them sample for sample
+  rather than the engine, which plays them live in a song.
+- The engine plays the working file (a song of one audio clip at 60 beats
+  a minute, `soundeditor.engine_song`) and finds stretches of sound and
+  silence (`file_scan`) for Alt+arrows and Strip silence (the thresholds
+  and padding of Sona Studio's own Strip silence, `audioedit.py`).
+- Recording (Control+R) is `parecord` (pulseaudio, in this package) into a
+  raw file, stopped by its own process number, then inserted at the cursor.
+- Settings: `XDG_CONFIG_HOME/sona-sound-editor/settings.json`
+  (`{"hear-moves": true, "hear-edits": true, "folder": ...}`).
+- The sound's list leaves its letters to the program (`a11y.own_letter_keys`),
+  so S, [ and ] arrive with Linda running.
+- Tests (in Sona): `checks/sound-editor-test.py` (the commands and keys
+  with no engine, in the programs check; every edit and effect on real
+  audio with ffmpeg and the engine, in the "studio" check) and
+  `checks/sound-editor-keys-test.py` (the keys typed with Linda running in
+  a virtual machine, `nix build -L .#sona-sound-editor-keys-test`).
 
 ## Sounds
 
@@ -2438,7 +2483,10 @@ Tracktion Engine is GPL 3 or later (or commercial); JUCE is AGPL 3 (or
 commercial). FST, the free VST2 header the engine is built with, is GPL 3
 or later. Together the engine is under AGPL 3 terms, and so is the
 package. Surge XT, which comes with it, is GPL 3. The loops and the drum
-kit are Sona's own.
+kit are Sona's own. Sona Sound Editor uses ffmpeg (here built
+with GPL parts, GPL 2 or later) and the Rubber Band library inside it (GPL 2
+or later), and pulseaudio's parecord (LGPL 2.1 or later), each as a program
+of its own.
 
 The other plugins that come with it: x42-gmsynth is GPL 2 or later, and
 the GeneralUser GS soundfont inside it has its own licence, which allows

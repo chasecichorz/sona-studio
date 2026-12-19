@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sona Sound Editor
+GenericName=Sound Editor
+Comment=Edit a sound file by ear and with the keyboard: cut, paste, fade, reduce noise
+Exec=sona-sound-editor %f
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;AudioVideoEditing;
+MimeType=audio/x-wav;audio/wav;audio/flac;audio/mpeg;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/x-aiff;
+Keywords=sound;audio;editor;wave;cut;trim;noise;podcast;
