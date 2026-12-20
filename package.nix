@@ -215,7 +215,8 @@ stdenv.mkDerivation {
   version = "0.1";
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [ ./sona-studio ./sonastudio ./sona-studio.desktop ./README.md ./guide.html ];
+    fileset = lib.fileset.unions [ ./sona-studio ./sonastudio ./sona-studio.desktop ./README.md ./guide.html
+      ./sona-sound-editor ./sona-sound-editor.desktop ./sound-editor-guide.html ];
   };
 
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook3 ];
@@ -227,6 +228,11 @@ stdenv.mkDerivation {
     install -Dm755 sona-studio $out/bin/sona-studio
     substituteInPlace $out/bin/sona-studio \
       --replace-fail "#!/usr/bin/env python3" "#!${python}/bin/python3"
+    # Sona Sound Editor: a program of its own, for editing one sound file,
+    # with Sona Studio's engine and shared parts (sonastudio/sounddoc.py).
+    install -Dm755 sona-sound-editor $out/bin/sona-sound-editor
+    substituteInPlace $out/bin/sona-sound-editor \
+      --replace-fail "#!/usr/bin/env python3" "#!${python}/bin/python3"
     mkdir -p $out/share/sona-studio
     cp -r sonastudio $out/share/sona-studio/
     rm -rf $out/share/sona-studio/sonastudio/__pycache__
@@ -237,6 +243,8 @@ stdenv.mkDerivation {
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$out/share/sona-studio ${python}/bin/python3 -m sonastudio.odin \
       "${odin2.src}/assets/Soundbanks/Factory Presets" $out/share/sona-studio/vst3-presets
     install -Dm644 sona-studio.desktop $out/share/applications/sona-studio.desktop
+    install -Dm644 sona-sound-editor.desktop $out/share/applications/sona-sound-editor.desktop
+    install -Dm644 sound-editor-guide.html $out/share/doc/sona-studio/sound-editor-guide.html
     install -Dm644 README.md $out/share/doc/sona-studio/README.md
     install -Dm644 guide.html $out/share/doc/sona-studio/guide.html
     ln -s ${engine}/bin/sona-studio-engine $out/bin/sona-studio-engine
@@ -252,6 +260,10 @@ stdenv.mkDerivation {
       --set-default SONA_STUDIO_GEONKICK ${geonkick-lv2}/share/geonkick/presets \
       --prefix SONA_STUDIO_VST3_PRESETS : $out/share/sona-studio/vst3-presets \
       --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless pulseaudio _7zz aubio ]}
+    # (ffmpeg reads, writes and changes the sound; the engine plays it.)
+    wrapProgram $out/bin/sona-sound-editor "''${gappsWrapperArgs[@]}" \
+      --set-default SONA_STUDIO_ENGINE ${engine}/bin/sona-studio-engine \
+      --suffix PATH : ${lib.makeBinPath [ speechd ffmpeg-headless ]}
   '';
 
   passthru = { inherit engine tracktion juce fst clap surge-xt ffmpeg-headless plugins odin2-vst3 vitalium zynaddsubfx-lv2 geonkick-lv2 aubio; };
